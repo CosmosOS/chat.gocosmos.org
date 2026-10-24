@@ -233,6 +233,10 @@ services:
     cap_add: [CHOWN, SETGID, SETUID]
     read_only: true
     tmpfs: [/tmp]
+    # The bridge gives up on Discord after ~2 minutes of failed connects and
+    # then runs without it until restarted (happened after a reboot, while
+    # DNS was not up yet), so it only starts once Discord's API answers.
+    entrypoint: ["/bin/sh", "-c", "until curl -fsS --max-time 10 -o /dev/null https://discord.com/api/v10/gateway; do echo waiting for discord.com; sleep 5; done; exec /docker-run.sh"]
     volumes:
       - bridge-data:/data
     networks: [frontend, backend]
