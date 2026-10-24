@@ -354,6 +354,18 @@ _Last updated: 2026-10-06_
   original timestamps: 2 in #off-topic, 1 in #welcome, 4 in #nativeaot-git,
   18 in #github-activity
 
+- [x] **#cosmos-announcements receives Discord posts again** (2026-10-24):
+  nothing had reached it since 2026-10-02. Posting there needs PL 50 (the
+  read-only change), which went to the staff puppets but not to the
+  channel's other posters, so the bridge got M_FORBIDDEN for the
+  "Github - Cosmos" webhook's release posts and for Wormhole's Matrix
+  invite announcement. The webhook's puppet got PL 50 first and a bridge
+  restart backfilled its 6 missed posts (Oct 7 to Oct 23, original
+  timestamps); Wormhole's puppet got PL 50 only afterwards, so the 3 week
+  old @everyone invite was not backfilled and pinged nobody. #rules was
+  checked too: only Dyno posts there and it already had PL 50. A new
+  webhook or bot posting in these two channels still needs a PL 50 grant
+
 ## ⏭️ Next (in order)
 
 - [ ] Put the signup link (https://chat.gocosmos.org/join) on gocosmos.org
