@@ -340,6 +340,20 @@ _Last updated: 2026-10-06_
   Staff who get a Matrix account later get it through onboarding; staff
   already on Matrix who get the role later need an invite by hand
 
+- [x] **Discord to Matrix restored after the 2026-10-19 reboot**
+  (2026-10-24): the VPS rebooted and the bridge started before DNS worked.
+  mautrix-discord tries to reach Discord 7 times over about 2 minutes at
+  startup, then gives up for good while staying up, so for 4.5 days nothing
+  from Discord reached Matrix (Matrix to Discord kept working: the relay
+  webhooks need no gateway connection). The bridge now only starts once
+  Discord's API answers (`entrypoint` wait loop in `compose.yml`, curl on
+  `/api/v10/gateway`), and missed message backfill is on
+  (`backfill.forward_limits.missed` channel and thread 100 in the gitignored
+  bridge config), so every restart fetches what Discord got while the bridge
+  was down. The redeploy recovered the outage's messages with their
+  original timestamps: 2 in #off-topic, 1 in #welcome, 4 in #nativeaot-git,
+  18 in #github-activity
+
 ## ⏭️ Next (in order)
 
 - [ ] Put the signup link (https://chat.gocosmos.org/join) on gocosmos.org
