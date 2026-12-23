@@ -16,10 +16,18 @@ accounts, same rooms, same password, and a member can use either.
 ## What is changed in the official image
 
 WizardChat's web app is made to sit at the root of a domain, which is where
-it is. The official image (pinned by digest in `Dockerfile`) is used with two
-changes, both made when the image is built:
+it is. The official image (pinned by digest in `Dockerfile`) is used with
+three changes, all made when the image is built:
 
 - `hooks.py` adds the forum view (next section).
+- `hooks.py` also takes an empty header out of a space's room list. The app
+  puts the rooms that sit directly in a space under a header named "Rooms",
+  and adds that header, empty, when the space has none. The CosmosOS space
+  only holds its categories, so every member had an empty "Rooms" above
+  them. The header is left out when the list shows a sub-space. A space
+  with nothing in it keeps it, with its button to create a room. According
+  to the app's source, a room can still be created at the root of a space
+  from the space's menu and from its overview page; not tried.
 - `origin.py` changes one place of the service worker. WizardChat expects a
   domain to itself, and here it shares one with Element at `/old` and the
   join page at `/join`. On a click on a notification, the worker hands the
@@ -127,7 +135,8 @@ writes, and what Element's "share" gives when no `permalink_prefix` is set).
      `unreadMessages`, `unreadMentions` and `markedUnread` of a room.
 3. `docker compose up -d wizardchat`, then in a browser: sign in, open a
    room, reload the page there, sign out. Then a forum: its posts, a post
-   and back, a new post, and no `📌` room in the room list. Then Element at
+   and back, a new post, and no `📌` room in the room list, nor an empty
+   "Rooms" header above the categories of the CosmosOS space. Then Element at
    `/old/`: it still loads, and none of its files is asked from the root
    except its plugins (`/modules/`), its branding and the icons of its
    manifest.
