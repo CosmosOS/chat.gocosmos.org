@@ -13,7 +13,8 @@ OWASP Docker Top 10.
 
 | Endpoint | Role |
 |---|---|
-| `https://chat.gocosmos.org` | Element web client |
+| `https://chat.gocosmos.org` | WizardChat web client |
+| `https://chat.gocosmos.org/old/` | Element web client, at the root until December 2026 |
 | `https://matrix.gocosmos.org` | Synapse (client API + federation over 443) |
 | `@user:gocosmos.org` | User IDs (delegated via `.well-known` on gocosmos.org) |
 
@@ -23,8 +24,8 @@ OWASP Docker Top 10.
 |---|---|---|
 | Caddy | `caddy:2` | TLS termination, routing, security headers; the only service exposed publicly |
 | Synapse | `matrixdotorg/synapse` | Matrix homeserver, loopback-only, behind Caddy |
-| Element | `vectorim/element-web` | Static web client, separate origin from Synapse |
-| WizardChat | built from `registry.gitlab.com/wizardchat/wizardchat` | Second web client at `/v2`, same accounts and rooms; the official image with its paths moved under the prefix and the forum view added (`wizardchat/README.md`) |
+| WizardChat | built from `registry.gitlab.com/wizardchat/wizardchat` | Web client at the root of the chat site, separate origin from Synapse; the official image with the forum view added (`wizardchat/README.md`) |
+| Element | `vectorim/element-web` | Second web client at `/old`, same accounts and rooms |
 | PostgreSQL | `postgres:17` | Databases for Synapse and the bridge, internal network only |
 | mautrix-discord | `dock.mau.dev/mautrix/discord` | Discord ↔ Matrix bridge (relay mode via webhooks) |
 | Onboarding | `python:3.13-slim` | Discord reaction → auto-created Matrix account (`onboarding/onboard.py`) |
@@ -84,7 +85,8 @@ Two doors, both self-hosted, no Google services involved:
   in `join/altcha.js`, MIT), plus a honeypot field and per-IP rate limits.
   Accounts are created through Synapse's shared-secret endpoint and
   auto-joined to every bridged channel and the space (same flow as the
-  Discord door); visitors already signed in are redirected to the app.
+  Discord door); visitors already signed in are sent to the client they are
+  signed in to.
 - **Discord reaction**: reacting ✅ on the watched announcement message
   auto-creates a mirrored account (see `onboarding/onboard.py`).
 
@@ -109,7 +111,7 @@ minutes, and only opens a room once Draupnir moderates it
 accounts.
 
 Arrivals show in one place, like on Discord: the onboarding daemon greets
-every new member of the space in #welcome, and chat.gocosmos.org hides
+every new member of the space in #welcome, and Element hides
 join/leave, avatar and name changes by default (`setting_defaults` in
 `element/config.json`, each member can turn them back on; Element reads
 these three under their legacy names `hideJoinLeaves`, `hideAvatarChanges`
@@ -125,8 +127,8 @@ per-space setting the Element config cannot default).
 Discord's forum channels (#cosmos-projects, #cosmos-help, #other-projects)
 have no Matrix equivalent, and Element has no forum room type. The forum
 mirror (`forum/forum.py`) gives each forum an index room of post cards and
-one room per post, synced both ways with Discord. On chat.gocosmos.org an
-Element plugin (`element/modules/cosmos-forum/index.js`, no fork; the
+one room per post, synced both ways with Discord. In Element a
+plugin (`element/modules/cosmos-forum/index.js`, no fork; the
 Element image registers every `/modules/<name>/index.js` it finds, see
 `compose.yml`) turns the index room into a
 Discord-style forum, under Element's own room header and next to the room
@@ -157,7 +159,7 @@ upgrade renames the room view, the same. Its module API version is
 accepted as a range, so an upgrade cannot lock Element out, but check the
 forum view after each Element bump.
 
-WizardChat at `/v2` shows the same forums, from the same API, through a
+WizardChat shows the same forums, from the same API, through a
 script of its own (`wizardchat/forum-view.js`): a post opens in the forum's
 panel and post rooms are left out of the room list. How it is wired into the
 app, and what to check after an upgrade: `wizardchat/README.md`, "Forums".
@@ -170,7 +172,7 @@ caddy/Caddyfile           # TLS, routing, security headers
 synapse/                  # homeserver.example.yaml (template) + log.config
 element/config.json       # Element web configuration
 element/modules/          # Element plugins (<name>/index.js): cosmos-forum, the forum view
-wizardchat/               # WizardChat at /v2: Dockerfile, the scripts that move it under the prefix and add the forum view, config, guide
+wizardchat/               # WizardChat, the client at the root: Dockerfile, the scripts that add the forum view and keep its service worker off Element's windows, config, guide
 postgres/                 # first-boot init script (bridge DB)
 bridge/                   # mautrix-discord setup guide (configs generated, gitignored)
 onboarding/onboard.py     # Discord reaction -> Matrix account daemon

@@ -35,10 +35,10 @@ jobs:
             git fetch -q origin main
             git reset --hard -q origin/main
             docker compose config -q
-            # WizardChat (/v2) is the official image with its paths moved
-            # under the prefix at build time (wizardchat/): built again when
-            # its files changed. A build that fails leaves the image that
-            # was running in place and does not stop the deploy.
+            # WizardChat is the official image with the forum view added
+            # at build time (wizardchat/): built again when its files
+            # changed. A build that fails leaves the image that was running
+            # in place and does not stop the deploy.
             docker compose build -q wizardchat \
               || echo "::warning::wizardchat: the build failed, the previous image keeps running"
             docker compose up -d --remove-orphans

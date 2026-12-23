@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gives forum-view.js its place in WizardChat's built web app.
 
-    hooks.py <html dir> <prefix>        prefix like /v2, after subpath.py
+    hooks.py <html dir>
 
 WizardChat has no plugins. The forum view (forum-view.js, in the html dir
 already) is a script of its own that the page loads before the app's, and
@@ -15,9 +15,9 @@ that of its followed posts).
 Every call added to the app goes through `globalThis.cosmosForum?.`: without
 forum-view.js the app behaves as published.
 
-Like subpath.py, each rule states how many places it must change. When a new
-version no longer matches, the build stops and nothing is written: read the
-place in the new build, then fix the rule. README.md, "Upgrading".
+Each rule states how many places it must change. When a new version no longer
+matches, the build stops and nothing is written: read the place in the new
+build, then fix the rule. README.md, "Upgrading".
 """
 import pathlib
 import re
@@ -61,11 +61,9 @@ problems = []
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 2:
         sys.exit(__doc__)
-    root, prefix = pathlib.Path(sys.argv[1]), sys.argv[2]
-    if not re.fullmatch(r"/[A-Za-z0-9_\-]+", prefix):
-        sys.exit(f"prefix must look like /v2, got {prefix!r}")
+    root = pathlib.Path(sys.argv[1])
     index = root / "index.html"
     if not index.is_file() or not (root / SCRIPT).is_file():
         sys.exit(f"{root} needs the built app and {SCRIPT}")
@@ -73,15 +71,14 @@ def main():
     if SCRIPT in page:
         sys.exit(f"{root} already has its hooks")
 
-    # The app's script, as index.html names it once subpath.py went over it
-    entry = re.compile(rf'<script type="module"[^>]*\ssrc="{re.escape(prefix)}/assets/(?P<file>[^"/]+\.js)"[^>]*></script>')
+    # The app's script, as index.html names it
+    entry = re.compile(r'<script type="module"[^>]*\ssrc="/assets/(?P<file>[^"/]+\.js)"[^>]*></script>')
     entries = entry.findall(page)
     print(f"  {'ok ' if len(entries) == 1 else 'BAD'} the app's script in index.html: {len(entries)}")
     if len(entries) != 1:
-        sys.exit(f"\nNO hooks: index.html names {len(entries)} app scripts under {prefix}/assets/, not one "
-                 "(did subpath.py run?)")
+        sys.exit(f"\nNO hooks: index.html names {len(entries)} app scripts under /assets/, not one")
     # A plain script before the app's module: it has run by the time the app starts
-    page = entry.sub(lambda m: f'<script src="{prefix}/{SCRIPT}"></script>\n    {m.group(0)}', page)
+    page = entry.sub(lambda m: f'<script src="/{SCRIPT}"></script>\n    {m.group(0)}', page)
 
     bundle = root / "assets" / entries[0]
     text = bundle.read_text(encoding="utf-8")

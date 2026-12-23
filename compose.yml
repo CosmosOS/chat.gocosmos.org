@@ -80,10 +80,10 @@ services:
 
   wizardchat:
     <<: *hardening
-    # WizardChat, a second Matrix web client next to Element, served at
-    # chat.gocosmos.org/v2 (wizardchat/README.md). The official image with its
-    # paths moved under /v2 at build time. After a change to its Dockerfile
-    # or subpath.py: `docker compose build wizardchat` before `up`.
+    # WizardChat, the Matrix web client at the root of chat.gocosmos.org
+    # (wizardchat/README.md); Element is the other one, at /old. The official
+    # image with the forum view added at build time. After a change to its
+    # Dockerfile or its scripts: `docker compose build wizardchat` before `up`.
     # No `image:` name: compose would look for it on a registry first
     build: ./wizardchat
     cap_drop: [ALL]

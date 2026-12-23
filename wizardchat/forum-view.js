@@ -37,7 +37,8 @@
     const FORUMS_RETRY = 30 * 1000;
     const ACCOUNTS_KEY = "wizardchat.accounts";   // WizardChat's own, read only
     const CACHE_KEY = "cosmos-forum";             // ours: room ids, no secret
-    // The path the app was moved under (/v2), from this file's own address
+    // The path the app is served under, from this file's own address: none
+    // at the root of the site, where it is now
     const PREFIX = (() => {
         try {
             return new URL(document.currentScript.src).pathname.replace(/\/[^/]*$/, "");

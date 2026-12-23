@@ -24,54 +24,43 @@ chat.gocosmos.org {
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 	}
-	# No other site may frame Element. Element itself frames its sandboxed
-	# /usercontent/ page to save downloaded files: DENY there makes every
-	# file download silently do nothing
-	@usercontent path /usercontent/*
+	# No other site may frame the clients. Element itself frames its
+	# sandboxed usercontent page to save downloaded files: DENY there makes
+	# every file download silently do nothing
+	@usercontent path /old/usercontent/*
 	header @usercontent {
 		X-Frame-Options SAMEORIGIN
 		Content-Security-Policy "frame-ancestors 'self'"
 	}
 	# WizardChat frames its own YouTube player page for Watch Together; that
 	# page comes with its own frame-ancestors 'self'
-	@notUsercontent not path /usercontent/* /v2/youtube-player.html
+	@notUsercontent not path /old/usercontent/* /youtube-player.html
 	header @notUsercontent {
 		X-Frame-Options DENY
 		Content-Security-Policy "frame-ancestors 'none'"
 	}
 
-	# Serve the Cosmos icon instead of Element's branding; matching every
-	# icon path keeps this working across Element upgrades (hashed filenames)
-	handle /vector-icons/* {
-		root * /srv/cosmos-icons
-		rewrite * /icon.png
-		file_server
-	}
+	# Two web clients on one Synapse: WizardChat at the root
+	# (wizardchat/README.md) and Element at /old. What both use comes first.
+
+	# The Cosmos icon, for whatever asks the site for one
 	handle /favicon.ico {
 		root * /srv/cosmos-icons
 		rewrite * /icon.png
 		file_server
 	}
-	# Welcome/login page logo (element-logo.svg, element-app-logo.png, opengraph)
-	handle /themes/element/img/logos/* {
+	# Element's web app manifest names its icons from the root of the site
+	# (/vector-icons/144.png), unlike its page: the Cosmos icon there too
+	handle /vector-icons/* {
 		root * /srv/cosmos-icons
 		rewrite * /icon.png
 		file_server
 	}
-	# Self-hosted branding assets (login background, see element/config.json)
+	# Self-hosted assets of Element's pages: login background (see
+	# element/config.json), badges, the script that sends #/register to /join
 	handle /branding/* {
 		uri strip_prefix /branding
 		root * /srv/cosmos-icons
-		file_server
-	}
-	# Patched Element shell (regenerated each deploy, see
-	# scripts/patch-element-index.sh): the #/register route redirects to the
-	# ALTCHA signup page and Google's recaptcha hosts are stripped from the
-	# CSP so the browser refuses those origins outright
-	@appShell path / /index.html
-	handle @appShell {
-		root * /srv/cosmos-icons
-		rewrite * /element-index.html
 		file_server
 	}
 	# Public registration page (ALTCHA proof-of-work captcha, see join/)
@@ -84,35 +73,107 @@ chat.gocosmos.org {
 	handle /forum-api/* {
 		reverse_proxy forum:8090
 	}
-	# Element plugins (element/modules): revalidate, so a deploy reaches
+	# Element plugins (element/modules). Element's image lists them in its
+	# config.json as /modules/<name>/index.js, from the root of the site
+	# whatever path Element is served at. Revalidate, so a deploy reaches
 	# everyone at their next page load
 	header /modules/* Cache-Control no-cache
-	# Element hard-redirects mobile browsers to its "install Element X" guide
-	# and ignores mobile_guide_toast (element-web#21616). Serve our own page
-	# instead: app recommendations (Element X, FluffyChat) plus a continue-
-	# in-browser button. Only the page itself is replaced; the guide's asset
-	# paths fall through to Element so the store badges keep loading
-	@mobileGuide path /mobile_guide /mobile_guide/ /mobile_guide/index.html
-	handle @mobileGuide {
-		root * /srv/cosmos-icons
-		rewrite * /mobile.html
-		file_server
+	handle /modules/* {
+		reverse_proxy element:80
 	}
-	# WizardChat, a second Matrix web client, at /v2 (wizardchat/README.md).
-	# Its image is built to live under that path; the prefix is taken off here
-	redir /v2 /v2/ 308
+
+	# Element, at /old. It names its own files relative to its page, so the
+	# prefix is taken off here and the image serves them as usual
+	redir /old /old/ 308
+	handle_path /old/* {
+		# Serve the Cosmos icon instead of Element's branding; matching every
+		# icon path keeps this working across Element upgrades (hashed
+		# filenames)
+		handle /vector-icons/* {
+			root * /srv/cosmos-icons
+			rewrite * /icon.png
+			file_server
+		}
+		# Welcome/login page logo (element-logo.svg, element-app-logo.png,
+		# opengraph)
+		handle /themes/element/img/logos/* {
+			root * /srv/cosmos-icons
+			rewrite * /icon.png
+			file_server
+		}
+		# Patched Element shell (regenerated each deploy, see
+		# scripts/patch-element-index.sh): the #/register route redirects to
+		# the ALTCHA signup page and Google's recaptcha hosts are stripped
+		# from the CSP so the browser refuses those origins outright.
+		# no-cache as Element's own server sends it: without the header a
+		# browser shows the copy it kept, for days, without asking
+		@appShell path / /index.html
+		handle @appShell {
+			header Cache-Control no-cache
+			root * /srv/cosmos-icons
+			rewrite * /element-index.html
+			file_server
+		}
+		# Element hard-redirects mobile browsers to its "install Element X"
+		# guide and ignores mobile_guide_toast (element-web#21616). Serve our
+		# own page instead: app recommendations (Element X, FluffyChat) plus
+		# a continue-in-browser button. Only the page itself is replaced; the
+		# guide's asset paths fall through to Element so the store badges
+		# keep loading
+		@mobileGuide path /mobile_guide /mobile_guide/ /mobile_guide/index.html
+		handle @mobileGuide {
+			root * /srv/cosmos-icons
+			rewrite * /mobile.html
+			file_server
+		}
+		handle {
+			reverse_proxy element:80
+		}
+	}
+
+	# WizardChat was at /v2 until 23 December 2026: its addresses lead to
+	# the same page at the root. Temporary redirects, no browser keeps them
+	redir /v2 / 302
+	# A browser that used it there keeps its service worker for /v2/, with
+	# no page left under it. This one replaces it and removes itself
+	handle /v2/sw.js {
+		header Content-Type text/javascript
+		header Cache-Control no-cache
+		respond "self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', (event) => event.waitUntil(self.registration.unregister()));"
+	}
 	handle_path /v2/* {
-		# The build rewrites scripts and styles without renaming them, and
-		# their names carry upstream's content hash: revalidate, or a fixed
-		# build would stay hidden behind a year of cache
-		@rewritten path *.js *.css
-		header @rewritten {
+		redir * {uri} 302
+	}
+
+	# Element was at the root until that day, and its page was served without
+	# a cache header: for about a week a browser can show the copy it kept
+	# without asking, and that copy starts Element at the root. These two
+	# routes give it what it needs to start (its scripts, and its config
+	# instead of WizardChat's: only Element asks with ?cachebuster=). Its
+	# forum plugin then reloads the page, which brings WizardChat (top of
+	# element/modules/cosmos-forum/index.js). Remove both, and that part of
+	# the plugin, after January 2027
+	@elementAtRoot {
+		path /config.json /config.*.json
+		query cachebuster=*
+	}
+	handle @elementAtRoot {
+		reverse_proxy element:80
+	}
+	handle /bundles/* {
+		reverse_proxy element:80
+	}
+
+	# WizardChat, everywhere else
+	handle {
+		# hooks.py changes the app's script without renaming it, and the
+		# name carries upstream's content hash: revalidate, or a fixed build
+		# would stay hidden behind the year of cache the image gives it
+		@hooked path /assets/*.js
+		header @hooked {
 			>Cache-Control no-cache
 			-Expires
 		}
 		reverse_proxy wizardchat:80
-	}
-	handle {
-		reverse_proxy element:80
 	}
 }

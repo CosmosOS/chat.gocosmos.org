@@ -6,12 +6,16 @@
 <title>Join Cosmos Chat</title>
 <link rel="icon" href="/favicon.ico">
 <script>
-  // Element keeps its session in localStorage on this same origin:
-  // already signed in means straight to the app, no signup form
+  // Both web clients keep their session in localStorage on this same origin:
+  // already signed in means straight to that client, no signup form.
+  // WizardChat is at the root, Element at /old/
   try {
-    if (localStorage.getItem("mx_has_access_token") === "true"
+    var wizard = null;
+    try { wizard = JSON.parse(localStorage.getItem("wizardchat.accounts") || "null"); } catch (e) {}
+    if (wizard && wizard.active) location.replace("/");
+    else if (localStorage.getItem("mx_has_access_token") === "true"
         || localStorage.getItem("mx_access_token")
-        || localStorage.getItem("mx_user_id")) location.replace("/");
+        || localStorage.getItem("mx_user_id")) location.replace("/old/");
   } catch (e) {}
 </script>
 <script async defer type="module" src="/join/altcha.js"></script>

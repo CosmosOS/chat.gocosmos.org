@@ -30,6 +30,26 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+// Element was at the root of the site until 23 December 2026. It is at /old/
+// now and the root is WizardChat's. A browser can still show the Element page
+// it kept from then, which was served without a cache header, and that page
+// loads this file (caddy/Caddyfile keeps what it needs to get this far).
+// Reloading asks the server for the page again, which brings WizardChat.
+// Should this run a second time in the same tab, the reload did not help:
+// Element's own address is the way out. Remove after January 2027.
+if (!location.pathname.startsWith("/old/")) {
+    let again = true;
+    try {
+        const reloaded = sessionStorage.getItem("cosmos-element-moved") === "1";
+        sessionStorage.setItem("cosmos-element-moved", "1");
+        again = reloaded;
+    } catch (e) {
+        // no storage to remember the reload in: straight to the new address
+    }
+    if (again) location.replace("/old/" + location.search + location.hash);
+    else location.reload();
+}
+
 const API = "/forum-api";
 const PAGE_SIZE = 40;
 const POSTS_TTL = 60 * 1000;
