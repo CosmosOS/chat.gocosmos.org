@@ -78,6 +78,31 @@ services:
     mem_limit: 256m
     pids_limit: 128
 
+  wizardchat:
+    <<: *hardening
+    # WizardChat, a second Matrix web client next to Element, served at
+    # chat.gocosmos.org/v2 (wizardchat/README.md). The official image with its
+    # paths moved under /v2 at build time. After a change to its Dockerfile
+    # or subpath.py: `docker compose build wizardchat` before `up`.
+    # No `image:` name: compose would look for it on a registry first
+    build: ./wizardchat
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
+    read_only: true
+    volumes:
+      - ./wizardchat/config.json:/usr/share/nginx/html/config.json:ro
+      - { type: tmpfs, target: /tmp, tmpfs: { mode: 0o1777 } }
+      - { type: tmpfs, target: /var/cache/nginx, tmpfs: { mode: 0o1777 } }
+      - { type: tmpfs, target: /var/run, tmpfs: { mode: 0o1777 } }
+    networks: [frontend]
+    mem_limit: 128m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
   synapse:
     <<: *hardening
     image: matrixdotorg/synapse:latest@sha256:39f47bcea65c544ef3a6d58848ee98e2ea98387e9991df30474d25b54477a0af

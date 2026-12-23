@@ -32,7 +32,9 @@ chat.gocosmos.org {
 		X-Frame-Options SAMEORIGIN
 		Content-Security-Policy "frame-ancestors 'self'"
 	}
-	@notUsercontent not path /usercontent/*
+	# WizardChat frames its own YouTube player page for Watch Together; that
+	# page comes with its own frame-ancestors 'self'
+	@notUsercontent not path /usercontent/* /v2/youtube-player.html
 	header @notUsercontent {
 		X-Frame-Options DENY
 		Content-Security-Policy "frame-ancestors 'none'"
@@ -94,6 +96,20 @@ chat.gocosmos.org {
 		root * /srv/cosmos-icons
 		rewrite * /mobile.html
 		file_server
+	}
+	# WizardChat, a second Matrix web client, at /v2 (wizardchat/README.md).
+	# Its image is built to live under that path; the prefix is taken off here
+	redir /v2 /v2/ 308
+	handle_path /v2/* {
+		# The build rewrites scripts and styles without renaming them, and
+		# their names carry upstream's content hash: revalidate, or a fixed
+		# build would stay hidden behind a year of cache
+		@rewritten path *.js *.css
+		header @rewritten {
+			>Cache-Control no-cache
+			-Expires
+		}
+		reverse_proxy wizardchat:80
 	}
 	handle {
 		reverse_proxy element:80

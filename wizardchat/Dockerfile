@@ -1,0 +1,17 @@
+# WizardChat's web app under a path prefix (README.md): the official image,
+# with the paths in its built files moved under the prefix by subpath.py.
+# To upgrade, change the tag and the digest, build, and read what subpath.py
+# reports.
+ARG WIZARDCHAT=registry.gitlab.com/wizardchat/wizardchat:v26.12.11-next.2@sha256:8b284a291aad689ee732fc18cb52d04fe44ac7cd89d407efdc77f8746273224d
+
+FROM ${WIZARDCHAT} AS upstream
+
+FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a AS subpath
+# Also in caddy/Caddyfile
+ARG PREFIX=/v2
+COPY --from=upstream /usr/share/nginx/html /html
+COPY subpath.py /subpath.py
+RUN python3 -I /subpath.py /html "${PREFIX}"
+
+FROM upstream
+COPY --from=subpath /html /usr/share/nginx/html

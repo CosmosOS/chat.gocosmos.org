@@ -35,11 +35,17 @@ jobs:
             git fetch -q origin main
             git reset --hard -q origin/main
             docker compose config -q
+            # WizardChat (/v2) is the official image with its paths moved
+            # under the prefix at build time (wizardchat/): built again when
+            # its files changed. A build that fails leaves the image that
+            # was running in place and does not stop the deploy.
+            docker compose build -q wizardchat \
+              || echo "::warning::wizardchat: the build failed, the previous image keeps running"
             docker compose up -d --remove-orphans
             # compose only recreates on image/compose changes; bind-mounted
             # config edits need a manual refresh (git replaces file inodes).
             # Light stateless services are recreated, Caddy reloads gracefully.
-            docker compose up -d --force-recreate --no-deps element join onboarding forum
+            docker compose up -d --force-recreate --no-deps element join onboarding forum wizardchat
             # regenerate the patched app shell from the running image so an
             # Element upgrade can never drift from the served index.html
             docker compose exec -T element cat /app/index.html \

@@ -1,0 +1,10 @@
+{
+  "homeserverList": ["gocosmos.org"],
+  "defaultHomeserver": 0,
+  "allowCustomHomeservers": false,
+  "featuredCommunities": {
+    "spaces": ["#cosmos:gocosmos.org"],
+    "rooms": [],
+    "servers": ["gocosmos.org"]
+  }
+}
