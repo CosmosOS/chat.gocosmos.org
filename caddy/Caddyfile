@@ -79,7 +79,8 @@ chat.gocosmos.org {
 		reverse_proxy join:8080
 	}
 	# Forum view API of the forum mirror (forum/forum.py), used by Element's
-	# cosmos-forum plugin; every call carries a Matrix OpenID token
+	# cosmos-forum plugin and by WizardChat's forum view
+	# (wizardchat/forum-view.js); every call carries a Matrix OpenID token
 	handle /forum-api/* {
 		reverse_proxy forum:8090
 	}

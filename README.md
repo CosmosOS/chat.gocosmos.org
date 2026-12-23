@@ -24,7 +24,7 @@ OWASP Docker Top 10.
 | Caddy | `caddy:2` | TLS termination, routing, security headers; the only service exposed publicly |
 | Synapse | `matrixdotorg/synapse` | Matrix homeserver, loopback-only, behind Caddy |
 | Element | `vectorim/element-web` | Static web client, separate origin from Synapse |
-| WizardChat | built from `registry.gitlab.com/wizardchat/wizardchat` | Second web client at `/v2`, same accounts and rooms; the official image with its paths moved under the prefix (`wizardchat/README.md`) |
+| WizardChat | built from `registry.gitlab.com/wizardchat/wizardchat` | Second web client at `/v2`, same accounts and rooms; the official image with its paths moved under the prefix and the forum view added (`wizardchat/README.md`) |
 | PostgreSQL | `postgres:17` | Databases for Synapse and the bridge, internal network only |
 | mautrix-discord | `dock.mau.dev/mautrix/discord` | Discord ↔ Matrix bridge (relay mode via webhooks) |
 | Onboarding | `python:3.13-slim` | Discord reaction → auto-created Matrix account (`onboarding/onboard.py`) |
@@ -157,6 +157,11 @@ upgrade renames the room view, the same. Its module API version is
 accepted as a range, so an upgrade cannot lock Element out, but check the
 forum view after each Element bump.
 
+WizardChat at `/v2` shows the same forums, from the same API, through a
+script of its own (`wizardchat/forum-view.js`): a post opens in the forum's
+panel and post rooms are left out of the room list. How it is wired into the
+app, and what to check after an upgrade: `wizardchat/README.md`, "Forums".
+
 ## Repo layout
 
 ```
@@ -165,7 +170,7 @@ caddy/Caddyfile           # TLS, routing, security headers
 synapse/                  # homeserver.example.yaml (template) + log.config
 element/config.json       # Element web configuration
 element/modules/          # Element plugins (<name>/index.js): cosmos-forum, the forum view
-wizardchat/               # WizardChat at /v2: Dockerfile, the script that moves it under the prefix, config, guide
+wizardchat/               # WizardChat at /v2: Dockerfile, the scripts that move it under the prefix and add the forum view, config, guide
 postgres/                 # first-boot init script (bridge DB)
 bridge/                   # mautrix-discord setup guide (configs generated, gitignored)
 onboarding/onboard.py     # Discord reaction -> Matrix account daemon

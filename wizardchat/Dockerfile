@@ -1,7 +1,8 @@
 # WizardChat's web app under a path prefix (README.md): the official image,
-# with the paths in its built files moved under the prefix by subpath.py.
-# To upgrade, change the tag and the digest, build, and read what subpath.py
-# reports.
+# with the paths in its built files moved under the prefix by subpath.py,
+# and the Cosmos forum view (forum-view.js) wired into the app by hooks.py.
+# To upgrade, change the tag and the digest, build, and read what both
+# scripts report.
 ARG WIZARDCHAT=registry.gitlab.com/wizardchat/wizardchat:v26.12.11-next.2@sha256:8b284a291aad689ee732fc18cb52d04fe44ac7cd89d407efdc77f8746273224d
 
 FROM ${WIZARDCHAT} AS upstream
@@ -12,6 +13,11 @@ ARG PREFIX=/v2
 COPY --from=upstream /usr/share/nginx/html /html
 COPY subpath.py /subpath.py
 RUN python3 -I /subpath.py /html "${PREFIX}"
+# After subpath.py, whose last pass reads every script for paths of the site
+# root: the forum view names one on purpose, the forum mirror's /forum-api
+COPY hooks.py /hooks.py
+COPY forum-view.js /html/forum-view.js
+RUN python3 -I /hooks.py /html "${PREFIX}"
 
 FROM upstream
 COPY --from=subpath /html /usr/share/nginx/html

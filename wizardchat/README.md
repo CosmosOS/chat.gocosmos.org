@@ -10,6 +10,8 @@ stays where it is.
 - Explore shows the Cosmos space and the server's public rooms.
 - New accounts are still made at `/join`: Synapse refuses registration from a
   client, and WizardChat says so on its Register page.
+- The forum channels (#cosmos-projects, #cosmos-help, #other-projects) show
+  as forums, as they do in Element: see [Forums](#forums).
 
 ## Why the image is built here
 
@@ -37,6 +39,52 @@ looks for root paths no rule knew about. When something does not match, the
 build fails and writes nothing. A deploy then keeps the image that was
 running (`.github/workflows/deploy.yml`).
 
+## Forums
+
+The forum mirror (`forum/forum.py`) keeps each Discord forum on Matrix as an
+index room of post cards plus one room per post, named `📌 title`. Element
+turns that into a forum with a plugin
+(`element/modules/cosmos-forum/index.js`). WizardChat has no plugins, so
+`forum-view.js` does the same here as a script of its own, with the same API
+(`/forum-api/`, a Matrix OpenID token as proof of who asks):
+
+- A forum's room shows the forum in the main panel instead of its timeline:
+  every post of the Discord forum, active or archived, with search, tag
+  filters, sorting and a New post form. "Chat view" in its header shows the
+  timeline of cards again.
+- A post opens in that same panel, as the room it is, under a bar that leads
+  back to the forum. The forum's row stays the selected one in the room
+  list. A post that has no room yet is brought over from Discord first.
+- Post rooms never show in the room list, in Home or on a space's overview
+  page. Opening a post joins its room, and moving on leaves it again unless
+  you wrote there or chose **Follow** in the bar: reading a post does not
+  follow it, as on Discord. **Following** in the bar stops following.
+- A followed post with new replies marks its forum unread in the room list,
+  and the forum lists it first, with a **Following** filter next to the
+  tags. "Mark as read" on the space clears it; on the forum's own row it
+  only reads the forum's cards, not the posts.
+
+`hooks.py` gives the script its place at build time: one `<script>` in
+`index.html` before the app's own, and six calls in the app's script, each
+through `globalThis.cosmosForum?.` so that the app behaves as published when
+the script is missing. Where they are, and why:
+
+| Call | Where in the app | What it does |
+| --- | --- | --- |
+| `hides(room)` | the room list of a space, the one of Home, a space's overview | leaves post rooms out |
+| `rooms(set)` | where the room list arrives from the core | lets the script read the joined rooms and ask for a redraw |
+| `shown(room)` | which room the room list marks as open | a post selects its forum's row |
+| `unread(room)` | a room's unread state | a forum carries that of its followed posts |
+
+The room list is drawn from a list of fixed positions, so a post row hidden
+with a style would leave a hole: the posts have to be left out where the
+list is built, hence the calls in the app rather than a stylesheet.
+
+If the forum mirror fails twice in a row (30 seconds apart), the script
+steps back: posts are plain rooms in the room list again, where they can be
+reached, until the mirror answers. A room named `📌 ...` that the mirror
+does not know is not hidden.
+
 WizardChat is under the AGPL-3.0. What is served here is its official build
 with the changes above, and this directory is their complete source.
 
@@ -46,14 +94,23 @@ with the changes above, and this directory is their complete source.
    <https://gitlab.com/wizardchat/wizardchat/-/releases> and put its tag and
    digest in `Dockerfile` (`docker pull
    registry.gitlab.com/wizardchat/wizardchat:<tag>` prints the digest).
-2. `docker compose build wizardchat` and read what `subpath.py` prints.
+2. `docker compose build wizardchat` and read what `subpath.py` and
+   `hooks.py` print.
    - A rule that changed another number of places: look at that place in the
      new build, then fix the rule or its number in `EXPECTED`.
    - `a root path no rule knows`: a page of the app's router goes into
      `KNOWN`; a file the app fetches needs a rule.
+   - A rule of `hooks.py` that no longer changes one place: the app builds
+     that part another way now. Read it in the new version's source
+     (the comment above each rule names the function), then fix the rule.
+     `forum-view.js` reads three things of the app that no rule checks: the
+     session in `localStorage` (`wizardchat.accounts`), the `<main>` element
+     it is shown in, and the fields `id`, `name`, `isInvite`, `isKnocked`,
+     `unreadMessages`, `unreadMentions` and `markedUnread` of a room.
 3. `docker compose up -d wizardchat`, then in a browser: sign in, open a
    room, reload the page there, sign out. Every address must stay under
-   `/v2/`.
+   `/v2/`. Then a forum: its posts, a post and back, a new post, and no
+   `📌` room in the room list.
 
 Scripts and styles are served with `Cache-Control: no-cache` (Caddyfile):
 their names carry upstream's content hash and do not change when the rules
