@@ -1,0 +1,8 @@
+# Only what the Dockerfile copies. config.yaml and registration.yaml hold
+# secrets when they sit in this directory (README.md, step 2) and must
+# never reach a build.
+*
+!Dockerfile
+!links.go
+!links_test.go
+!links.patch

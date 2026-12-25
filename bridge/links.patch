@@ -1,0 +1,48 @@
+diff --git a/formatter.go b/formatter.go
+index 2112b04..edb145a 100644
+--- a/formatter.go
++++ b/formatter.go
+@@ -213,7 +213,7 @@ var matrixHTMLParser = &format.HTMLParser{
+ 			// If we're in a code block, don't escape markdown
+ 			return s
+ 		}
+-		return escapeDiscordMarkdown(s)
++		return escapeForDiscord(s, ctx.TagStack.Has("a"))
+ 	},
+ 	SpoilerConverter: func(text, reason string, ctx format.Context) string {
+ 		if reason != "" {
+@@ -255,6 +255,6 @@ func (portal *Portal) parseMatrixHTML(content *event.MessageEventContent, allowe
+ 		}
+ 		return variationselector.FullyQualify(matrixHTMLParser.Parse(content.FormattedBody, ctx)), allowedMentions
+ 	} else {
+-		return variationselector.FullyQualify(escapeDiscordMarkdown(content.Body)), allowedMentions
++		return variationselector.FullyQualify(escapeForDiscord(content.Body, false)), allowedMentions
+ 	}
+ }
+diff --git a/formatter_tag.go b/formatter_tag.go
+index fb7f741..ab8dcf7 100644
+--- a/formatter_tag.go
++++ b/formatter_tag.go
+@@ -296,6 +296,10 @@ func (r *discordTagHTMLRenderer) renderDiscordMention(w util.BufWriter, source [
+ 			}
+ 			return
+ 		}
++		if link := mentionedChannelLink(node.portal, strconv.FormatInt(node.id, 10)); link != "" {
++			_, _ = w.WriteString(link)
++			return
++		}
+ 	case *astDiscordCustomEmoji:
+ 		reactionMXC := node.portal.getEmojiMXCByDiscordID(strconv.FormatInt(node.id, 10), node.name, node.animated)
+ 		if !reactionMXC.IsEmpty() {
+diff --git a/main.go b/main.go
+index e11aca3..2434ffa 100644
+--- a/main.go
++++ b/main.go
+@@ -102,6 +102,7 @@ func (br *DiscordBridge) Init() {
+ 
+ 	br.DB = database.New(br.Bridge.DB, br.Log.Sub("Database"))
+ 	discordLog = br.ZLog.With().Str("component", "discordgo").Logger()
++	br.installLinkConversion()
+ }
+ 
+ func (br *DiscordBridge) Start() {

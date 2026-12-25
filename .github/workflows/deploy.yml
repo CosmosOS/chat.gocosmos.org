@@ -41,6 +41,12 @@ jobs:
             # in place and does not stop the deploy.
             docker compose build -q wizardchat \
               || echo "::warning::wizardchat: the build failed, the previous image keeps running"
+            # The bridge is mautrix-discord built from source with the link
+            # conversion added (bridge/). Same rule: a failed build keeps
+            # the container that was running, and the health check below
+            # then fails, because that container is not this commit.
+            docker compose build -q bridge \
+              || echo "::warning::bridge: the build failed, the previous image keeps running"
             docker compose up -d --remove-orphans
             # compose only recreates on image/compose changes; bind-mounted
             # config edits need a manual refresh (git replaces file inodes).
@@ -62,5 +68,18 @@ jobs:
             export DOCKER_HOST="unix:///run/user/$(id -u)/docker.sock"
             cd ~/cosmos-chat
             docker compose ps --format "table {{.Name}}\t{{.Status}}"
-            curl -fsS http://127.0.0.1:8008/health >/dev/null && echo "synapse: OK"
+            # The bridge must run, and with the link conversion this commit
+            # holds: its version names it (bridge/README.md, Upgrading)
+            want="links $(cat bridge/links.go bridge/links.patch | sha256sum | cut -c1-12)"
+            got="$(docker compose exec -T bridge /usr/bin/mautrix-discord --version || true)"
+            echo "bridge: $got"
+            case "$got" in
+              *"$want"*) ;;
+              *) echo "::error::bridge: not the build of this commit, which is $want"; failed=1 ;;
+            esac
+            if [ -z "$(docker compose ps -q --status running bridge)" ]; then
+              echo "::error::bridge: not running"; failed=1
+            fi
+            curl -fsS http://127.0.0.1:8008/health >/dev/null && echo "synapse: OK" || failed=1
+            [ -z "${failed:-}" ]
           '

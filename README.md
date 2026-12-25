@@ -27,7 +27,7 @@ OWASP Docker Top 10.
 | WizardChat | built from `registry.gitlab.com/wizardchat/wizardchat` | Web client at the root of the chat site, separate origin from Synapse; the official image with the forum view added (`wizardchat/README.md`) |
 | Element | `vectorim/element-web` | Second web client at `/old`, same accounts and rooms |
 | PostgreSQL | `postgres:17` | Databases for Synapse and the bridge, internal network only |
-| mautrix-discord | `dock.mau.dev/mautrix/discord` | Discord ↔ Matrix bridge (relay mode via webhooks) |
+| mautrix-discord | built from `dock.mau.dev/mautrix/discord` | Discord ↔ Matrix bridge (relay mode via webhooks); upstream's source with channel and message links converted to the other side (`bridge/README.md`) |
 | Onboarding | `python:3.13-slim` | Discord reaction → auto-created Matrix account (`onboarding/onboard.py`) |
 | Join page | `python:3.13-slim` | Public signup at `/join` behind a self-hosted ALTCHA captcha (`join/join.py`) |
 | Forum mirror | `python:3.13-slim` | Discord forum channels as an index room of post cards plus one room per post, replies and `!post` both ways, plus the API behind Element's forum view (`forum/forum.py`) |
@@ -174,7 +174,7 @@ element/config.json       # Element web configuration
 element/modules/          # Element plugins (<name>/index.js): cosmos-forum, the forum view
 wizardchat/               # WizardChat, the client at the root: Dockerfile, the scripts that add the forum view and keep its service worker off Element's windows, config, guide
 postgres/                 # first-boot init script (bridge DB)
-bridge/                   # mautrix-discord setup guide (configs generated, gitignored)
+bridge/                   # mautrix-discord build with link conversion, setup guide (configs gitignored)
 onboarding/onboard.py     # Discord reaction -> Matrix account daemon
 join/                     # public signup page (ALTCHA captcha + vendored widget)
 forum/forum.py            # Discord forum -> Matrix index room + one room per post, forum view API
