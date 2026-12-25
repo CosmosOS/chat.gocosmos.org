@@ -74,3 +74,39 @@ presence:
 # (see bridge/README.md, and the matching mount in compose.yml):
 # app_service_config_files:
 #   - /config/appservices/discord-registration.yaml
+# and this one with the voice rooms below (scripts/setup-voice.sh writes it):
+#   - /config/appservices/lk-jwt-registration.yaml
+
+# Voice rooms (livekit/README.md): uncomment down to "end of voice rooms"
+# once scripts/setup-voice.sh has run and the "voice" profile is on.
+# Clients find the LiveKit SFU in the transports and get the token of a call
+# from the service next to it (lk-jwt-service, an application service). The
+# first entry is for clients of the final specification, which ask Synapse;
+# the second, with the same addresses, for those that ask the service
+# themselves, WizardChat among them. `url` must be the very string of
+# LIVEKIT_URL in compose.yml
+# matrix_rtc:
+#   transports:
+#     - type: m.livekit
+#       url: wss://matrix.gocosmos.org/livekit/sfu
+#       livekit_service_url: https://matrix.gocosmos.org/livekit/jwt
+#     - type: livekit
+#       url: wss://matrix.gocosmos.org/livekit/sfu
+#       livekit_service_url: https://matrix.gocosmos.org/livekit/jwt
+#   # the token service has the final endpoints (0.10.0 and later)
+#   advertise_msc4195_stable: true
+# experimental_features:
+#   # the earlier address of the list of transports, for older clients
+#   msc4143_enabled: true
+#   # the token service may ask whether an account is in a room
+#   msc4502_enabled: true
+#   # /rtc/livekit/ requests are forwarded to the token service
+#   msc4512_enabled: true
+# # Delayed events: a client in a call schedules its own leave, which the
+# # token service keeps pushing back while the SFU sees the client. A closed
+# # tab or a lost connection then leaves the call by itself
+# max_event_delay_duration: 24h
+# rc_delayed_event_mgmt:
+#   per_second: 1
+#   burst_count: 20
+# end of voice rooms

@@ -35,6 +35,14 @@ jobs:
             git fetch -q origin main
             git reset --hard -q origin/main
             docker compose config -q
+            # Synapse mounts the registration file of the voice rooms token
+            # service, which scripts/setup-voice.sh writes on the VPS and
+            # git does not carry. Docker would make a directory in the
+            # place of a missing file: stop before any container changes
+            if [ ! -f synapse/lk-jwt-registration.yaml ]; then
+              echo "::error::synapse/lk-jwt-registration.yaml is missing: run scripts/setup-voice.sh on the VPS, then deploy again"
+              exit 1
+            fi
             # WizardChat is the official image with the forum view added
             # at build time (wizardchat/): built again when its files
             # changed. A build that fails leaves the image that was running

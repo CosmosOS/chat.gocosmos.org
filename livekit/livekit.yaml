@@ -1,0 +1,30 @@
+# LiveKit, the media server of the voice rooms (README.md in this directory).
+# Its API key comes from the environment (LIVEKIT_KEYS) and the address it
+# gives clients for their media from NODE_IP: both in compose.yml.
+
+# Signalling (WebSocket) and API, reached through Caddy at /livekit/sfu
+port: 7880
+
+rtc:
+  # All media on one UDP port, and one TCP port for networks that block UDP.
+  # Both are published in compose.yml and must be open in the host firewall
+  udp_port: 7882
+  tcp_port: 7881
+  # The public address is given (NODE_IP), not looked up: the container only
+  # knows its own
+  use_external_ip: false
+
+room:
+  # Only the token service creates rooms, one per call it has checked: a
+  # token alone cannot open a room again after its call
+  auto_create: false
+
+# Tells the token service who left, so that a closed tab does not stay in
+# the call. The key is the service's LIVEKIT_KEY
+webhook:
+  api_key: lk-jwt
+  urls:
+    - http://lk-jwt:8080/sfu_webhook
+
+logging:
+  level: info

@@ -164,9 +164,9 @@ reruns the checks of the build, not this list:
   apps take another server under "Custom server"; not tried with
   `gocosmos.org`. Element at `/old/` still works in a phone browser, behind
   our own page of app suggestions (`caddy/assets/mobile.html`).
-- **Voice rooms and calls are not set up.** They need a LiveKit server and
-  its token service next to Synapse, which this stack does not have. Not
-  tried here.
+- **Voice rooms** need the two services of `livekit/README.md`, which also
+  says what was checked: the server side, with a script that sends what the
+  app sends. The app's own screen in a voice room was not tried.
 - **Sign-in through a server's own page (OAuth, SSO)** is not tried: Synapse
   here signs in with passwords.
 - **GIF search is off until a user turns it on** in the picker, which says

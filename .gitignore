@@ -4,6 +4,7 @@ secrets/
 synapse/homeserver.yaml
 synapse/*.signing.key
 synapse/discord-registration.yaml
+synapse/lk-jwt-registration.yaml
 bridge/config.yaml
 bridge/registration.yaml
 *.key

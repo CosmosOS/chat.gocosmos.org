@@ -121,6 +121,10 @@ services:
       - ./synapse/homeserver.yaml:/config/homeserver.yaml:ro
       - ./synapse/log.config:/config/log.config:ro
       - ./synapse/discord-registration.yaml:/config/appservices/discord-registration.yaml:ro
+      # Registration of the voice rooms' token service, written by
+      # scripts/setup-voice.sh. The file must exist before this service is
+      # created: Docker makes a directory in the place of a missing one
+      - ./synapse/lk-jwt-registration.yaml:/config/appservices/lk-jwt-registration.yaml:ro
     networks: [frontend, backend]
     mem_limit: 4g
     pids_limit: 512
@@ -250,6 +254,61 @@ services:
     pids_limit: 128
     depends_on:
       - synapse
+
+  livekit:
+    <<: *hardening
+    # LiveKit, the media server of the voice rooms (livekit/README.md). Only
+    # started with COMPOSE_PROFILES including "voice", once
+    # scripts/setup-voice.sh has made its key. Signalling goes through Caddy
+    # (/livekit/sfu); media comes straight to the two ports below, which the
+    # host firewall must let in
+    profiles: [voice]
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+    user: "65532:65532"
+    cap_drop: [ALL]
+    read_only: true
+    command: ["--config", "/etc/livekit/livekit.yaml"]
+    environment:
+      # "key: secret", the pair the token service signs with
+      LIVEKIT_KEYS: "lk-jwt: ${LIVEKIT_API_SECRET:-}"
+      # The address clients send their media to: this machine's public one
+      NODE_IP: ${LIVEKIT_NODE_IP:-}
+    ports:
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+    volumes:
+      # Directory mount, not the file: git deploys replace files by inode
+      - ./livekit:/etc/livekit:ro
+    networks: [frontend]
+    mem_limit: 512m
+    pids_limit: 256
+
+  lk-jwt:
+    <<: *hardening
+    # lk-jwt-service: gives a member of a room the LiveKit token of its call,
+    # as an application service of Synapse (livekit/README.md). Same profile
+    # as livekit. Caddy serves the endpoints older clients call at
+    # /livekit/jwt; Synapse forwards the newer ones to it
+    profiles: [voice]
+    image: ghcr.io/element-hq/lk-jwt-service:0.11.0@sha256:72fe4465669c0cd5ebd2ade5466f6d03737543b370fc9978c80088009765f037
+    user: "65532:65532"
+    cap_drop: [ALL]
+    read_only: true
+    environment:
+      # The SFU's public address: the very string of matrix_rtc.transports
+      # in homeserver.yaml. The service reaches the SFU's API there too
+      LIVEKIT_URL: wss://matrix.gocosmos.org/livekit/sfu
+      LIVEKIT_KEY: lk-jwt
+      LIVEKIT_SECRET: ${LIVEKIT_API_SECRET:-}
+      LIVEKIT_HS_SERVER_NAME: gocosmos.org
+      LIVEKIT_AS_REGISTRATION_FILE: /registration.yaml
+      # Synapse by its name in the stack, not through its public address
+      LIVEKIT_CS_API_URL_OVERRIDES: gocosmos.org=http://synapse:8008
+    volumes:
+      - ./synapse/lk-jwt-registration.yaml:/registration.yaml:ro
+    networks: [frontend]
+    mem_limit: 128m
+    pids_limit: 64
 
   bridge:
     <<: *hardening

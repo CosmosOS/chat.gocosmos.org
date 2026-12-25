@@ -22,7 +22,7 @@ OWASP Docker Top 10.
 
 | Service | Image | Notes |
 |---|---|---|
-| Caddy | `caddy:2` | TLS termination, routing, security headers; the only service exposed publicly |
+| Caddy | `caddy:2` | TLS termination, routing, security headers; the only service exposed publicly, apart from LiveKit's media ports |
 | Synapse | `matrixdotorg/synapse` | Matrix homeserver, loopback-only, behind Caddy |
 | WizardChat | built from `registry.gitlab.com/wizardchat/wizardchat` | Web client at the root of the chat site, separate origin from Synapse; the official image with the forum view added (`wizardchat/README.md`) |
 | Element | `vectorim/element-web` | Second web client at `/old`, same accounts and rooms |
@@ -32,6 +32,8 @@ OWASP Docker Top 10.
 | Join page | `python:3.13-slim` | Public signup at `/join` behind a self-hosted ALTCHA captcha (`join/join.py`) |
 | Forum mirror | `python:3.13-slim` | Discord forum channels as an index room of post cards plus one room per post, replies and `!post` both ways, plus the API behind Element's forum view (`forum/forum.py`) |
 | Draupnir | `gnuxie/draupnir` | Moderation bot for the rooms open to other servers: raid lockdown, shared ban list, bans across every room (`draupnir/README.md`) |
+| LiveKit | `livekit/livekit-server` | Media server of the voice rooms; its two media ports are the only ones open besides Caddy's (`livekit/README.md`) |
+| lk-jwt-service | `ghcr.io/element-hq/lk-jwt-service` | Gives a member of a voice room the LiveKit token of its call; an application service of Synapse (`livekit/README.md`) |
 
 Security highlights: images pinned by sha256 digest, `cap_drop: ALL`,
 `no-new-privileges`, read-only root filesystems, memory/pid limits, an
@@ -179,8 +181,11 @@ onboarding/onboard.py     # Discord reaction -> Matrix account daemon
 join/                     # public signup page (ALTCHA captcha + vendored widget)
 forum/forum.py            # Discord forum -> Matrix index room + one room per post, forum view API
 draupnir/                 # moderation bot config + setup guide
+livekit/                  # voice rooms: LiveKit's config + setup guide
 wellknown/                # files served at gocosmos.org/.well-known/matrix/
 scripts/gen-secrets.sh    # creates .env + homeserver.yaml with random secrets
 scripts/setup-draupnir.sh # one-time Draupnir account, management room, space address
+scripts/setup-voice.sh    # one-time key and registration file of the voice rooms' services
+scripts/voice-room.sh     # creates a voice room in a bridged category
 docs/secure-chat-zone.md  # architecture & threat-model documentation
 ```
