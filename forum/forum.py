@@ -1443,6 +1443,47 @@ def api_new(user, body):
         return {"room": post["room"], "post": tid}
 
 
+def api_link(query):
+    """Where a forum, a post or one of a post's messages is on the other
+    side, for the bridge: mautrix-discord does not carry forum posts, so its
+    link conversion (bridge/links.go) asks here. `channel`, with `message`
+    or not, gives the room and the event; `room`, with `event` or not, gives
+    the channel and the message. Without LOCK: a poll holds it for seconds
+    and the bridge waits for this answer before it passes a message on, and
+    every value here is read once. A message is not checked against the
+    post it is asked with: a link that names another post's message gets a
+    link to an event the room does not have."""
+    def one(name):
+        return query.get(name, [""])[0]
+
+    channel, message, room, event = one("channel"), one("message"), one("room"), one("event")
+    if room:
+        channel = (next((tid for tid, post in list(S["posts"].items()) if post.get("room") == room), "")
+                   or next((fid for fid, forum in list(S["forums"].items()) if forum.get("index") == room), ""))
+    post = S["posts"].get(channel)
+    if post:
+        answer = {"guild": GUILD, "channel": channel, "room": post["room"], "name": "📌 " + post["name"]}
+        if room:
+            if event:
+                answer["message"] = S["e2d"].get(event)
+                if not answer["message"]:
+                    raise ApiError(404, "Unknown message.")
+        elif message:
+            answer["event"] = S["d2e"].get(message)
+            if not answer["event"]:
+                raise ApiError(404, "Unknown message.")
+        elif post.get("opening"):
+            # a link to a room alone shows as the room's id to people who
+            # have not joined it, see post_link()
+            answer["event"] = post["opening"]
+        return answer
+    index = S["forums"].get(channel, {}).get("index")
+    if index and not message and not event:
+        name = FORUM_INFO.get(channel, {}).get("name") or CHANNELS.get(channel, "forum")
+        return {"guild": GUILD, "channel": channel, "room": index, "name": "#" + name}
+    raise ApiError(404, "Not a mirrored forum or post.")
+
+
 class ApiHandler(BaseHTTPRequestHandler):
     server_version = "CosmosForum"
     sys_version = ""
@@ -1470,6 +1511,18 @@ class ApiHandler(BaseHTTPRequestHandler):
         path = url.path.removeprefix("/forum-api")
         try:
             auth = self.headers.get("Authorization", "")
+            # the bridge itself, with its appservice token
+            bridge = bool(AS_TOKEN) and hmac.compare_digest(auth.encode(), ("Bearer " + AS_TOKEN).encode())
+            sent_path, _, sent_query = self.path.partition("?")
+            if method == "GET" and sent_path == "/link":
+                # The bridge's lookup, inside the stack only: Caddy sends
+                # /forum-api/ paths here, and the path is compared as sent
+                if not bridge:
+                    raise ApiError(401, "Not allowed.")
+                return self.reply(200, api_link(parse_qs(sent_query)))
+            if bridge:
+                # no Matrix session: it is not shown to Synapse as one
+                raise ApiError(401, "Not allowed.")
             user = openid_user(auth[7:]) if auth.startswith("Bearer ") else None
             if not user:
                 raise ApiError(401, "Your session could not be checked, please reload the page.")
