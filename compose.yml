@@ -253,7 +253,7 @@ services:
 
   bridge:
     <<: *hardening
-    image: dock.mau.dev/mautrix/discord:latest@sha256:2f4fccba61d3503ec951c44ba3f8c704acb79ca3c159ce0d1b35340e0c38f2c7
+    image: dock.mau.dev/mautrix/discord:v0.7.8@sha256:c4d9a347a000e2adba0ff10f98fd3ea81d6a0b9fd471ac17a6b086c959e9b2e4
     cap_drop: [ALL]
     cap_add: [CHOWN, SETGID, SETUID]
     read_only: true
