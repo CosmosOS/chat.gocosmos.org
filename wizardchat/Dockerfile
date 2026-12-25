@@ -3,7 +3,7 @@
 # by origin.py and the Cosmos forum view (forum-view.js) wired into the app
 # by hooks.py. To upgrade, change the tag and the digest, build, and read
 # what both scripts report.
-ARG WIZARDCHAT=registry.gitlab.com/wizardchat/wizardchat:v26.12.11-next.3@sha256:d4a5486566243f93fb08dee2f486c86903154ec05f92590b3cab434a717db197
+ARG WIZARDCHAT=registry.gitlab.com/wizardchat/wizardchat:v26.12.11@sha256:1c4834aaf3d4a59e759496fb3c7d345d1d9de815d7908f473baaa11705a14eb2
 
 FROM ${WIZARDCHAT} AS upstream
 

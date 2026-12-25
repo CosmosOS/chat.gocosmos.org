@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Gives forum-view.js its place in WizardChat's built web app, and takes an
-empty header out of its room list.
+"""Gives forum-view.js its place in WizardChat's built web app.
 
     hooks.py <html dir>
 
@@ -16,13 +15,6 @@ that of its followed posts).
 Every call added to the app goes through `globalThis.cosmosForum?.`: without
 forum-view.js the app behaves as published.
 
-One rule is not about forums. In a space's room list the app puts the rooms
-that sit directly in the space under a header named "Rooms", and adds that
-header, empty, when the space has none. The CosmosOS space only holds its
-categories, so every member had an empty "Rooms" above them. The header the
-app adds is dropped when the list shows a sub-space. A space with nothing in
-it keeps it, with its button to create a room.
-
 Each rule states how many places it must change. When a new version no longer
 matches, the build stops and nothing is written: read the place in the new
 build, then fix the rule. README.md, "Upgrading".
@@ -33,7 +25,6 @@ import sys
 
 SCRIPT = "forum-view.js"
 HOOK = "globalThis.cosmosForum?."
-NAME = r"[\w$]+"  # a name in the built script
 
 # name -> (pattern, replacement), each on the app's main script
 RULES = {
@@ -64,20 +55,6 @@ RULES = {
         r"unread:(?P=room)\.unreadMentions>0\|\|(?P=room)\.unreadMessages>0\|\|(?P=room)\.markedUnread\}\}",
         rf"function \g<name>(\g<room>){{return {HOOK}unread(\g<room>)??{{mentions:\g<room>.unreadMentions,"
         r"unread:\g<room>.unreadMentions>0||\g<room>.unreadMessages>0||\g<room>.markedUnread}}"),
-    # RoomListPanel, spaceItemsBase: a space's list ends with the rooms at its
-    # root, the member's own sections that go below them, then the sub-spaces.
-    # A "Rooms" header that has rooms comes with them, in `rooms`. The only
-    # one in `items` is the empty one the app adds itself: not shown when
-    # sub-spaces are
-    "empty Rooms header of a space": (
-        rf"(?P<head>(?P<split>{NAME})=(?P<all>{NAME})\.findIndex\((?P<row>{NAME})=>"
-        rf"(?P=row)\.kind===(?P<q>[\"'`])header(?P=q)&&!(?P=row)\.item\.isRoot\),"
-        rf"(?P<rooms>{NAME})=(?P=split)===-1\?(?P=all):(?P=all)\.slice\(0,(?P=split)\),"
-        rf"(?P<subs>{NAME})=(?P=split)===-1\?\[\]:(?P=all)\.slice\((?P=split)\);)"
-        rf"return (?P<items>{NAME})\.concat\((?P=rooms),(?P<below>{NAME})\(!1\),(?P=subs)\)",
-        r"\g<head>return(\g<subs>.length?\g<items>.filter(cosmosRow=>"
-        r"!(cosmosRow.kind===\g<q>header\g<q>&&cosmosRow.item.isRoot)):\g<items>)"
-        r".concat(\g<rooms>,\g<below>(!1),\g<subs>)"),
 }
 
 problems = []
