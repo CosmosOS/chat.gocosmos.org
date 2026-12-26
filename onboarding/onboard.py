@@ -8,7 +8,8 @@ reactor it:
   3. joins the account to every bridged channel they can see on Discord:
      the guild space first, then the open rooms directly (no invite shown in
      the channel) and the invite-only ones through an invite from the bridge
-     bot, which is room admin in every portal,
+     bot, which is room admin in every portal, then the voice rooms of the
+     categories they can see,
   4. DMs the reactor their credentials and the Element URL.
 
 A first DM is sent before anything is created: members whose DMs are closed
@@ -196,26 +197,39 @@ def state_content(state, etype, key=""):
     return {}
 
 
+VOICE_ROOM = "org.matrix.msc3417.call"  # a room made by scripts/voice-room.sh
+
+
 def bridged_rooms(visible):
     """Bridged rooms (channel portals + guild/category spaces) the target
     user may see per Discord permissions. visible is the permitted Discord
     channel id set, or None for see-everything. Rooms without bridge info
-    state (the bridge's personal spaces) are never included. The guild space
-    comes first: its members can then join the open rooms without invite."""
-    rooms = []
+    state (the bridge's personal spaces) are never included, except the
+    voice rooms (livekit/README.md): they have no Discord channel, so each
+    goes with the space that lists it and comes after the bridged rooms. The
+    guild space comes first: its members can then join the open rooms
+    without invite."""
+    rooms, voice, listed = [], [], set()
     for room, state in bot_rooms():
         create_type, name, cid = portal_info(state)
         if cid is None:
+            if create_type == VOICE_ROOM:
+                voice.append((room, name or "voice room"))
             continue
         if create_type == "m.space":
             if cid == GUILD:
                 rooms.insert(0, (room, "space"))
             elif visible is None or cid in visible:
                 rooms.append((room, "space"))
+            else:
+                continue
+            # a child whose content has no "via" was taken out of the space
+            listed.update(ev["state_key"] for ev in state
+                          if ev["type"] == "m.space.child" and ev["content"].get("via"))
         elif name.startswith("#"):
             if visible is None or cid in visible:
                 rooms.append((room, name))
-    return rooms
+    return rooms + [(room, name) for room, name in voice if room in listed]
 
 
 def join_bridged(room, name, mxid, user_token):

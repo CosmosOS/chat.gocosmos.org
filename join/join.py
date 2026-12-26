@@ -210,13 +210,19 @@ def visible_channel_ids(member=None):
     return visible
 
 
+VOICE_ROOM = "org.matrix.msc3417.call"  # a room made by scripts/voice-room.sh
+
+
 def bridged_rooms(visible):
     """Bridged rooms (channel portals + guild/category spaces) the target
     user may see per Discord permissions. visible is the permitted Discord
     channel id set, or None for see-everything. Rooms without bridge info
-    state (the bridge's personal spaces) are never included. The guild space
-    comes first: its members can then join the open rooms without invite."""
-    rooms = []
+    state (the bridge's personal spaces) are never included, except the
+    voice rooms (livekit/README.md): they have no Discord channel, so each
+    goes with the space that lists it and comes after the bridged rooms. The
+    guild space comes first: its members can then join the open rooms
+    without invite."""
+    rooms, voice, listed = [], [], set()
     for room in matrix("/_matrix/client/v3/joined_rooms", token=AS_TOKEN,
                        as_user=BOT_MXID)["joined_rooms"]:
         rq = quote(room, safe="")
@@ -234,16 +240,23 @@ def bridged_rooms(visible):
             elif ev["type"] in ("m.bridge", "uk.half-shot.bridge") and cid is None:
                 cid = ev["content"].get("channel", {}).get("id")
         if cid is None:
+            if create_type == VOICE_ROOM:
+                voice.append((room, name or "voice room"))
             continue
         if create_type == "m.space":
             if cid == GUILD:
                 rooms.insert(0, (room, "space"))
             elif visible is None or cid in visible:
                 rooms.append((room, "space"))
+            else:
+                continue
+            # a child whose content has no "via" was taken out of the space
+            listed.update(ev["state_key"] for ev in state
+                          if ev["type"] == "m.space.child" and ev["content"].get("via"))
         elif (name or "").startswith("#"):
             if visible is None or cid in visible:
                 rooms.append((room, name))
-    return rooms
+    return rooms + [(room, name) for room, name in voice if room in listed]
 
 
 def join_bridged(room, name, mxid, user_token):

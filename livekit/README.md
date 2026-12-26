@@ -92,10 +92,17 @@ for WizardChat: its type (`org.matrix.msc3417.call`) and an empty
 category: `org.matrix.msc3401.call.member` is at 0, so any member can enter
 the call, where every other state event still needs 50.
 
-The onboarding daemon puts Draupnir in the room as it does for every room of
-the bridge bot (`sync_access`, read in its code, not tried). The join page
-and the onboarding daemon join new accounts to the bridged rooms only, whose
-names start with `#`: a voice room is not one of them.
+The onboarding daemon puts Draupnir in the room, as it does for every open
+room of the bridge bot (`sync_access`).
+
+A new account gets the voice rooms with the rest: the join page and the
+onboarding daemon join it to every room of this type listed by a bridged
+space the account gets (the CosmosOS space, or a category it can see on
+Discord), after the bridged rooms. A voice room that no such space lists is
+left out. Neither of them joins the accounts that already exist, and
+WizardChat's room list only shows the rooms an account is in: a room made
+later is in nobody's list until its members are joined to it. For `General`
+the accounts of the category were joined once, by hand, when it was made.
 
 ## Checking it
 
@@ -134,6 +141,17 @@ v26.12.11 sends, from a script and not from the app:
 - after 30 seconds both are still in the call, though each had scheduled
   its leave 18 seconds ahead;
 - one of them gone without a word is out of the call 0.5 s later.
+
+New accounts, in the same local copy, made by the code of the join page and
+of the onboarding daemon with a stand-in for Discord:
+
+- an account that can see the category is in the voice room, joined by the
+  room's own rule, with no invite;
+- when the category is hidden from @everyone, an account of the join page
+  and a Discord member without a role are not in it, and a member whose
+  role sees the category is;
+- a voice room made invite-only meanwhile is joined through an invite of
+  the bridge bot, as a bridged room is.
 
 Not checked:
 
