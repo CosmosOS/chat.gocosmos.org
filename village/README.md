@@ -1232,7 +1232,15 @@ With the commit `build.py` names, in the browser of the test harness
     results, and the policy refuses nothing.
   - In LibreWolf 162, as a manager: a building clicked, a room chosen from
     the keyboard, saved, nothing refused.
-  - Not tried: chat.gocosmos.org, where the list is some 150 rooms long.
+  - On chat.gocosmos.org, after the deploy: the account is in the space and
+    in no other room, and is no server admin. From inside the live server:
+    the space is read, three accounts may link rooms (one person, the
+    bridge's and Draupnir's), 142 rooms are offered, 107 of them forum
+    posts, and none of the staff's. The 29 files served are byte for byte
+    those of a build here. The chat site answered 502 for some 7 seconds,
+    Matrix never failed. As a guest: no button on the card of a building,
+    the walk's 305 results, nothing refused; in LibreWolf 162 a key press
+    moves the guest. Not tried there: a room linked by a manager.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer
