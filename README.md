@@ -15,7 +15,7 @@ OWASP Docker Top 10.
 |---|---|
 | `https://chat.gocosmos.org` | WizardChat web client |
 | `https://chat.gocosmos.org/old/` | Element web client, at the root until December 2026 |
-| `https://chat.gocosmos.org/village/` | The village: a 2D world to walk in, under one's Matrix account |
+| `https://chat.gocosmos.org/village/` | The village: a 2D world where members walk, meet, talk in the room of the place they stand in and hear each other, under their Matrix account |
 | `https://matrix.gocosmos.org` | Synapse (client API + federation over 443) |
 | `@user:gocosmos.org` | User IDs (delegated via `.well-known` on gocosmos.org) |
 
@@ -36,6 +36,7 @@ OWASP Docker Top 10.
 | LiveKit | `livekit/livekit-server` | Media server of the voice rooms; its two media ports are the only ones open besides Caddy's (`livekit/README.md`) |
 | lk-jwt-service | `ghcr.io/element-hq/lk-jwt-service` | Gives a member of a voice room the LiveKit token of its call; an application service of Synapse (`livekit/README.md`) |
 | Village | built from `caddy:2` | A static page at `/village`: the village of [Valour](https://github.com/Valour-Software/Valour) on Matrix accounts, built from its source at a pinned commit and from artwork kept on the server (`village/README.md`) |
+| Village live | built from `python:3.13-slim` | Tells each member's page of the village where the others stand, and hands out the LiveKit token of a map's call. It learns who a member is from Synapse, with an OpenID token, and keeps nothing (`village/README.md`) |
 
 Security highlights: images pinned by sha256 digest, `cap_drop: ALL`,
 `no-new-privileges`, read-only root filesystems, memory/pid limits, an
@@ -184,7 +185,7 @@ join/                     # public signup page (ALTCHA captcha + vendored widget
 forum/forum.py            # Discord forum -> Matrix index room + one room per post, forum view API
 draupnir/                 # moderation bot config + setup guide
 livekit/                  # voice rooms: LiveKit's config + setup guide
-village/                  # the village: the scripts that build its page from Valour's source, its image, guide
+village/                  # the village: the scripts that build its page from Valour's source, its live server, their images, guide
 wellknown/                # files served at gocosmos.org/.well-known/matrix/
 scripts/gen-secrets.sh    # creates .env + homeserver.yaml with random secrets
 scripts/setup-draupnir.sh # one-time Draupnir account, management room, space address

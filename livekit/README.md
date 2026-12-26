@@ -18,6 +18,13 @@ Two services, both under the `voice` profile of `compose.yml`:
 | `https://matrix.gocosmos.org/livekit/jwt/` | Four endpoints of the token service: `sfu/get`, `get_token`, `delegate_delayed_leave`, `healthz` |
 | UDP 7882, TCP 7881 on the VPS | Media, straight to LiveKit. TCP is for networks that block UDP |
 
+The village (`village/README.md`) has calls of its own on the same LiveKit,
+one per map, in rooms named `village-1`, `village-2`... that no Matrix room
+knows. Their tokens come from the village's live server, which signs them
+with the same key (`LIVEKIT_API_SECRET`): a new key means making that
+service again too. LiveKit tells `lk-jwt` of every room, those included,
+and `lk-jwt` lets them be.
+
 A voice room and a voice channel of Discord never hear each other: the
 bridge carries text only. `#General` and `#General 2` in the Voice Channels
 category are the written chat of Discord's two voice channels.

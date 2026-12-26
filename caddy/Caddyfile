@@ -95,6 +95,11 @@ chat.gocosmos.org {
 	# know who walks. WizardChat's service worker leaves its windows alone
 	# (wizardchat/Dockerfile)
 	redir /village /village/ 308
+	# Its live server (village/live.py): one WebSocket per member's page,
+	# over which each learns where the others stand
+	handle /village/live {
+		reverse_proxy village-live:8081
+	}
 	handle /village/* {
 		reverse_proxy village:8080
 	}

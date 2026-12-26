@@ -110,9 +110,9 @@ services:
     # source at a pinned commit and from the artwork, which is bought and
     # stays out of git: village/art, put on the server by hand. Only started
     # with COMPOSE_PROFILES including "village", once that directory is
-    # there. After a change in village/: `docker compose build village`
-    # before `up`. No `image:` name: compose would look for it on a
-    # registry first
+    # there. After a change in village/: `docker compose build village
+    # village-live` before `up`. No `image:` name: compose would look for it
+    # on a registry first
     profiles: [village]
     build: ./village
     cap_drop: [ALL]
@@ -125,6 +125,36 @@ services:
     pids_limit: 128
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/village/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  village-live:
+    <<: *hardening
+    # The village's live server (village/live.py): tells the page of each
+    # member where the others on their map stand, and hands out the token of
+    # the map's call. Caddy sends it /village/live. Same profile and same
+    # build as the page, another stage of its Dockerfile: after a change in
+    # village/, `docker compose build village village-live` before `up`.
+    # It keeps nothing: a restart empties the village until the pages come
+    # back, which they do by themselves. Voice also needs the voice profile
+    # (livekit/README.md): without LiveKit's key it offers none
+    profiles: [village]
+    build:
+      context: ./village
+      target: live
+    user: "65534:65534"
+    cap_drop: [ALL]
+    read_only: true
+    environment:
+      # The key LiveKit and its token service share: with it this server
+      # signs the token of a map's call
+      LIVEKIT_SECRET: ${LIVEKIT_API_SECRET:-}
+    networks: [frontend]
+    mem_limit: 128m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python3", "-I", "/srv/village/live.py", "--healthy"]
       interval: 30s
       timeout: 5s
       retries: 3
