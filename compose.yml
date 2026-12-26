@@ -143,10 +143,10 @@ services:
     # village/, `docker compose build village village-live village-speech`
     # before `up`. A restart empties the village until the pages come back,
     # which they do by themselves: all it keeps is which room managers
-    # linked to which map, what members changed of the furniture and whose
-    # the parcels are, in its volume. Voice also needs the voice profile
-    # (livekit/README.md): without LiveKit's key it offers none. The lines it
-    # has said aloud are made by village-speech below
+    # linked to which map, what members changed of the furniture, whose the
+    # parcels are and the houses on them, in its volume. Voice also needs the
+    # voice profile (livekit/README.md): without LiveKit's key it offers none.
+    # The lines it has said aloud are made by village-speech below
     profiles: [village]
     build:
       context: ./village

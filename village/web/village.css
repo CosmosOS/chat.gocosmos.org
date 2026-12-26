@@ -300,6 +300,11 @@ button:focus-visible, .village-canvas:focus-visible {
     color: #ffb1a8;
 }
 
+.village-build-sure {
+    flex: none;
+    background: var(--accent);
+}
+
 .village-build-find {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -328,6 +333,9 @@ button:focus-visible, .village-canvas:focus-visible {
     flex: 1;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    /* A house is higher than the other pieces: its row too, however little
+       room there is */
+    grid-auto-rows: max-content;
     align-content: start;
     gap: 6px;
     min-height: 0;
@@ -351,6 +359,11 @@ button:focus-visible, .village-canvas:focus-visible {
 .village-build-item canvas {
     margin: auto 0;
     image-rendering: pixelated;
+}
+
+/* Smaller than it is: every other pixel left out would break its windows */
+.village-build-item canvas[data-house] {
+    image-rendering: auto;
 }
 
 /* Two lines, taken whether the name needs them or not: the pictures of a

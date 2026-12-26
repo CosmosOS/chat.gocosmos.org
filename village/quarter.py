@@ -100,8 +100,11 @@ def extend(world, blocks=3):
     put("garden.planter.white", square + 5, 25, 0, False)
 
     for number, (y, x) in enumerate(((y, x) for y in (NORTH, SOUTH) for x in xs), 1):
+        # `HouseTop`, not Valour's: the first row a house may be drawn on
+        # there. South of the road, one drawn higher hides who walks on it
         world["Plots"].append({"Id": next(ids), "MapId": COMMONS, "Name": f"Parcel {number}", "X": x, "Y": y,
-                               "Width": PARCEL[0], "Height": PARCEL[1], "EditMode": 1, "ForSale": True, "Price": 0})
+                               "Width": PARCEL[0], "Height": PARCEL[1], "EditMode": 1, "ForSale": True, "Price": 0,
+                               "HouseTop": ROAD.stop if y > ROAD.start else 0})
     return world
 
 

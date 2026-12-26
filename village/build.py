@@ -25,11 +25,13 @@ named below, with three changes:
     does not stand on is put there too; and a click on a piece of furniture
     tells the page, which walks the member up to it and sits them down
     (web/objects.js, web/seats.js); and a parcel says whose it is, who alone
-    may furnish it (web/parcels.js) (all in RULES)
+    may furnish it (web/parcels.js), and takes a house from them
+    (web/houses.js) (all in RULES)
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py) with a quarter of parcels beside it
-(quarter.py), the tileset's definitions, and the
+(quarter.py) and the houses members may put there (houses.py), the tileset's
+definitions, and the
 tiles the live server lets a member stand on (walk.json, for live.py).
 
 The artwork is not in Valour's repository and is not Valour's to give: it
@@ -78,7 +80,7 @@ LIVEKIT = "2.26.3"
 LIVEKIT_SHA512 = "28249b83cf932cf8d3326191b36a2b9299ea8a0a5185e24eea5fe00668636037d48faa307b6b918bc4fd79151d2a97a7e2e439bbf41bfbdb19f1c904bed277f6"
 HERE = pathlib.Path(__file__).resolve().parent
 
-# scene.py and quarter.py, by their path: run with `python3 -I`, this directory is not searched
+# scene.py, quarter.py and houses.py, by their path: run with `python3 -I`, this directory is not searched
 def _beside(name):
     spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -86,7 +88,7 @@ def _beside(name):
     return module
 
 
-scene, quarter = _beside("scene"), _beside("quarter")
+scene, quarter, houses = _beside("scene"), _beside("quarter"), _beside("houses")
 
 ENGINE = "Valour/Client/Components/Windows/Villages/VillageWindowComponent.razor.js"
 MODULES = "Valour/Client/wwwroot/ts"
@@ -251,7 +253,8 @@ RULES = {
         r"(?P<moving>            state\.build\.movingObject = )null;(?P<next>\n            state\.build\.selectionKey = )",
         r"\g<moving>config?.moving ?? null;\g<next>", 1),
     # The runtime: a step as a key makes it, for the page to walk the member
-    # up to what they clicked, and where one may stand
+    # up to what they clicked, where one may stand, and the player put
+    # elsewhere on the map: before the door of a house built where they stood
     "the page can walk the player": (
         r"(?P<before>            \}\n        \},\n)(?P<interact>        async interact\(\) \{\n)",
         r"\g<before>"
@@ -263,6 +266,11 @@ RULES = {
         "            if (state.destroyed || state.admin.enabled || state.build.enabled) return false;\n"
         "            state.lastDirectionKey = direction;\n"
         "            return queueMovement(state, direction);\n"
+        "        },\n"
+        "        put(x, y) {\n"
+        "            teleportPlayer(ensureLocalPlayerPosition(state, state.currentMapId), x, y);\n"
+        "            reportLocalPosition(state);\n"
+        "            draw(state);\n"
         "        },\n"
         r"\g<interact>", 1),
     # drawPlots: a parcel is a dashed line, whoever has it. Whose it is, on a
@@ -287,6 +295,28 @@ RULES = {
         r"(?P<bounds>function isValidBuildPlacement\(state, map, x, y, width, height\) \{\n    if \(!isEditableBuildBounds\(map, x, y, width, height\))\) \{\n",
         r"\g<bounds>\n"
         "        || (map.plots ?? []).some((plot) => plot.forSale && rectanglesOverlap(x, y, width, height, plot.x, plot.y, plot.width, plot.height))) {\n", 1),
+    # A house is placed as a piece of furniture is, but goes on one's own
+    # parcel alone, over what stands there, and is held by its middle: on the
+    # parcel it stays inside it, wherever the pointer is. Where it goes and
+    # whether it may is the page's to say (web/houses.js). For anything else
+    # its functions answer what they were given, and null
+    "the engine asks the page's script where a house goes": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { houseFits, housePlace } from "../houses.js";\n', 1),
+    "a house is shown where it goes": (
+        r"(?P<hover>    state\.build\.hoverY = Math\.floor\(\(event\.clientY - rect\.top \+ state\.renderCameraY\) / px\);\n)(?P<drawn>    draw\(state\);\n\}\n)",
+        r"\g<hover>"
+        "    ({ x: state.build.hoverX, y: state.build.hoverY } =\n"
+        "        housePlace(getCurrentMap(state), state.build.definition, state.build.hoverX, state.build.hoverY));\n"
+        r"\g<drawn>", 1),
+    "a house is put where it is shown": (
+        r"(?P<head>async function submitBuildSelection\(state, map, tileX, tileY\) \{\n    if \(state\.build\.tool === \"Pan\"\) return;\n)",
+        r"\g<head>    ({ x: tileX, y: tileY } = housePlace(map, state.build.definition, tileX, tileY));\n", 1),
+    "a house goes on one's own parcel, over what stands there": (
+        r"(?P<head>function isValidBuildPlacement\(state, map, x, y, width, height\) \{\n)",
+        r"\g<head>"
+        "    const house = houseFits(map, state.build.definition, x, y, [...(state.remotes?.values() ?? [])]);\n"
+        "    if (house !== null) return house;\n", 1),
     # Nobody sits in Valour's village. Who sits here, and where, is the
     # page's to say (web/seats.js)
     "the engine asks the page's script who sits": (
@@ -524,14 +554,16 @@ def main():
                          ("seats'", ("drawCharacter(ctx, state, px, x, y, character, isLocalPlayer)",
                                      "drawCharacterName(ctx, state, px, centerX, bottomY, character)",
                                      "queueMovement(state, directionKey)", "isWalkableTile(state, map, tileX, tileY)",
-                                     "findBuildObjectAt(state, map, tileX, tileY)"))):
+                                     "findBuildObjectAt(state, map, tileX, tileY)")),
+                         ("houses'", ("teleportPlayer(player, x, y)", "reportLocalPosition(state)",
+                                      "ensureLocalPlayerPosition(state, mapId)", "getCurrentMap(state)"))):
         called = [name for name in names if f"\nfunction {name}" not in text]
         check(not called, f"the engine has what the {whose} rule calls", ", ".join(called))
     files["engine/village.js"] = text
     # The names the rules above make the engine ask of the page's scripts
     for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
                           ("bubbles.js", {"drawPictured"}), ("seats.js", {"drawSeated", "seatedAt"}),
-                          ("parcels.js", {"drawParcels"})):
+                          ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"})):
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
         check(asked <= has, f"web/{script} has what the engine asks of it", ", ".join(sorted(has)))
@@ -628,6 +660,12 @@ def main():
     parcels = [p for p in world["Plots"] if p.get("ForSale")]
     check(not wrong, "the quarter fits beside Valour's world, a house on each parcel", "; ".join(wrong[:4]) or f"{len(parcels)} parcels")
     try:
+        wrong = houses.refused(scene, scene.Tileset(manifest), world)
+    except (ValueError, KeyError, TypeError, StopIteration) as error:
+        wrong = [f"{type(error).__name__}: {error}"]
+    check(not wrong, "a member may put any house on any parcel, and walk in", "; ".join(wrong[:4]) or f"{len(houses.LOOKS)} houses")
+    lodging = None if wrong else houses.drawn(scene, scene.Tileset(manifest), world)
+    try:
         built = scene.build_scene(world, scene.Tileset(manifest),
                                   {"id": "@guest:localhost", "name": "Guest"})
     except Exception as error:   # the world is not in the shape scene.py knows
@@ -660,6 +698,9 @@ def main():
         # Not the engine's either: where the page finds LiveKit's client,
         # when the build has it (web/voice.js)
         built["voiceClient"] = CLIENT if client else None
+        # Nor this: the houses members may build, and the room inside
+        # (web/houses.js)
+        built["houses"] = lodging
         files["scene.json"] = json.dumps(built, separators=(",", ":"))
 
         # What the live server holds members to (live.py). Where the engine
@@ -687,6 +728,18 @@ def main():
         claimable = {p["id"] for m in built["maps"] for p in m["plots"] if p["claimable"]}
         kept = {parcel_id for m in walk["maps"].values() for parcel_id in m["parcels"]}
         check(claimable == kept == {str(p["Id"]) for p in parcels}, "the page and the server know the same parcels", len(kept))
+        # And the same houses: a wall only one of them knows is walked
+        # through on one side
+        if lodging:
+            walk["houses"] = houses.walk(scene, scene.Tileset(manifest), world)
+            apart = [key for key in walk["houses"]["looks"].keys() ^ {item["key"] for item in lodging["looks"]}]
+            apart += [item["key"] for item in lodging["looks"] if walk["houses"]["looks"].get(item["key"]) != item["house"]]
+            apart += ["the room"] if {o["id"] for o in lodging["inside"]["groundTiles"] + lodging["inside"]["decorations"]
+                                      if o["definitionKey"] in known and o["zIndex"] in scene.LAYERS.values()} != set(walk["houses"]["inside"]["pieces"]) else []
+            apart += ["the parcels"] if not walk["houses"]["parcels"] == lodging["parcels"] or set(lodging["parcels"]) != kept else []
+            taken = {p["inside"] for p in lodging["parcels"].values()}
+            apart += ["the ids of the rooms"] if len(taken) != len(kept) or taken & set(walk["maps"]) else []
+            check(not apart, "the page and the server know the same houses", ", ".join(apart) or len(lodging["looks"]))
         files["walk.json"] = json.dumps(walk, separators=(",", ":"))
         # rooms.json: the Matrix room said on each map. Its maps are this
         # world's: a newer world with other ids must not open the wrong room

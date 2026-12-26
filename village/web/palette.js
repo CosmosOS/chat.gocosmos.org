@@ -7,14 +7,19 @@
  * (live.py), and everyone's page shows the change, this one's included: it
  * is not drawn before the server said yes.
  *
+ * Whoever has a parcel without a house finds the houses there too. One is
+ * placed as a piece is, on that parcel alone (houses.js), and takes the place
+ * of what stands there: the server counts it, and it is asked once.
+ *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { resolveVillagePreviewImages } from "./engine/VillageAtlasProtection.js";
 
 const $ = (id) => document.getElementById(id);
 
-// The largest a piece is shown in the panel, in pixels
-const PREVIEW = 56;
+// The largest a piece is shown in the panel, in pixels. A house is shown at
+// half its size, whatever that is: they compare
+const PREVIEW = 56, HOUSE = 0.5;
 // The engine's names of the tools, and what is said of each
 const HINTS = {
     Pan: "Choose a piece, then click where it goes. Drag the map to look around.",
@@ -43,13 +48,25 @@ export const NOT_DONE = {
     seated: "Somebody sits on it.",
     full: "This place holds no more furniture.",
     parcel: "Somebody has that parcel: only they furnish it.",
+    home: "Only whoever lives here furnishes this house.",
+    empty: "Nobody lives here: claim the parcel to furnish its house.",
     free: "Nobody has that parcel yet: claim it to furnish it.",
     lost: "The village lost sight of you: close this and take a step.",
     "slow down": "Too fast: wait a moment.",
     "not kept": "The village could not keep that: nothing changed.",
     unreachable: "No answer: try again in a moment.",
 };
-const EVERY = "Everything";
+// Why a house was not built (live.py). For the rest, NOT_DONE has the words
+const NOT_BUILT = {
+    refused: "You may not build in this village.",
+    parcel: "A house goes on your own parcel.",
+    house: "A house stands there already: take it down first.",
+    unknown: "There is no such house.",
+    standing: "Press Done, then click on the house to take it down.",
+    outside: "It does not fit there.",
+    way: "Something stands before its door: take that away, or put it elsewhere.",
+};
+const EVERY = "Everything", HOUSES = "Houses";
 
 /**
  *   engine, scene, canvas
@@ -57,16 +74,21 @@ const EVERY = "Everything";
  *   where()       the map one stands on: { id, outdoors }
  *   has(map, id)  whether that is a piece of furniture
  *   ask(question) asks the live server: a promise of {} or of { error }
+ *   houses()      those one may build now, as pieces: none without a parcel
+ *   isHouse(id)   whether that is one a member built
+ *   build(house)  asks it for one, { look, x, y, clear }: { error: "pieces", count } while some stand there
  *   on.change()   the panel opened, closed, or another tool was taken
  */
-export function makePalette({ engine, scene, canvas, finger, where, has, ask, on = {} }) {
+export function makePalette({ engine, scene, canvas, finger, where, has, ask, houses, isHouse, build, on = {} }) {
     const catalog = scene.buildCatalog ?? [];
     const box = {
         open: $("village-build-open"), panel: $("village-build"), note: $("village-build-note"),
         kind: $("village-build-kind"), search: $("village-build-search"), items: $("village-build-items"),
-        tools: [...document.querySelectorAll("#village-build [data-tool]")],
+        tools: [...document.querySelectorAll("#village-build [data-tool]")], sure: $("village-build-sure"),
     };
     let opened = false, offered = false;
+    let lots = [];          // the houses among the pieces, as last asked
+    let pending = null;     // the house that waits for a yes: some pieces go with it
     let tool = "Pan", item = null;
     let atlas = null;       // a promise of the picture all pieces are cut from, or of null
 
@@ -88,9 +110,10 @@ export function makePalette({ engine, scene, canvas, finger, where, has, ask, on
         if (!image) return canvasOf.remove();
         const tile = scene.buildCatalogTileSize;
         const width = piece.width * tile, height = piece.height * tile;
+        if (piece.house) canvasOf.dataset.house = "";
         // Whole times its size, or its pixels would not all be as large
         const scale = Math.max(1, Math.floor(PREVIEW / Math.max(width, height)));
-        const fits = Math.min(1, PREVIEW / Math.max(width, height));
+        const fits = piece.house ? HOUSE : Math.min(1, PREVIEW / Math.max(width, height));
         canvasOf.width = width;
         canvasOf.height = height;
         canvasOf.style.width = Math.round(width * scale * fits) + "px";
@@ -101,7 +124,7 @@ export function makePalette({ engine, scene, canvas, finger, where, has, ask, on
     function list() {
         const words = box.search.value.trim().toLowerCase();
         // What is typed is looked for everywhere
-        const pieces = catalog.filter((piece) => (words ? piece.name.toLowerCase().includes(words)
+        const pieces = [...lots, ...catalog].filter((piece) => (words ? piece.name.toLowerCase().includes(words)
             : box.kind.value === EVERY || piece.category === box.kind.value));
         box.items.replaceChildren(...pieces.map((piece) => {
             const button = document.createElement("button"), cut = document.createElement("canvas"), name = document.createElement("span");
@@ -133,7 +156,13 @@ export function makePalette({ engine, scene, canvas, finger, where, has, ask, on
         box.note.toggleAttribute("data-wrong", wrong);
     }
 
+    function wait(house) {
+        pending = house;
+        box.sure.hidden = !house;
+    }
+
     function take(name, piece = null) {
+        wait(null);
         tool = name;
         item = piece;
         engine.setBuildMode({ enabled: opened, tool, definition: piece, selectionKey: piece?.key ?? "" });
@@ -147,9 +176,8 @@ export function makePalette({ engine, scene, canvas, finger, where, has, ask, on
         if (opened || !offered) return;
         opened = true;
         // A house is entered to live in, the village to walk in
-        const outdoors = where().outdoors;
-        const kind = catalog.some((piece) => piece.category === "Nature") && outdoors ? "Nature" : "Living room";
-        box.kind.value = [...box.kind.options].some((option) => option.value === kind) ? kind : EVERY;
+        lots = houses();
+        fill(lots.length ? HOUSES : where().outdoors ? "Nature" : "Living room");
         box.search.value = "";
         box.panel.hidden = false;
         box.panel.parentElement.toggleAttribute("data-building", true);
@@ -173,12 +201,34 @@ export function makePalette({ engine, scene, canvas, finger, where, has, ask, on
         box.open.setAttribute("aria-expanded", String(opened));
     }
 
-    const kinds = [...new Set(catalog.map((piece) => piece.category))].sort();
-    for (const name of [EVERY, ...kinds]) {
-        const option = document.createElement("option");
-        option.value = option.textContent = name;
-        box.kind.append(option);
+    /** The kinds to choose from, that one chosen where it is among them. */
+    function fill(kind) {
+        const kinds = [...new Set(catalog.map((piece) => piece.category))].sort();
+        const names = [EVERY, ...(lots.length ? [HOUSES] : []), ...kinds];
+        box.kind.replaceChildren(...names.map((name) => {
+            const option = document.createElement("option");
+            option.value = option.textContent = name;
+            return option;
+        }));
+        box.kind.value = names.includes(kind) ? kind : names.includes("Nature") ? "Nature" : EVERY;
     }
+
+    /** Asks for the house in hand on that tile, or for the one that waits for a yes. */
+    async function raise(house) {
+        wait(null);
+        const answer = await build(house);
+        if (!opened) return;
+        if (answer.error === "pieces" && item?.key === house.look) {
+            wait({ ...house, clear: true });
+            const some = answer.count === 1 ? "1 piece stands" : answer.count + " pieces stand";
+            say(`${some} there or behind it. They go if you build here.`, true);
+        } else if (answer.error) say(NOT_BUILT[answer.error] ?? NOT_DONE[answer.error] ?? NOT_DONE.unreachable, true);
+        else say("Your house stands. Press Done, then walk in by its door.");
+    }
+
+    box.sure.addEventListener("click", () => {
+        if (pending) raise(pending);
+    });
     box.kind.addEventListener("change", () => {
         box.search.value = "";
         list();
@@ -208,14 +258,24 @@ export function makePalette({ engine, scene, canvas, finger, where, has, ask, on
             show();
         },
         open, close,
+        /** One may build a house now, or no longer. */
+        refresh() {
+            const now = opened ? houses() : [];
+            if (!opened || now.length === lots.length) return;
+            lots = now;
+            fill(box.kind.value);
+            list();
+            if (item?.house && !lots.length) take("Pan");
+        },
         /** The engine: that tile was chosen, with the piece there or the one in hand. */
         async chosen(x, y, id) {
             if (!opened) return;
+            if (item?.house) return raise({ look: item.key, x, y });
             const map = where().id;
             const question = { map, do: "place", x, y, key: item?.key };
             if (tool === "Move") Object.assign(question, { do: "move", id: String(id), key: undefined });
             if (tool === "Erase") {
-                if (!has(map, String(id))) return say(NOT_DONE.fixed, true);
+                if (!has(map, String(id))) return say(isHouse(String(id)) ? NOT_BUILT.standing : NOT_DONE.fixed, true);
                 Object.assign(question, { do: "erase", id: String(id), key: undefined });
             }
             const answer = await ask(question);

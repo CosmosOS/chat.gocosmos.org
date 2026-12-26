@@ -41,7 +41,7 @@ const NOT_SAT = {
  *   finger      whether the page is steered with one
  *   who()       the id the player is drawn under
  *   where()     where they stand: { map, x, y }
- *   kept(map, piece)    whether it stands on the parcel of another
+ *   kept(map, piece)    why it is not the player's to move (NOT_DONE), or null
  *   server()    the connection to the live server, or null when it keeps
  *               nothing of what this player does: a guest, or no answer
  *   on.act(piece, act)  the player does something with that piece
@@ -141,7 +141,7 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
         }
         box.move.hidden = box.remove.hidden = !known;
         // The server would say no: said before they carry it across the place
-        const why = !known ? null : kept(map, piece) ? "parcel" : server().people.some((person) => person.seat?.[0] === piece.id) ? "seated" : null;
+        const why = !known ? null : kept(map, piece) ?? (server().people.some((person) => person.seat?.[0] === piece.id) ? "seated" : null);
         box.move.disabled = box.remove.disabled = !!why;
         if (why) note(NOT_DONE[why]);
         box.all.hidden = false;

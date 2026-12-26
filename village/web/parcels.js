@@ -57,6 +57,8 @@ export function makeParcels(scene) {
         name(userId, name) {
             for (const { plot } of parcels.values()) if (plot.ownerMemberId === userId && name) plot.ownerName = name;
         },
+        /** Whether its member's name is known here. */
+        named: (plot) => !!plot.ownerMemberId && plot.ownerName !== TAKEN,
         /** Those who have one, by their id. */
         get owners() { return [...new Set([...parcels.values()].map(({ plot }) => plot.ownerMemberId).filter(Boolean))]; },
         /** The player's own, or null. */

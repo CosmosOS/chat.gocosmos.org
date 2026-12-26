@@ -46,6 +46,8 @@
                 <button type="button" data-tool="Erase" aria-pressed="false">Remove</button>
             </div>
             <p id="village-build-note" class="village-build-note" role="status"></p>
+            <!-- For a house that takes the place of some pieces -->
+            <button type="button" id="village-build-sure" class="village-build-sure" hidden>Take them away and build</button>
             <div class="village-build-find">
                 <select id="village-build-kind" aria-label="Kind of furniture"></select>
                 <input id="village-build-search" type="search" autocomplete="off" placeholder="Search" aria-label="Search the furniture">
@@ -75,10 +77,12 @@
             <p id="village-place-hint"></p>
             <p id="village-place-room" hidden></p>
             <button type="button" id="village-place-enter" hidden>Go in</button>
-            <!-- Of a parcel, for a member. Giving one back is asked twice: the
-                 last button is there for the second time -->
+            <!-- Of a parcel and its house, for a member. Giving one back, or
+                 taking the house down, is asked twice: the last button is
+                 there for the second time -->
             <p id="village-place-note" class="village-place-note" role="status" hidden></p>
             <button type="button" id="village-place-claim" hidden>Claim this parcel</button>
+            <button type="button" id="village-place-raze" class="village-quiet" hidden></button>
             <button type="button" id="village-place-free" class="village-quiet" hidden></button>
             <button type="button" id="village-place-keep" class="village-quiet" hidden>Cancel</button>
             <!-- For a manager: which room is said inside. The button opens the

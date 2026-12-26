@@ -20,6 +20,7 @@
  *   furniture.js what members changed of the furniture, for the engine to draw
  *   palette.js   the panel they do it from
  *   parcels.js   whose the parcels are, and the sign before each
+ *   houses.js    the houses on them, and the room inside each
  *
  * A guest walks alone: all but the first need a member. They see the village
  * as it is furnished when they come.
@@ -41,6 +42,7 @@ import { makeFurniture } from "./furniture.js";
 import { makePalette } from "./palette.js";
 import { makeObjects } from "./objects.js";
 import { makeParcels } from "./parcels.js";
+import { makeHouses } from "./houses.js";
 import * as seats from "./seats.js";
 
 const $ = (id) => document.getElementById(id);
@@ -59,7 +61,7 @@ const view = {
     live: null, people: 0, room: null, manager: false, voice: { state: "off", people: 0, mic: null, why: "", speaking: [] },
     speech: { offered: false, on: false, ready: false, saying: false },
     build: { offered: false, open: false, tool: null, item: null },
-    object: null, parcels: null,
+    object: null, parcels: null, houses: 0,
 };
 
 function show(message) {
@@ -115,7 +117,7 @@ const NOT_LINKED = {
     "slow down": "Too fast: wait a moment.",
     unreachable: "No answer from the chat's server: try again.",
 };
-// Why a parcel was not claimed, or not given back
+// Why a parcel was not claimed, or not given back, or its house not taken down
 const NOT_CLAIMED = {
     taken: "Somebody was faster: it is taken.",
     one: "You have a parcel already.",
@@ -192,6 +194,8 @@ async function start() {
         $("village-art").append(link);
         $("village-art").hidden = false;
     }
+    // The rooms of the houses are maps like the others from here on
+    const houses = makeHouses(scene);
     const maps = new Map(scene.maps.map((map) => [map.id, map]));
     const find = (mapId, list, id) => (maps.get(mapId)?.[list] ?? []).find((item) => item.id === id) ?? null;
     const canvas = $("village-canvas");
@@ -208,59 +212,84 @@ async function start() {
     const furniture = makeFurniture(scene);
     const parcels = makeParcels(scene);
     // Of the parcel shown: the question about it that waits for its answer,
-    // what the last one came to, and whether giving it back was asked once
-    const parcel = { asking: false, note: "", leaving: false };
+    // what the last one came to, and what was asked once: "free" to give it
+    // back, "raze" to take its house down
+    const parcel = { asking: false, note: "", sure: null };
     let palette = null;         // the panel one furnishes from, once the engine runs
     let objects = null;         // what a click on a piece of furniture opens, as well
     let uses = 0;               // counted, to tell their bubbles apart
 
     function drawPlace() {
         const building = find(view.mapId, "buildings", view.building);
-        const plot = find(view.mapId, "plots", view.plot);
+        // A house a member built stands for its parcel, which it covers
+        const lot = houses.plotOf(building?.id);
+        const plot = lot ?? find(view.mapId, "plots", view.plot);
         // While one builds, a click is for the furniture
         const place = palette?.opened ? null : building ?? plot;
         $("village-place").hidden = !place;
         if (!place) return;
-        $("village-place-name").textContent = place.name;
-        $("village-place-hint").textContent = building ? building.hint : drawParcel(plot);
-        if (building) drawParcel(null);
+        $("village-place-name").textContent = lot ? called(lot) : place.name;
+        const said = drawParcel(building && !lot ? null : plot, !!lot);
+        $("village-place-hint").textContent = building && !lot ? building.hint : said;
         $("village-place-hint").hidden = !$("village-place-hint").textContent;
         // What a building opens, for a member: the room said inside
         const inside = building?.interiorMapId ? rooms[building.interiorMapId] : null;
         $("village-place-room").textContent = inside?.name ? "Inside, one talks in " + inside.name + "." : "";
         $("village-place-room").hidden = !inside?.name;
-        $("village-place-enter").hidden = !(building && building.interiorMapId);
+        $("village-place-enter").hidden = !(building && building.interiorMapId) || !!parcel.sure;
         // The form is of the building it was opened on, for who may still use it
         if (linking !== null && (linking !== building?.id || !view.manager)) linking = null;
-        $("village-place-link").hidden = !(view.manager && building?.interiorMapId) || linking !== null;
+        $("village-place-link").hidden = !(view.manager && building?.interiorMapId) || linking !== null || !!parcel.sure;
         $("village-link").hidden = linking === null;
     }
 
     // --- the parcels ---
 
-    const deed = { claim: $("village-place-claim"), free: $("village-place-free"), keep: $("village-place-keep"), note: $("village-place-note") };
+    const deed = {
+        claim: $("village-place-claim"), raze: $("village-place-raze"), free: $("village-place-free"), keep: $("village-place-keep"),
+        note: $("village-place-note"),
+    };
 
-    /** The buttons of a parcel, for who may press them. What the card says of it: "" for any other plot. */
-    function drawParcel(plot) {
+    /** What a member's house is called: by who lives there. */
+    function called(plot) {
+        const state = parcels.state(plot);
+        if (state === "mine") return "Your house";
+        if (state !== "theirs") return "Empty house";
+        return parcels.named(plot) ? plot.ownerName + "'s house" : "Somebody's house";
+    }
+
+    /** The parcel the card is of: the one clicked, or that of the house clicked. */
+    const shownParcel = () => houses.plotOf(view.building)?.id ?? view.plot;
+
+    /** The buttons of a parcel, for who may press them. What the card says of it: "" for any other plot. `house`: of the house on it. */
+    function drawParcel(plot, house = false) {
         const state = parcels.state(plot), live = view.live === "live";
         const mine = state === "mine", own = parcels.mine;
-        const may = live && (mine || (state === "theirs" && view.manager));
-        parcel.leaving &&= may;
-        deed.claim.hidden = !(live && state === "free" && !own);
-        deed.free.hidden = !may;
-        deed.free.textContent = (parcel.leaving ? "Yes, " : "") + (mine ? "give it back" : "free it");
-        if (!parcel.leaving) deed.free.textContent = mine ? "Give it back" : "Free this parcel";
-        deed.keep.hidden = !parcel.leaving;
-        for (const button of [deed.claim, deed.free, deed.keep]) button.disabled = parcel.asking;
+        const may = { free: live && (mine || (state === "theirs" && view.manager)), raze: live && house && !!state && (mine || view.manager) };
+        if (!may[parcel.sure]) parcel.sure = null;
+        const { sure } = parcel;
+        deed.claim.hidden = !(live && state === "free" && !own) || !!sure;
+        deed.raze.hidden = !may.raze || sure === "free";
+        deed.raze.textContent = sure ? "Yes, take it down" : "Take it down";
+        deed.free.hidden = !may.free || sure === "raze";
+        deed.free.textContent = sure ? (mine ? "Yes, give it back" : "Yes, free it") : mine ? "Give it back" : "Free this parcel";
+        deed.keep.hidden = !sure;
+        for (const button of [deed.claim, deed.raze, deed.free, deed.keep]) button.disabled = parcel.asking;
         deed.note.textContent = state ? parcel.note : "";
         deed.note.hidden = !deed.note.textContent;
         if (!state) return "";
-        if (parcel.leaving) return (mine ? "" : plot.ownerName + " loses it. ") + "Anyone may then claim it, and take away what stands on it.";
-        if (mine) return "Yours: only you furnish it. Press Build to start.";
-        if (state === "theirs") return member ? plot.ownerName + " has it: only they furnish it." : "Somebody has it.";
-        if (!member) return view.account?.state === "guest" ? "Nobody has it. Sign in to the chat to claim it." : "Nobody has it.";
-        return own ? "Nobody has it. You have " + own.name + " already: give that one back to claim another."
-            : "Nobody has it. Claim it, and only you furnish it.";
+        const stands = houses.on(plot.id), loser = mine || state === "free" ? "" : plot.ownerName + " loses it. ";
+        if (sure === "raze") return loser + "What is inside is kept for the next house built here.";
+        if (sure === "free") return loser + (stands ? "Whoever claims it next has the house too, with what is in it." : "Anyone may then claim it, and take away what stands on it.");
+        if (mine) return stands ? "Yours: only you furnish it, inside and around." : "Yours: only you furnish it. Press Build to put a house on it.";
+        if (state === "theirs") {
+            if (!member) return house ? "Somebody lives here." : "Somebody has it.";
+            return house ? plot.ownerName + " lives here: only they furnish it." : plot.ownerName + " has it: only they furnish it.";
+        }
+        const nobody = stands ? "Nobody lives here." : "Nobody has it.";
+        if (!member) return view.account?.state === "guest" ? nobody + " Sign in to the chat to claim it." : nobody;
+        if (own) return nobody + " You have " + own.name + " already: give that one back to claim another.";
+        return nobody + (stands ? " Claim it: the house is yours, with what is in it." : " Claim it, and only you furnish it.");
     }
 
     /** What the live server, or the page for a guest, was told of whose they are. */
@@ -271,36 +300,67 @@ async function start() {
             if (id !== member?.userId) live?.called(id).then((name) => {
                 parcels.name(id, name);
                 drawPlace();
+                drawMap();
             });
         }
         view.parcels = owners ? { mine: parcels.mine?.id ?? null, taken: Object.keys(owners).length } : null;
-        // What one may do with a piece there may have changed with it
-        objects?.close();
+        // What one may do with a piece there may have changed with it, and
+        // whether one may build
+        offerPalette();
+        palette.refresh();
         drawPlace();
+        drawMap();
+    }
+
+    /** What the live server, or the page for a guest, was told of the houses that stand. */
+    function tellHouses(list) {
+        for (const mapId of houses.tell(list)) {
+            // No furniture changed: the engine forgets where one could stand, and draws
+            engine.applyBuildResult({ mapId, removedObjectIds: [], decorations: [] });
+        }
+        view.houses = houses.count;
+        // The house one was looking at: its parcel is what is left of it
+        if (view.building !== null && !find(view.mapId, "buildings", view.building)) {
+            const plot = scene.maps.flatMap((map) => map.plots ?? []).find((item) => "house-" + item.id === view.building)?.id ?? null;
+            engine.setSelection(null, plot);
+            Object.assign(view, { building: null, plot });
+            parcel.sure = null;
+        }
+        // Those who were in it are out, and those who stood where one was
+        // built are before its door. The live server has them there already
+        if (!houses.open(view.mapId)) engine.setMap(houses.outside(view.mapId));
+        const aside = houses.aside(view.mapId, view.x, view.y);
+        if (aside) engine.put(aside.x, aside.y);
+        palette.refresh();
+        objects.close();
+        drawPlace();
+        drawMap();
     }
 
     async function askParcel(question) {
-        const plot = view.plot;
+        const plot = shownParcel();
         if (!live || parcel.asking || plot === null) return;
         parcel.asking = true;
         parcel.note = "";
         drawPlace();
         const { error } = await question(plot);
-        parcel.asking = parcel.leaving = false;
+        parcel.asking = false;
+        parcel.sure = null;
         // One may have clicked on another meanwhile
-        if (view.plot === plot && error) parcel.note = NOT_CLAIMED[error] ?? NOT_CLAIMED.unreachable;
+        if (shownParcel() === plot && error) parcel.note = NOT_CLAIMED[error] ?? NOT_CLAIMED.unreachable;
         drawPlace();
     }
 
     deed.claim.addEventListener("click", () => askParcel((id) => live.claim(id)));
-    deed.free.addEventListener("click", () => {
-        if (parcel.leaving) return askParcel((id) => live.free(id));
-        parcel.leaving = true;
-        parcel.note = "";
-        drawPlace();
-    });
+    for (const what of ["free", "raze"]) {
+        deed[what].addEventListener("click", () => {
+            if (parcel.sure) return askParcel((id) => live[what](id));
+            Object.assign(parcel, { sure: what, note: "" });
+            drawPlace();
+        });
+    }
     deed.keep.addEventListener("click", () => {
-        parcel.leaving = false;
+        parcel.sure = null;
         drawPlace();
     });
 
@@ -395,7 +455,8 @@ async function start() {
     });
 
     function drawMap() {
-        const name = maps.get(view.mapId)?.name ?? "";
+        const plot = houses.plotOfRoom(view.mapId);
+        const name = plot ? called(plot) : maps.get(view.mapId)?.name ?? "";
         const others = view.live === "live" ? view.people : 0;
         $("village-map").textContent = others ? `${name} · ${others + 1} here` : name;
     }
@@ -971,6 +1032,10 @@ async function start() {
             where: () => ({ id: view.mapId, outdoors: maps.get(view.mapId)?.mapKind === "Outdoor" }),
             has: furniture.has,
             ask: (question) => live?.furnish(question) ?? Promise.resolve({ error: "unreachable" }),
+            // On the parcel one has, while it has none
+            houses: () => (parcels.mine && !houses.on(parcels.mine.id) && maps.get(view.mapId)?.mapKind === "Outdoor" ? houses.looks : []),
+            isHouse: (id) => houses.plotOf(id) !== null,
+            build: (house) => live?.build(house) ?? Promise.resolve({ error: "unreachable" }),
             on: {
                 change() {
                     Object.assign(view.build, { open: palette.opened, tool: palette.opened ? palette.tool : null, item: palette.item });
@@ -992,7 +1057,11 @@ async function start() {
             engine, scene, canvas, furniture, finger,
             who: () => me?.userId,
             where: () => ({ map: view.mapId, x: view.x, y: view.y }),
-            kept: parcels.kept,
+            kept(map, piece) {
+                const plot = houses.plotOfRoom(map);
+                if (plot) return { mine: null, theirs: "home", free: "empty" }[parcels.state(plot)] ?? null;
+                return parcels.kept(map, piece) ? "parcel" : null;
+            },
             server: () => (view.build.offered ? live : null),
             on: {
                 act: (piece, act) => showUse(me.userId, act),
@@ -1014,12 +1083,17 @@ async function start() {
         for (const { userId, seat } of list) seats.seat(userId, seat && objects.placeOf(view.mapId, ...seat));
     }
 
-    /** Whether the member may furnish: anyone the live server knows, where it can keep what they do. */
+    /** Whether the member may furnish: anyone the live server knows, where it can keep what they do. In a house, whoever lives there. */
     function offerPalette() {
         view.build.offered = view.live === "live" && !!live?.info?.furniture;
+        const theirs = (mapId) => {
+            const plot = houses.plotOfRoom(mapId);
+            return !plot || parcels.state(plot) === "mine";
+        };
         // The engine lets a piece be put anywhere on a map one may edit
-        for (const map of maps.values()) map.canEdit = view.build.offered || palette.opened;
-        palette.offer(view.build.offered);
+        for (const map of maps.values()) map.canEdit = (view.build.offered || palette.opened) && theirs(map.id);
+        if (!theirs(view.mapId)) palette.close();
+        palette.offer(view.build.offered && theirs(view.mapId));
         // Another tab has the village now. A connection that only dropped
         // comes back, and the panel stays for it
         if (view.live === "elsewhere" || view.live === "refused") {
@@ -1049,6 +1123,7 @@ async function start() {
                     readySpeech(info.speech);
                     if (info.furniture) furnish(info.furniture);
                     tellParcels(info.parcels);
+                    tellHouses(info.houses);
                     openRoom();
                     drawPlace();
                 },
@@ -1058,6 +1133,7 @@ async function start() {
                     objects.changed();
                 },
                 parcels: tellParcels,
+                houses: tellHouses,
                 stand: () => objects.stood(),
                 used(userId, id) {
                     const piece = furniture.piece(view.mapId, id);
@@ -1124,10 +1200,13 @@ async function start() {
         },
         // The player walked through a door. Answering false sends them back
         OnMapChanged(mapId, x, y) {
+            // The house was taken down while they walked in
+            if (!houses.open(mapId)) return false;
             Object.assign(view, { mapId, x, y, people: 0 });
             palette?.close();
             objects?.drop();
             objects?.moved();
+            if (palette && objects) offerPalette();
             drawMap();
             live?.at(mapId, x, y, view.facing);
             openRoom();
@@ -1150,11 +1229,12 @@ async function start() {
             objects?.select(objectId, mapId, { left, top, x, y, size });
         },
         OnBuildingSelected(buildingId, mapId) {
+            if (view.building !== buildingId) Object.assign(parcel, { note: "", sure: null });
             view.building = buildingId;
             drawPlace();
         },
         OnPlotSelected(plotId, mapId) {
-            if (view.plot !== plotId) Object.assign(parcel, { note: "", leaving: false });
+            if (view.plot !== plotId) Object.assign(parcel, { note: "", sure: null });
             view.plot = plotId;
             drawPlace();
         },
@@ -1219,6 +1299,7 @@ async function start() {
         if (live?.info) return;
         if (said?.maps) furnish(said.maps);
         if (Array.isArray(said?.taken)) tellParcels(Object.fromEntries(said.taken.map((id) => [id, ""])));
+        if (said?.houses) tellHouses(said.houses);
     });
     if (member) together();
 

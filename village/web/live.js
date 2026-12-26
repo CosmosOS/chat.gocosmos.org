@@ -38,7 +38,7 @@ const whole = (value) => Number.isInteger(value);
  *   address   the server's, ws: or wss:
  *   start     { map, x, y, f }: where the player stands now
  *   on        what the page is told, each optional:
- *               welcome({ you, rooms, voice, speech, furniture, parcels })   the server knows the member
+ *               welcome({ you, rooms, voice, speech, furniture, parcels, houses })   the server knows the member
  *               people([{ userId, name, avatarUrl, x, y, facing, seat }])   who else is on the map, at each
  *                                  change. seat: [piece, place] for one who sits, else null
  *               here(mapId)        the server has the member on that map
@@ -47,13 +47,14 @@ const whole = (value) => Number.isInteger(value);
  *               manager()          this member may link rooms
  *               furniture(change)  somebody furnished: { map, put, gone }
  *               parcels(parcels)   somebody claimed a parcel or gave one back: the whole list again
+ *               houses(houses)     somebody built a house or took one down: the whole list again
  *               stand()            the player is on no seat any more: it was taken away
  *               used(userId, piece)   someone on the map does something with that piece of furniture
  *               voice(answer)      the answer to askVoice
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
  * Returns { at(map, x, y, f), said(), askVoice(), speak(who, text), choices(), link(map, room), furnish(question),
- * claim(parcel), free(parcel), sit(map, piece, place), use(map, piece), video(id), stop(), has(id), face(id), called(id),
+ * claim(parcel), free(parcel), build(house), raze(parcel), sit(map, piece, place), use(map, piece), video(id), stop(), has(id), face(id), called(id),
  * name(id), state, info }.
  */
 export function goLive(session, { address, start, on = {} }) {
@@ -247,6 +248,8 @@ export function goLive(session, { address, start, on = {} }) {
                 furniture: message.furniture && typeof message.furniture === "object" ? message.furniture : null,
                 // Whose each parcel is that somebody has. Null where there are none to claim
                 parcels: message.parcels && typeof message.parcels === "object" ? message.parcels : null,
+                // The houses that stand, by their parcel: [look, x, y]. Null where one builds none
+                houses: message.houses && typeof message.houses === "object" ? message.houses : null,
             };
             on.welcome?.(info);
             break;
@@ -306,8 +309,15 @@ export function goLive(session, { address, start, on = {} }) {
             info.parcels = message.parcels;
             on.parcels?.(info.parcels);
             break;
+        case "houses":
+            if (!info || !message.houses || typeof message.houses !== "object") break;
+            info.houses = message.houses;
+            on.houses?.(info.houses);
+            break;
         case "claim":
         case "free":
+        case "build":
+        case "raze":
         case "choices":
         case "link":
         case "furnish":
@@ -320,6 +330,9 @@ export function goLive(session, { address, start, on = {} }) {
             // step says where the player is. Not at once: a tile the server
             // will not take would be said again without end
             if (message.n === undefined ? placed === true : message.n === asks) placed = false;
+            // But for a map they left while the answer came: the house they
+            // were in was taken down
+            if (message.n === asks && last.map !== asked.map) say();
             break;
         case "bye":
             if (message.why === "replaced" || message.why === "refused") {
@@ -441,6 +454,11 @@ export function goLive(session, { address, start, on = {} }) {
         claim: (parcel) => question({ t: "claim", id: parcel }),
         /** Gives one back, or takes it from its member for a manager: a promise of {} or of { error }. */
         free: (parcel) => question({ t: "free", id: parcel }),
+        /** Builds a house on one's own parcel, { look, x, y, clear }: a promise of {} or of { error }, with { count } for
+         *  the pieces it takes the place of, until `clear` says they may go. */
+        build: (house) => question({ t: "build", ...house }),
+        /** Takes down the house of that parcel: a promise of {} or of { error }. */
+        raze: (parcel) => question({ t: "raze", id: parcel }),
         /** Sits the player on a place of a piece beside them, or on none with null: a promise of {} or of { error }. */
         sit: (map, piece, place) => question({ t: "sit", map, id: piece, at: place }),
         /** The player does something with that piece: the others are told. */
