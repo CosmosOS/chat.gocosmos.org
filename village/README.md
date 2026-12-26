@@ -1338,10 +1338,16 @@ With the commit `build.py` names, in the browser of the test harness
     twice. The walk gives its 305 results, and the policy refuses nothing.
   - On a page as large as a phone's, sent with the arrow, the paste made by a
     script. In LibreWolf 162, as a member, with Ctrl+V: as in Chromium.
-  - Not tried: a real phone, whose keyboard may not paste a picture in a line
-    of text, a picture copied from another program, and what Discord shows of
-    one. The bridge's source sends the words as the message and the name as
-    the file's.
+  - On chat.gocosmos.org, after the deploy: the 32 files served are byte
+    for byte those of a build with the artwork of the server. The chat site
+    answered 502 for some 9 seconds, Matrix never failed. As a guest, in
+    Chromium: a picture pasted is not taken, the walk's 305 results, and the
+    policy refuses nothing. In LibreWolf 162, as a guest, a key press moves
+    the guest. The homeserver lets a page of the chat site hand it a file.
+  - Not tried: a picture pasted by a member there, a real phone, whose
+    keyboard may not paste a picture in a line of text, a picture copied from
+    another program, and what Discord shows of one. The bridge's source sends
+    the words as the message and the name as the file's.
 - **Links**, the same day, in the local copy of the stack, whose Synapse is
   the version of the site's.
   - `live.py` against a stand-in homeserver, 64 checks: who is a manager, by
