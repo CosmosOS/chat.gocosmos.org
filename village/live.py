@@ -14,7 +14,7 @@ Then, in JSON, one object per message:
 
     page                                  server
     {t: hello, token, map, x, y, f}  ->
-                                     <-   {t: welcome, you, rooms, voice}
+                                     <-   {t: welcome, you, rooms, voice, speech}
                                      <-   {t: here, map, players: [{id, x, y, f}]}
     {t: move, x, y, f}               ->   others on the map: {t: move, id, x, y, f}
     {t: map, map, x, y, f}           ->   others: {t: leave, id} / {t: join, id, x, y, f}
@@ -22,6 +22,9 @@ Then, in JSON, one object per message:
     {t: said}                        ->   others on the map: {t: said, id}
     {t: voice}                       ->
                                      <-   {t: voice, map, room, url, token} or {t: voice, error}
+    {t: speak, n, who, text}         ->
+                                     <-   a binary message: n as four bytes, then a wav
+                                     <-   or {t: spoken, n, error}
                                      <-   {t: lost}      a move was not taken
                                      <-   {t: bye, why}  then the connection closes
 
@@ -44,12 +47,19 @@ Voice: a member asks for the call of the map they stand on and gets a
 LiveKit token for that one room, with the microphone as the only thing
 they may publish. Leaving the map takes them out of its call.
 
+Speech: a page asks for a line it shows to be said aloud, with the id of who
+wrote it, and gets the sound: a wav the speech server makes (speech.py), in
+the voice it gives that writer. The page reads the line in the room itself:
+this server is only asked to say it, and says it to the page that asked. A
+sound is kept for a while, since every page on a map asks for the same line.
+
 One member, one connection: a second one takes the place of the first.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 import asyncio
 import base64
+import collections
 import hashlib
 import hmac
 import json
@@ -84,10 +94,13 @@ SETTINGS = {
     "LIVEKIT_API": "http://livekit:7880",
     "LIVEKIT_KEY": "lk-jwt",
     "LIVEKIT_SECRET": "",
+    # The speech server (speech.py), by its name in the stack. Empty: no
+    # line is said aloud
+    "VILLAGE_SPEECH": "http://village-speech:8082",
 }
 
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"     # RFC 6455
-TEXT, CLOSE, PING, PONG = 1, 8, 9, 10
+TEXT, BINARY, CLOSE, PING, PONG = 1, 2, 8, 9, 10
 FRAME_BYTES = 2048          # the longest message a page sends is a hello
 HEAD_BYTES = 8192
 HEAD_SECONDS = 10
@@ -99,8 +112,16 @@ CONNECTIONS = 400
 WAITING = 60                # connections that have not said who they are
 ASKING = 8                  # questions to the homeserver at once
 VOICE_SECONDS = 60          # a voice token is used at once, LiveKit renews it
+SOUND_BYTES = 1 << 20       # the longest sound taken from the speech server
+SOUNDS_BYTES = 8 << 20      # sounds kept, the oldest dropped first
+SOUNDS = 512
+SOUND_SECONDS = 30          # for a page to take a sound it asked for
+SAYING = 4                  # questions to the speech server at once
+HANDING = 16                # sounds on their way to pages at once
+WAITING_SOUNDS = 4          # lines one page may be waiting for
 
 TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{1,512}")
+USER_ID = re.compile(r"@[^\s:]+:[^\s]+")
 ROOM_ID = re.compile(r"![^\s:]{1,200}:[^\s]{1,200}")
 
 
@@ -209,11 +230,30 @@ def whose(synapse, server_name, token):
     status, body = ask(f"{synapse}/_matrix/federation/v1/openid/userinfo?access_token={urllib.parse.quote(token, safe='')}")
     if status == 200 and isinstance(body, dict):
         user = body.get("sub")
-        if (isinstance(user, str) and len(user) <= 255 and re.fullmatch(r"@[^\s:]+:[^\s]+", user)
+        if (isinstance(user, str) and len(user) <= 255 and USER_ID.fullmatch(user)
                 and user.endswith(":" + server_name)):
             return user
         return ""
     return "" if status in (400, 401, 403) else None
+
+
+def sound_of(speech, who, text, timeout=12):
+    """(status, wav) as the speech server answers: 200 and the sound of a
+    line, 204 when there is nothing in it to say, 0 when nothing answered."""
+    request = urllib.request.Request(speech + "/speak", data=json.dumps({"who": who, "text": text}).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            sound = response.read(SOUND_BYTES + 1)
+            if response.status == 204:
+                return 204, b""
+            if response.status != 200 or len(sound) > SOUND_BYTES or sound[:4] != b"RIFF" or sound[8:12] != b"WAVE":
+                return 502, b""
+            return 200, sound
+    except urllib.error.HTTPError as error:
+        return error.code, b""
+    except (OSError, ValueError):
+        return 0, b""
 
 
 def signed(key, secret, claims, seconds):
@@ -281,12 +321,16 @@ class Connection:
         self.places = Budget(8, 0.5)
         self.pokes = Budget(4, 0.5)
         self.calls = Budget(4, 0.2)
+        self.speeches = Budget(8, 0.5)
+        self.waiting = 0                # lines asked for and not yet answered
+        self.sounds = asyncio.Lock()    # one sound at a time, in the order asked
+        self.sounding = False           # a sound is on its way: `hand` waits for it, with its own limit
 
     def send(self, message):
         if self.closed:
             return
         self.writer.write(frame(TEXT, json.dumps(message, separators=(",", ":")).encode()))
-        if self.writer.transport.get_write_buffer_size() > BACKLOG_BYTES:
+        if not self.sounding and self.writer.transport.get_write_buffer_size() > BACKLOG_BYTES:
             self.abort()
 
     def abort(self):
@@ -355,6 +399,7 @@ class Village:
         self.synapse = setting("VILLAGE_SYNAPSE").rstrip("/")
         self.server_name = setting("VILLAGE_SERVER_NAME")
         self.livekit = LiveKit()
+        self.speech = setting("VILLAGE_SPEECH").rstrip("/")
         try:
             self.id = pathlib.Path(setting("VILLAGE_ID")).read_text(encoding="utf-8").strip()
         except OSError:
@@ -365,7 +410,12 @@ class Village:
         self.asking = asyncio.Semaphore(ASKING)
         self.voices = weakref.WeakValueDictionary()         # user id -> a lock: one LiveKit call at a time
         self.tasks = set()                                  # what runs on its own, kept until it ends
-        self.counts = {"hello": 0, "refused": 0, "lost": 0, "calls": 0}
+        self.kept = collections.OrderedDict()               # (who, text) as a hash -> the sound, the oldest first
+        self.kept_bytes = 0
+        self.making = {}                                    # the same -> the question being asked for it
+        self.saying = asyncio.Semaphore(SAYING)
+        self.handing = asyncio.Semaphore(HANDING)
+        self.counts = {"hello": 0, "refused": 0, "lost": 0, "calls": 0, "spoken": 0, "made": 0}
         self.started = time.time()
 
     # --- who stands where ---
@@ -386,9 +436,7 @@ class Village:
         connection.map = None
         if connection.voice:
             room, connection.voice = connection.voice, None
-            task = asyncio.ensure_future(self.out_of_call(room, connection.user))
-            self.tasks.add(task)
-            task.add_done_callback(self.tasks.discard)
+            self.own(asyncio.ensure_future(self.out_of_call(room, connection.user)))
 
     def place(self, connection, map_id, x, y, f):
         """Puts a member on a tile of a map, wherever they were. False when
@@ -445,6 +493,98 @@ class Village:
             connection.send({"t": "voice", "map": map_id, "room": room, "url": self.livekit.url,
                              "token": self.livekit.token(room, connection.user)})
 
+    # --- speech ---
+
+    def own(self, task):
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+
+    def speak(self, connection, message):
+        """A page asks for a line to be said. Answered at once when it will
+        not be, and by `say` otherwise."""
+        n, who, text = message.get("n"), message.get("who"), message.get("text")
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < 1 << 31:
+            return
+        why = None
+        if not self.speech:
+            why = "off"
+        elif (not isinstance(who, str) or len(who) > 255 or not USER_ID.fullmatch(who)
+                or not isinstance(text, str) or not text.strip()):
+            why = "refused"
+        elif connection.map is None:
+            why = "lost"
+        elif connection.waiting >= WAITING_SOUNDS:
+            why = "busy"
+        elif not connection.speeches.take():
+            why = "slow down"
+        if why:
+            return connection.send({"t": "spoken", "n": n, "error": why})
+        connection.waiting += 1
+        self.own(asyncio.ensure_future(self.say(connection, n, who, text)))
+
+    async def say(self, connection, n, who, text):
+        try:
+            async with connection.sounds:
+                if connection.closed:
+                    return
+                sound = await self.sound(who, text)
+                if connection.closed:
+                    return
+                if not sound:
+                    return connection.send({"t": "spoken", "n": n, "error": "unreachable" if sound is None else "nothing"})
+                await self.hand(connection, n, sound)
+        finally:
+            connection.waiting -= 1
+
+    async def sound(self, who, text):
+        """The sound of a line by that writer: bytes, b"" when there is
+        nothing to say in it, None when the speech server did not make it.
+        Asked once however many pages want it at the same time."""
+        key = hashlib.sha256(who.encode("utf-8", "replace") + b"\0" + text.encode("utf-8", "replace")).digest()
+        kept = self.kept.get(key)
+        if kept is not None:
+            self.kept.move_to_end(key)
+            return kept
+        making = self.making.get(key)
+        if making is None:
+            making = self.making[key] = asyncio.ensure_future(self.make(key, who, text))
+            self.own(making)
+        # Whoever stops waiting does not stop it for the others
+        return await asyncio.shield(making)
+
+    async def make(self, key, who, text):
+        try:
+            async with self.saying:
+                status, sound = await asyncio.to_thread(sound_of, self.speech, who, text)
+        finally:
+            del self.making[key]
+        if status not in (200, 204):
+            return None
+        self.counts["made"] += 1
+        self.kept[key] = sound
+        self.kept_bytes += len(sound)
+        while len(self.kept) > 1 and (self.kept_bytes > SOUNDS_BYTES or len(self.kept) > SOUNDS):
+            self.kept_bytes -= len(self.kept.popitem(last=False)[1])
+        return sound
+
+    async def hand(self, connection, n, sound):
+        """The sound, to the page that asked: its number, then the wav. The
+        page is given SOUND_SECONDS to take it, and dropped if it does not."""
+        async with self.handing:
+            if connection.closed:
+                return
+            connection.sounding = True
+            try:
+                connection.writer.write(frame(BINARY, struct.pack(">I", n) + sound))
+                await asyncio.wait_for(connection.writer.drain(), SOUND_SECONDS)
+                self.counts["spoken"] += 1
+            except asyncio.TimeoutError:
+                connection.abort()
+            except OSError:
+                pass
+            finally:
+                connection.sounding = False
+
     # --- one connection ---
 
     async def hello(self, connection):
@@ -471,7 +611,8 @@ class Village:
         connection.user = user
         self.members[user] = connection
         self.counts["hello"] += 1
-        connection.send({"t": "welcome", "you": user, "rooms": self.rooms, "voice": self.livekit.on})
+        connection.send({"t": "welcome", "you": user, "rooms": self.rooms, "voice": self.livekit.on,
+                         "speech": bool(self.speech)})
         self.arrive(connection, message)
         print(f"in  {user} ({len(self.members)} here)", flush=True)
 
@@ -509,6 +650,8 @@ class Village:
                     await self.call(connection)
                 else:
                     connection.send({"t": "voice", "error": "slow down"})
+            elif kind == "speak":
+                self.speak(connection, message)
             # Anything else is from a page newer than this server: let be
 
     async def serve(self, reader, writer):
@@ -597,7 +740,8 @@ class Village:
     def health(self):
         return {"ok": True, "id": self.id, "up": int(time.time() - self.started), "members": len(self.members),
                 "maps": {map_id: len(there) for map_id, there in self.maps.items()},
-                "rooms": len(self.rooms), "voice": self.livekit.on, **self.counts}
+                "rooms": len(self.rooms), "voice": self.livekit.on, "speech": bool(self.speech),
+                "sounds": len(self.kept), **self.counts}
 
     async def watch(self):
         """Pings every page, and drops those that no longer answer."""
@@ -623,7 +767,8 @@ async def main():
         asyncio.get_running_loop().add_signal_handler(name, stop.set)
     watch = asyncio.ensure_future(village.watch())
     print(f"village live {village.id or '(no id)'}: {len(village.world)} maps, {len(village.rooms)} rooms, "
-          f"voice {'on' if village.livekit.on else 'off'}, for {sorted(village.origins)}, on {host}:{port}", flush=True)
+          f"voice {'on' if village.livekit.on else 'off'}, speech {'on' if village.speech else 'off'}, "
+          f"for {sorted(village.origins)}, on {host}:{port}", flush=True)
     await stop.wait()
     watch.cancel()
     server.close()

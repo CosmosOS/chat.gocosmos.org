@@ -30,6 +30,9 @@ in to, and members meet there.
   [Rooms and bubbles](#rooms-and-bubbles)).
 - Each map has a call one may join: the others are heard from where they
   stand, louder as one walks up to them (see [Voice](#voice)).
+- What is written in the room of a map is read aloud, each writer in a
+  voice of their own, as on loult-ng (see
+  [Lines said aloud](#lines-said-aloud)).
 - A guest walks alone: nobody is shown to them and they are shown to nobody.
 - Drawn with LimeZu's artwork when the build is given an atlas, and as plain
   shapes without one (see [Artwork](#artwork)). The water of the fountain
@@ -56,11 +59,13 @@ the only part replaced here.
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
 | `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `voice.js` (its call) |
-| `live.py` | The live server: tells each member's page where the others stand, and hands out the token of a map's call. Valour's `VillagePresenceService`, for Matrix accounts: see [The others](#the-others) |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `voice.js` (its call), `speech.js` (its lines, said aloud) |
+| `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, and has the lines a page shows said aloud. Valour's `VillagePresenceService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map |
 | `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
-| `Dockerfile`, `Caddyfile`, `id.sh` | The two images, the page's and the live server's: see [On the server](#on-the-server) |
+| `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
+| `voxpopuli.sh` | Fetches voxpopuli, the version and the sum it names |
+| `Dockerfile`, `Caddyfile`, `id.sh` | The three images, the page's, the live server's and the speech server's: see [On the server](#on-the-server) |
 
 ## What is changed in Valour's files
 
@@ -285,7 +290,10 @@ name and the picture of each member it meets, as it does for its own.
   left, asleep, for the way back, with its connection open: the page closes
   it when it is left, and opens it again if one comes back.
 - **It keeps nothing and logs little**: a line when a member comes in or
-  goes out, with their user id. Never a token, never a position.
+  goes out, with their user id. Never a token, never a position. Of the
+  lines it has said aloud ([Lines said aloud](#lines-said-aloud)) it keeps
+  the sounds for a while, 8 MB of them at most, in memory and under a hash:
+  not the text, which it logs no more than the rest.
 - It refuses pages of another site, connections that do not say who they
   are within ten seconds, and more than 400 at once.
 
@@ -352,10 +360,72 @@ the key LiveKit and its token service share (`LIVEKIT_API_SECRET`): without
 it, or where the `voice` profile is off, the village has no voice and shows
 no button.
 
+## Lines said aloud
+
+What is written in the room of a map is read aloud to whoever stands there,
+as on [loult-ng](https://github.com/4577/loult-ng): the member's own lines
+and the others', those written from the chat or carried by a bridge too.
+Each writer has a voice of their own, always the same.
+
+The sound is made on the server, by
+[voxpopuli](https://github.com/hadware/voxpopuli) (MIT), which comes from
+loult-ng: espeak writes the phonemes of a line and MBROLA says them with one
+of its recorded voices. `speech.py` is a small server around it. Which of
+the voices a writer gets, how fast and how high it speaks are drawn from
+their id as loult-ng draws them from a visitor's cookie: three American
+voices (`us1`, `us2`, `us3`, the rooms being written in English), 90 to 169
+words a minute, a pitch of 0 to 99. A voice reads every line as its own
+language is read: French comes out as an American would read it. Other
+voices are other packages in the `Dockerfile` and `SPEECH_VOICES`.
+
+The page asks for the sound of each new line it shows, over the connection
+it already has to the live server, and plays what comes back: a wav, one
+line after the other (`web/speech.js`). The live server asks the speech
+server once for a line, however many pages want it, and keeps the sound for
+a while. What a page shows when it opens a room is not read, nor more than
+the last three of lines that come together, and nothing is said on a page
+nobody has touched yet: a browser plays no sound before the first key or
+click. **Read aloud**, beside the room's name, turns it off and on, and the
+choice stays in the browser.
+
+Of a line, the first 200 characters are said, 20 seconds at most, and a
+link is said as "link". A member's page may ask for eight lines at once,
+then one every two seconds.
+
+A line of chat is text that anybody wrote, and voxpopuli hands it to espeak
+on a command line. Its quoting keeps a shell out of it, not espeak's own
+options: a line that reads `-f/etc/hostname` had espeak read that file
+aloud. `speech.py` makes each line one line of printable characters and
+takes off its start what loult-ng takes off, the dash among it, before
+voxpopuli sees it. And since the two programs are old and are given
+whatever was written:
+
+- the speech server holds no key and no token, and is told nothing of who
+  listens: a writer's id and a line, which are the room's;
+- each line is said by a process of its own, with nothing in its
+  environment, that gets six seconds, may write no file, and is killed with
+  everything it started;
+- in the stack it stands on a network of its own with the live server,
+  which nothing else joins and from which nothing leaves.
+
+To have a line said, a page sends it to the live server, which until then
+saw no line at all. They are the lines of the rooms `rooms.json` names,
+which the homeserver on the same machine holds unencrypted: a room that is
+not for everybody to read should not be the room of a map.
+
+espeak starts a MBROLA of its own at each line and ends without waiting for
+it. In a container nobody else would: `speech.py` runs as the child of a
+process that only waits for whatever ends, or every line would leave one
+behind until the container may start no more.
+
+MBROLA is free software (AGPL-3.0), its voices are not: free of charge, to
+use with MBROLA only, not to be sold. Debian keeps them in `non-free`, and
+the image takes them from there. They are in no file of this repository.
+
 ## On the server
 
-Two services of `compose.yml`, built on the server from one `Dockerfile`, as
-WizardChat's and the bridge's are:
+Three services of `compose.yml`, built on the server from one `Dockerfile`,
+as WizardChat's and the bridge's are:
 
 - `village`, the page. The build fetches Valour's files (`upstream.sh`) and
   LiveKit's client (`livekit.sh`), runs `build.py` with the artwork, and
@@ -365,6 +435,12 @@ WizardChat's and the bridge's are:
   made it, and `rooms.json`, in the Python image the stack already uses. The
   site's Caddy sends `/village/live` to it. It runs as nobody, on a file
   system it cannot write, and reaches Synapse and LiveKit inside the stack.
+- `village-speech`, the speech server: `speech.py`, voxpopuli as
+  `voxpopuli.sh` fetched it, and from Debian espeak, MBROLA and three of its
+  voices, in the same Python image. No address of the site leads to it: the
+  live server alone reaches it, on the network they share. It runs as
+  nobody, on a file system it cannot write. Without it (`VILLAGE_SPEECH`
+  empty for the live server) no line is said and the page shows no button.
 
 A page that reads a token is served with a policy that lets it load its own
 files and nothing else, and talk to three places: its own site, where the
@@ -400,16 +476,18 @@ To set it up, once:
    its envelope only.
 2. Add `village` to `COMPOSE_PROFILES` in `.env`. For voice, `voice` must be
    there too (`livekit/README.md`).
-3. Deploy. The workflow builds both images where that profile is on. A build
-   that fails (a rule of `build.py` that no longer fits, the artwork
-   missing or packed for another commit, a client that is not the one
-   pinned) leaves the images that were running, and the health check then
+3. Deploy. The workflow builds the three images where that profile is on. A
+   build that fails (a rule of `build.py` that no longer fits, the artwork
+   missing or packed for another commit, a client or a voxpopuli that is
+   not the one pinned, a package Debian no longer has) leaves the images
+   that were running, and the health check then
    fails: each image keeps the name `id.sh` gives to the files it was built
    from, and that name is no longer the checkout's.
 
 A deploy that changes anything in `village/` makes the live server again:
 everyone is out for a moment, and their pages come back by themselves, with
-the call they were in.
+the call they were in. The speech server is made again too: a line written
+in that moment is not said.
 
 A newer commit of Valour changes the manifest the artwork is packed for:
 pack again and replace `village/art` before the push that changes `COMMIT`.
@@ -681,6 +759,51 @@ With the commit `build.py` names, in the browser of the test harness
     nothing. WizardChat and Element load and ask for nothing of the village.
   - In LibreWolf 162, as a guest: drawn with its artwork, the line that
     invites to sign in above the hint, a key press moves the guest.
+- **Lines said aloud**, on 26 December 2026, in the local copy of the stack:
+  - `speech.py` alone, 103 checks: what is said of a line (eighteen lines that
+    start as an option of espeak, links, what cannot be printed, lines too
+    long), whose voice, how long a sound may be, then the image itself, run
+    as the stack runs it. A line is a wav of 16 kHz with sound in it, the
+    same bytes each time, in the voice drawn for its writer. `-f/etc/hostname`
+    gives the very sound of `f/etc/hostname`, where espeak given that
+    argument reads the file. Six lines written to run a command run
+    none. After 95 lines, 24 of them asked together, two processes are left,
+    the one that waits and the server. A line whose espeak never ends is
+    given up after its seconds and nothing it started still runs; one whose
+    espeak fails is not said, rather than pass for a silence. The image says
+    a line with no network at all. Thirteen copies of `speech.py` with one
+    rule changed each (no dash taken off, no process waited for, the
+    server's environment handed on...) fail those checks.
+  - `live.py`, 36 more checks than before, against a stand-in speech server:
+    a line asked for comes back under its number, to the page that asked
+    and nobody else; asked again, or by two pages at once, the speech server
+    is asked once; sounds leave in the order asked; a page that waits for
+    four lines, or asked for eight in a few seconds, is told so; a sound
+    over a megabyte or that is no wav is not handed on. A page that reads
+    late gets three sounds of 900 kB whole, with the steps the others took
+    meanwhile, and one that reads nothing is dropped after 30 seconds.
+    Fifteen copies of `live.py` with one of those rules changed fail them.
+  - In Chromium, with a meter on what the page plays, as two accounts: a
+    line written by one is played on the other's page and on their own, for
+    as long as the wav the speech server makes of it has sound, to a tenth
+    of a second or so (2.82 s counted for 2.82 on the writer's page and 2.73
+    on the other's, 5.12 for 5.08, 1.54 for 1.41). A line written from
+    outside the village is read too. Turned off, nothing is played, and the
+    page opened again is still off. The lines a room shows when it opens
+    are not asked for. Of six lines that come together the last three are
+    read. `-f/etc/hostname` typed in the room is played as long as its
+    letters are. A line of 544 characters is read to its 200th and the
+    connection holds. With the speech server stopped nothing is played and
+    nothing else changes; started again, the next line is read. Through a
+    door, the lines of the room one left are no longer read. The page's
+    policy refuses nothing, and a guest is shown no button and asks nothing.
+  - In LibreWolf 162, signed in, without a window: a typed line is asked
+    for and decoded, there is sound in what the page plays for about 2.7 s
+    (the wav has 2.6 s of it), none before, and the policy refuses nothing.
+  - In the stack, the speech server reaches neither Synapse, nor Caddy, nor
+    anything outside. It reaches the live server, which reaches it: that is
+    the network they share, and the live server takes from there what it
+    takes from any page.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer
@@ -714,6 +837,11 @@ in the engine's graph, never heard, and a tone is not a voice (echo, noise
 and how far sixteen tiles feel are for people to say). Nor voice in Firefox,
 nor more than two members at once, nor a network that drops for longer than
 the proxy took to come back.
+
+Of the lines said aloud, not tried: **ears**. What a page plays was counted,
+never heard: that a voice is pleasant, or understood, is for people to say.
+Nor a call and the reading at the same time, where a microphone may pick up
+the voice that reads, nor a real phone, nor a room where many write at once.
 
 A tab the browser hides stops its frames, and the player with them, as in
 Valour: the engine moves on `requestAnimationFrame`.

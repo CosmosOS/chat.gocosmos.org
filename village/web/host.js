@@ -11,8 +11,9 @@
  *   live.js      who else is on the map, through the village's live server
  *   rooms.js     the Matrix room said on each map, read and written as the member
  *   voice.js     the call of the map, which the engine plays from where each one stands
+ *   speech.js    the lines of the room, said aloud
  *
- * A guest walks alone: the last three need a member.
+ * A guest walks alone: the last four need a member.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -21,6 +22,7 @@ import { ACCOUNTS_KEY, CHAT, identify, readSession } from "./account.js";
 import { goLive } from "./live.js";
 import { bubble, watchRoom } from "./rooms.js";
 import { makeVoice } from "./voice.js";
+import { makeSpeech, WAITING } from "./speech.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -33,6 +35,7 @@ const LOG_LINES = 60;
 const view = {
     mapId: null, x: null, y: null, facing: 0, zoom: null, building: null, plot: null, account: null, calls: [],
     live: null, people: 0, room: null, voice: { state: "off", people: 0, mic: null, why: "", speaking: [] },
+    speech: { offered: false, on: false, ready: false, saying: false },
 };
 
 function show(message) {
@@ -145,6 +148,7 @@ async function start() {
     let room = null;        // the room of the map one stands on: { id, name, state, watch }
     let voice = null;
     let voiceOffered = false;   // the live server hands out calls, and the build has LiveKit's client
+    let speech = null;          // what says the lines of the room, where the live server has them said
 
     function drawPlace() {
         const building = find(view.mapId, "buildings", view.building);
@@ -204,6 +208,7 @@ async function start() {
         }
         // A call is asked of the live server: no button without it
         $("village-voice").hidden = !(voiceOffered && state === "live");
+        $("village-speech").hidden = !(view.speech.offered && open);
         chat.join.hidden = !(state === "live" && room?.state === "outside");
         chat.join.textContent = "Join " + (name || "this room") + " to talk here";
         chat.log.hidden = !open;
@@ -249,6 +254,11 @@ async function start() {
                             // stand on this map. The others' lines are in
                             // the log only
                             if (fresh && (said.mine || live?.has(said.sender))) engine.pushBubble(said.sender, bubble(said.text), said.id);
+                        }
+                        // Said aloud, the member's own too: the last ones
+                        // of what came at once, not a page of them
+                        if (fresh && view.speech.offered) {
+                            for (const said of list.slice(-WAITING)) speech?.say(said.sender, said.text);
                         }
                         drawChat();
                     },
@@ -363,6 +373,24 @@ async function start() {
         cosmosVillage.voice = voice;
     }
 
+    // --- lines said aloud ---
+
+    function drawSpeech() {
+        Object.assign(view.speech, { on: !!speech?.on, ready: !!speech?.ready, saying: !!speech?.saying });
+        const button = $("village-speech");
+        button.setAttribute("aria-pressed", String(view.speech.on));
+        button.title = view.speech.on ? "What is written here is read aloud. Click to stop." : "Have what is written here read aloud.";
+    }
+
+    function readySpeech(offered) {
+        view.speech.offered = !!offered;
+        if (!offered || speech) return drawSpeech();
+        speech = makeSpeech({ ask: (who, text) => live?.speak(who, text) ?? null, on: { change: drawSpeech } });
+        $("village-speech").addEventListener("click", () => speech.turn(!speech.on));
+        cosmosVillage.speech = speech;
+        drawSpeech();
+    }
+
     // --- the others ---
 
     /** A member, and the engine running: the village is no longer walked alone. */
@@ -377,6 +405,7 @@ async function start() {
                 welcome(info) {
                     rooms = info.rooms;
                     readyVoice(info.voice);
+                    readySpeech(info.speech);
                     openRoom();
                     drawPlace();
                 },

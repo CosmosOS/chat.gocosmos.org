@@ -5,9 +5,11 @@
 # rule of build.py that no longer fits stops the build, and the image that
 # was running stays.
 #
-# Two images come out of it: the page (the last stage, what a build without
-# a target makes) and the live server that tells the pages who stands where
-# (the stage `live`, live.py). Both carry the same /village.id.
+# Three images come out of it: the page (the last stage, what a build
+# without a target makes), the live server that tells the pages who stands
+# where (the stage `live`, live.py), and the speech server that says the
+# lines of a room aloud (the stage `speech`, speech.py). All carry the same
+# /village.id.
 #
 # The artwork is bought and is not in this repository: the build takes it
 # from ./art (README.md, "Artwork"), which .gitignore keeps out of git. A
@@ -26,13 +28,16 @@ WORKDIR /village
 COPY upstream.sh livekit.sh build.py ./
 RUN bash upstream.sh /upstream
 RUN bash livekit.sh /client
+# What the speech server says lines with: only its image takes it
+COPY voxpopuli.sh ./
+RUN bash voxpopuli.sh /voxpopuli
 COPY scene.py rooms.json ./
 COPY web web
 COPY art /art
 RUN python3 -I build.py /upstream /dist /art --livekit /client
 # Which of this directory's commits the images are (id.sh): the deploy's
 # health check asks the running containers for it
-COPY Dockerfile Caddyfile id.sh live.py ./
+COPY Dockerfile Caddyfile id.sh live.py speech.py ./
 RUN sh id.sh > /village.id
 
 # The live server: live.py, the tiles one can stand on as the build above
@@ -43,6 +48,28 @@ COPY --from=build /village.id /village.id
 COPY rooms.json live.py /srv/village/
 USER 65534:65534
 CMD ["python3", "-I", "-u", "/srv/village/live.py"]
+
+# The speech server: speech.py, voxpopuli, and the two programs voxpopuli
+# runs, from Debian: espeak (espeak-ng under that name) and MBROLA with three
+# of its voices. MBROLA is free software, its voices are not: free of charge,
+# to use with MBROLA and not to sell (Debian keeps them in non-free, and
+# MBROLA in contrib for needing them). Nobody's token here either, and
+# nothing of the village but its id
+FROM ${PYTHON} AS speech
+RUN sed -i 's/^Components: main$/Components: main contrib non-free/' /etc/apt/sources.list.d/debian.sources \
+    && grep -c '^Components: main contrib non-free$' /etc/apt/sources.list.d/debian.sources | grep -qx 2 \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends espeak-ng-espeak mbrola mbrola-us1 mbrola-us2 mbrola-us3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && dpkg-query -W -f='${Package} ${Version}\n' espeak-ng mbrola mbrola-us1 mbrola-us2 mbrola-us3 > /speech.packages
+COPY --from=build /voxpopuli /voxpopuli
+# Among Python's own packages, wherever this image keeps them
+RUN mv /voxpopuli/* "$(python3 -I -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')" && rmdir /voxpopuli \
+    && python3 -I -c 'import voxpopuli'
+COPY --from=build /village.id /village.id
+COPY speech.py /srv/village/
+USER 65534:65534
+CMD ["python3", "-I", "-u", "/srv/village/speech.py"]
 
 # The page
 FROM ${CADDY}

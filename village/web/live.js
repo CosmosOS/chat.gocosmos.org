@@ -21,6 +21,11 @@ import { openId, profile, shownName } from "./account.js";
 const RETRY_MS = [1000, 2000, 5000, 10000, 30000];
 const PROFILES_AT_ONCE = 4;
 const PROFILES_KEPT = 400;
+// How long the sound of a line is waited for
+const SOUND_WAIT_MS = 20000;
+// What is sent of a line to have it said: the server says less, and takes
+// no message longer than a few of these
+const SPOKEN_LENGTH = 240;
 
 const whole = (value) => Number.isInteger(value);
 
@@ -30,14 +35,14 @@ const whole = (value) => Number.isInteger(value);
  *   address   the server's, ws: or wss:
  *   start     { map, x, y, f }: where the player stands now
  *   on        what the page is told, each optional:
- *               welcome({ you, rooms, voice })   the server knows the member
+ *               welcome({ you, rooms, voice, speech })   the server knows the member
  *               people([{ userId, name, avatarUrl, x, y, facing }])   who else is on the map, at each change
  *               here(mapId)        the server has the member on that map
  *               said(userId)       someone on the map just wrote in its room
  *               voice(answer)      the answer to askVoice
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
- * Returns { at(map, x, y, f), said(), askVoice(), stop(), has(id), name(id), state, info }.
+ * Returns { at(map, x, y, f), said(), askVoice(), speak(who, text), stop(), has(id), name(id), state, info }.
  */
 export function goLive(session, { address, start, on = {} }) {
     const people = new Map();   // user id -> what the engine draws of them
@@ -56,6 +61,8 @@ export function goLive(session, { address, start, on = {} }) {
     let over = false;           // nothing more to try: replaced, refused, stopped
     let state = "connecting";
     let pending = false;
+    const sounds = new Map();   // the number of a line asked to be said -> what waits for its sound
+    let spoken = 0;
 
     function tell(next) {
         if (next === state) return;
@@ -80,6 +87,26 @@ export function goLive(session, { address, start, on = {} }) {
         if (socket?.readyState !== 1) return false;
         socket.send(JSON.stringify(message));
         return true;
+    }
+
+    // --- lines said aloud ---
+
+    function sound(n, wav) {
+        const waiting = sounds.get(n);
+        if (!waiting) return;
+        sounds.delete(n);
+        clearTimeout(waiting.timer);
+        waiting.resolve(wav);
+    }
+
+    /** Asks for a line by that writer to be said: a promise of its wav, an ArrayBuffer, or of null. */
+    function speak(who, text) {
+        if (!info?.speech || typeof who !== "string" || typeof text !== "string") return Promise.resolve(null);
+        const n = ++spoken;
+        if (!send({ t: "speak", n, who, text: text.slice(0, SPOKEN_LENGTH) })) return Promise.resolve(null);
+        return new Promise((resolve) => {
+            sounds.set(n, { resolve, timer: setTimeout(sound, SOUND_WAIT_MS, n, null) });
+        });
     }
 
     // --- names and pictures ---
@@ -173,7 +200,7 @@ export function goLive(session, { address, start, on = {} }) {
         switch (message.t) {
         case "welcome":
             tries = 0;
-            info = { you: message.you, rooms: message.rooms ?? {}, voice: !!message.voice };
+            info = { you: message.you, rooms: message.rooms ?? {}, voice: !!message.voice, speech: !!message.speech };
             on.welcome?.(info);
             break;
         case "here": {
@@ -205,6 +232,10 @@ export function goLive(session, { address, start, on = {} }) {
             break;
         case "voice":
             on.voice?.(message);
+            break;
+        case "spoken":
+            // The line will not be said, and why
+            if (whole(message.n)) sound(message.n, null);
             break;
         case "lost":
             // A step that was not taken, or the place just said: the next
@@ -241,13 +272,20 @@ export function goLive(session, { address, start, on = {} }) {
             return again();
         }
         socket = made;
+        made.binaryType = "arraybuffer";
         made.onopen = () => {
             placed = "asking";
             asked = { ...last };
             send({ t: "hello", token, map: last.map, x: last.x, y: last.y, f: last.f, n: ++asks });
         };
         made.onmessage = (event) => {
-            if (socket !== made || typeof event.data !== "string") return;
+            if (socket !== made) return;
+            // The sound of a line: the number it was asked under, then the wav
+            if (event.data instanceof ArrayBuffer) {
+                if (event.data.byteLength > 4) sound(new DataView(event.data).getUint32(0), event.data.slice(4));
+                return;
+            }
+            if (typeof event.data !== "string") return;
             let message;
             try {
                 message = JSON.parse(event.data);
@@ -272,6 +310,7 @@ export function goLive(session, { address, start, on = {} }) {
         info = null;
         placed = false;
         serverMap = null;
+        for (const n of [...sounds.keys()]) sound(n, null);
         if (people.size) {
             people.clear();
             changed();
@@ -312,6 +351,7 @@ export function goLive(session, { address, start, on = {} }) {
         at,
         said: () => send({ t: "said" }),
         askVoice: () => send({ t: "voice" }),
+        speak,
         stop() {
             over = true;
             clearTimeout(timer);

@@ -256,9 +256,23 @@ button:focus-visible, .village-canvas:focus-visible {
     margin-left: auto;
 }
 
-.village-voice button {
+.village-voice button, .village-speech {
     padding: 4px 9px;
     border: 1px solid var(--hud-line);
+}
+
+/* To the right, with the call's buttons when there are any */
+.village-speech {
+    margin-left: auto;
+}
+
+.village-speech:not([hidden]) + .village-voice {
+    margin-left: 0;
+}
+
+.village-speech[aria-pressed="false"] {
+    color: var(--text-dim);
+    text-decoration: line-through;
 }
 
 .village-voice button[data-on] {
