@@ -31,7 +31,7 @@ RUN bash livekit.sh /client
 # What the speech server says lines with: only its image takes it
 COPY voxpopuli.sh ./
 RUN bash voxpopuli.sh /voxpopuli
-COPY scene.py rooms.json ./
+COPY scene.py quarter.py rooms.json ./
 COPY web web
 COPY art /art
 RUN python3 -I build.py /upstream /dist /art --livekit /client

@@ -19,6 +19,7 @@
  *   bubbles.js   the pictures sent there, above the head of whoever sent them
  *   furniture.js what members changed of the furniture, for the engine to draw
  *   palette.js   the panel they do it from
+ *   parcels.js   whose the parcels are, and the sign before each
  *
  * A guest walks alone: all but the first need a member. They see the village
  * as it is furnished when they come.
@@ -39,6 +40,7 @@ import { keepPicture } from "./bubbles.js";
 import { makeFurniture } from "./furniture.js";
 import { makePalette } from "./palette.js";
 import { makeObjects } from "./objects.js";
+import { makeParcels } from "./parcels.js";
 import * as seats from "./seats.js";
 
 const $ = (id) => document.getElementById(id);
@@ -57,7 +59,7 @@ const view = {
     live: null, people: 0, room: null, manager: false, voice: { state: "off", people: 0, mic: null, why: "", speaking: [] },
     speech: { offered: false, on: false, ready: false, saying: false },
     build: { offered: false, open: false, tool: null, item: null },
-    object: null,
+    object: null, parcels: null,
 };
 
 function show(message) {
@@ -112,6 +114,16 @@ const NOT_LINKED = {
     "not kept": "The village could not keep that: nothing changed.",
     "slow down": "Too fast: wait a moment.",
     unreachable: "No answer from the chat's server: try again.",
+};
+// Why a parcel was not claimed, or not given back
+const NOT_CLAIMED = {
+    taken: "Somebody was faster: it is taken.",
+    one: "You have a parcel already.",
+    refused: "You may not do that in this village.",
+    unknown: "Nobody has it any more.",
+    "not kept": "The village could not keep that: nothing changed.",
+    "slow down": "Too fast: wait a moment.",
+    unreachable: "No answer: try again in a moment.",
 };
 const NO_MIC = {
     muted: "you are muted",
@@ -194,6 +206,10 @@ async function start() {
     let speech = null;          // what says the lines of the room, where the live server has them said
     let linking = null;         // the building whose room is being chosen, by its id
     const furniture = makeFurniture(scene);
+    const parcels = makeParcels(scene);
+    // Of the parcel shown: the question about it that waits for its answer,
+    // what the last one came to, and whether giving it back was asked once
+    const parcel = { asking: false, note: "", leaving: false };
     let palette = null;         // the panel one furnishes from, once the engine runs
     let objects = null;         // what a click on a piece of furniture opens, as well
     let uses = 0;               // counted, to tell their bubbles apart
@@ -206,7 +222,8 @@ async function start() {
         $("village-place").hidden = !place;
         if (!place) return;
         $("village-place-name").textContent = place.name;
-        $("village-place-hint").textContent = building ? building.hint : (plot.forSale ? "This parcel is free to claim." : "");
+        $("village-place-hint").textContent = building ? building.hint : drawParcel(plot);
+        if (building) drawParcel(null);
         $("village-place-hint").hidden = !$("village-place-hint").textContent;
         // What a building opens, for a member: the room said inside
         const inside = building?.interiorMapId ? rooms[building.interiorMapId] : null;
@@ -218,6 +235,74 @@ async function start() {
         $("village-place-link").hidden = !(view.manager && building?.interiorMapId) || linking !== null;
         $("village-link").hidden = linking === null;
     }
+
+    // --- the parcels ---
+
+    const deed = { claim: $("village-place-claim"), free: $("village-place-free"), keep: $("village-place-keep"), note: $("village-place-note") };
+
+    /** The buttons of a parcel, for who may press them. What the card says of it: "" for any other plot. */
+    function drawParcel(plot) {
+        const state = parcels.state(plot), live = view.live === "live";
+        const mine = state === "mine", own = parcels.mine;
+        const may = live && (mine || (state === "theirs" && view.manager));
+        parcel.leaving &&= may;
+        deed.claim.hidden = !(live && state === "free" && !own);
+        deed.free.hidden = !may;
+        deed.free.textContent = (parcel.leaving ? "Yes, " : "") + (mine ? "give it back" : "free it");
+        if (!parcel.leaving) deed.free.textContent = mine ? "Give it back" : "Free this parcel";
+        deed.keep.hidden = !parcel.leaving;
+        for (const button of [deed.claim, deed.free, deed.keep]) button.disabled = parcel.asking;
+        deed.note.textContent = state ? parcel.note : "";
+        deed.note.hidden = !deed.note.textContent;
+        if (!state) return "";
+        if (parcel.leaving) return (mine ? "" : plot.ownerName + " loses it. ") + "Anyone may then claim it, and take away what stands on it.";
+        if (mine) return "Yours: only you furnish it. Press Build to start.";
+        if (state === "theirs") return member ? plot.ownerName + " has it: only they furnish it." : "Somebody has it.";
+        if (!member) return view.account?.state === "guest" ? "Nobody has it. Sign in to the chat to claim it." : "Nobody has it.";
+        return own ? "Nobody has it. You have " + own.name + " already: give that one back to claim another."
+            : "Nobody has it. Claim it, and only you furnish it.";
+    }
+
+    /** What the live server, or the page for a guest, was told of whose they are. */
+    function tellParcels(owners) {
+        parcels.tell(owners, member?.userId ?? null);
+        if (member) parcels.name(member.userId, member.name);
+        for (const id of parcels.owners) {
+            if (id !== member?.userId) live?.called(id).then((name) => {
+                parcels.name(id, name);
+                drawPlace();
+            });
+        }
+        view.parcels = owners ? { mine: parcels.mine?.id ?? null, taken: Object.keys(owners).length } : null;
+        // What one may do with a piece there may have changed with it
+        objects?.close();
+        drawPlace();
+    }
+
+    async function askParcel(question) {
+        const plot = view.plot;
+        if (!live || parcel.asking || plot === null) return;
+        parcel.asking = true;
+        parcel.note = "";
+        drawPlace();
+        const { error } = await question(plot);
+        parcel.asking = parcel.leaving = false;
+        // One may have clicked on another meanwhile
+        if (view.plot === plot && error) parcel.note = NOT_CLAIMED[error] ?? NOT_CLAIMED.unreachable;
+        drawPlace();
+    }
+
+    deed.claim.addEventListener("click", () => askParcel((id) => live.claim(id)));
+    deed.free.addEventListener("click", () => {
+        if (parcel.leaving) return askParcel((id) => live.free(id));
+        parcel.leaving = true;
+        parcel.note = "";
+        drawPlace();
+    });
+    deed.keep.addEventListener("click", () => {
+        parcel.leaving = false;
+        drawPlace();
+    });
 
     // --- the room of a building, for a manager ---
 
@@ -907,6 +992,7 @@ async function start() {
             engine, scene, canvas, furniture, finger,
             who: () => me?.userId,
             where: () => ({ map: view.mapId, x: view.x, y: view.y }),
+            kept: parcels.kept,
             server: () => (view.build.offered ? live : null),
             on: {
                 act: (piece, act) => showUse(me.userId, act),
@@ -962,6 +1048,7 @@ async function start() {
                     readyVoice(info.voice);
                     readySpeech(info.speech);
                     if (info.furniture) furnish(info.furniture);
+                    tellParcels(info.parcels);
                     openRoom();
                     drawPlace();
                 },
@@ -970,6 +1057,7 @@ async function start() {
                     if (result) engine.applyBuildResult(result);
                     objects.changed();
                 },
+                parcels: tellParcels,
                 stand: () => objects.stood(),
                 used(userId, id) {
                     const piece = furniture.piece(view.mapId, id);
@@ -1011,10 +1099,10 @@ async function start() {
                     // dropped comes back, and the call with it
                     if (name === "elsewhere" || name === "refused") voice?.leave();
                     else if (name !== "live") voice?.offline();
-                    if (name !== "live") {
-                        view.manager = false;
-                        drawPlace();
-                    }
+                    if (name !== "live") view.manager = false;
+                    // A parcel is claimed from its card, while there is
+                    // somebody to ask
+                    drawPlace();
                     offerPalette();
                     openRoom();
                     drawMap();
@@ -1053,6 +1141,12 @@ async function start() {
         // A click outside build mode: the piece it is on, or null. The place
         // of the click on the canvas, then on the map in tiles, `size` pixels each
         OnObjectSelected(objectId, mapId, left, top, x, y, size) {
+            // A sign stands before its parcel: a click on it is for that one
+            const signed = objectId === null && view.building === null && view.plot === null ? parcels.signAt(mapId, x, y) : null;
+            if (signed !== null) {
+                engine.setSelection(null, signed);
+                calls.OnPlotSelected(signed, mapId);
+            }
             objects?.select(objectId, mapId, { left, top, x, y, size });
         },
         OnBuildingSelected(buildingId, mapId) {
@@ -1060,6 +1154,7 @@ async function start() {
             drawPlace();
         },
         OnPlotSelected(plotId, mapId) {
+            if (view.plot !== plotId) Object.assign(parcel, { note: "", leaving: false });
             view.plot = plotId;
             drawPlace();
         },
@@ -1121,7 +1216,9 @@ async function start() {
     readyObjects();
     changedFurniture.then((said) => {
         // Not over what the live server told since, which is newer
-        if (said?.maps && !live?.info) furnish(said.maps);
+        if (live?.info) return;
+        if (said?.maps) furnish(said.maps);
+        if (Array.isArray(said?.taken)) tellParcels(Object.fromEntries(said.taken.map((id) => [id, ""])));
     });
     if (member) together();
 

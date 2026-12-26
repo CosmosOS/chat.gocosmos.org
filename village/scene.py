@@ -542,6 +542,7 @@ def walk(world, tileset):
                   by itself (the entry, in front of the doors) and the doors
         doors     the doors one must be able to walk to from the entry, the
                   first of `clear`
+        parcels   the parcels a member may claim: id -> [x, y, width, height]
 
     with the catalog: key -> its ground (w, h), its depth (z), whether a
     surface piece may stand on it (holds), the cells it blocks, how many sit
@@ -570,6 +571,8 @@ def walk(world, tileset):
             "walls": [[o["X"], o["Y"], *tileset.footprint(o["DefinitionKey"])] for o in fixed if o["ZIndex"] > -100],
             "clear": [list(tile) for tile in dict.fromkeys(clear)],
             "doors": [list(primary) for _, primary in doors],
+            "parcels": {ident(p["Id"]): [p["X"], p["Y"], p["Width"], p["Height"]]
+                        for p in world["Plots"] if p["MapId"] == m["Id"] and p.get("ForSale")},
         }
     return {"maps": maps, "catalog": {key: {
         "w": footprint(key, d)[0], "h": footprint(key, d)[1], "z": LAYERS[d.layer], "holds": d.supports_items,
@@ -669,6 +672,8 @@ def build_scene(world, tileset, member, title="Village", rooms=None):
                 "canEdit": False,
                 "editMode": plot.get("EditMode", 0),
                 "forSale": bool(plot.get("ForSale")),
+                # Not Valour's: that a member may claim it, whoever has it now
+                "claimable": bool(plot.get("ForSale")),
                 "price": plot.get("Price", 0),
                 "x": plot["X"], "y": plot["Y"], "width": plot["Width"], "height": plot["Height"],
                 "borderColor": "#5d8f4c",

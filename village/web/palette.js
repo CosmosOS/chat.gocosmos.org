@@ -42,6 +42,8 @@ export const NOT_DONE = {
     loaded: "Something stands on it: take that away first.",
     seated: "Somebody sits on it.",
     full: "This place holds no more furniture.",
+    parcel: "Somebody has that parcel: only they furnish it.",
+    free: "Nobody has that parcel yet: claim it to furnish it.",
     lost: "The village lost sight of you: close this and take a step.",
     "slow down": "Too fast: wait a moment.",
     "not kept": "The village could not keep that: nothing changed.",

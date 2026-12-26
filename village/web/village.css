@@ -176,6 +176,10 @@ button:focus-visible, .village-canvas:focus-visible {
     color: var(--text-dim);
 }
 
+.village-place .village-place-note {
+    color: #ffb1a8;
+}
+
 .village-place button {
     margin-top: 10px;
     background: var(--accent);

@@ -14,7 +14,7 @@ Then, in JSON, one object per message:
 
     page                                  server
     {t: hello, token, map, x, y, f}  ->
-                                     <-   {t: welcome, you, rooms, voice, speech, furniture}
+                                     <-   {t: welcome, you, rooms, voice, speech, furniture, parcels}
                                      <-   {t: here, map, players: [{id, x, y, f}]}
     {t: move, x, y, f}               ->   others on the map: {t: move, id, x, y, f}
     {t: map, map, x, y, f}           ->   others: {t: leave, id} / {t: join, id, x, y, f}
@@ -35,6 +35,10 @@ Then, in JSON, one object per message:
       do: move, id, x, y
       do: erase, id                       (furniture, in the welcome: all that was changed so far,
                                            {map: {put, gone}}, or null where nobody may furnish)
+    {t: claim, n, id}                ->   everyone: {t: parcels, parcels: {id: whose}}
+    {t: free, n, id}                      (the parcels somebody has, as in the welcome,
+                                           where null stands for a village without any)
+                                     <-   {t: claim, n} or {t: claim, n, error}, the same for free
     {t: sit, n, map, id, at}         ->   others on the map: {t: move, id, x, y, f, s: [id, at]}
       id: a piece, or null to get up <-   {t: sit, n} or {t: sit, n, error}
                                      <-   {t: stand}     that seat is gone
@@ -91,6 +95,15 @@ before anybody is told, and each change is noted beside it with who made it
 (the same name, .log). Who is banned from the community's space may walk and
 not furnish: it is how a manager stops someone. A guest has no connection
 here, and reads the same with a plain GET of this address and ?furniture.
+
+Parcels: a member claims one that nobody has, one each, and gives it back
+when they like. On a parcel only whoever has it places furniture, moves it or
+removes it; on one nobody has, nothing is placed, and what was left there is
+anyone's to take away. Around it everything is as elsewhere, but for a piece
+that would leave no way to the front of a parcel, which is refused as one
+before a door is. A manager (below) can free a parcel for its member. Whose
+they are is kept as the furniture is (VILLAGE_PARCELS and its .log). A guest
+reads which are taken, and not by whom.
 
 Seats: a member sits on a piece that has room for one (scene.py, SEATS) from
 a tile beside it, one member to a place. They keep that tile, and nobody is
@@ -159,6 +172,8 @@ SETTINGS = {
     "VILLAGE_LINKS": "/data/links.json",
     # What members changed of the furniture
     "VILLAGE_FURNITURE": "/data/furniture.json",
+    # Whose the parcels are
+    "VILLAGE_PARCELS": "/data/parcels.json",
     # Where YouTube says the title of a video, and where its pictures are.
     # One of them empty: nothing is asked, and a video shows without either
     "VILLAGE_YOUTUBE": "https://www.youtube.com",
@@ -190,7 +205,8 @@ ANSWER_BYTES = 1 << 16      # the longest answer read from the homeserver or Liv
 PAGE_BYTES = 1 << 20        # and the longest page of a space's rooms
 SPACE_PAGES = 20            # pages of fifty rooms, the most the homeserver gives at once
 SPACE_DEPTH = 4             # spaces inside spaces
-PIECES = 400                # pieces of furniture on one map
+PIECES = 400                # pieces of furniture on one map, those on parcels left out
+PARCEL_PIECES = 100         # and on one parcel: what fills the rest takes no room from it
 JOURNAL_BYTES = 4 << 20     # then a new one is begun, and the one before is kept
 BANNED_SECONDS = 60         # how long the space's word on one member is good for
 STILL_BYTES = 1 << 16       # the largest picture of a video, 320 by 180: most have 10 to 25 kB
@@ -317,6 +333,7 @@ class Ground:
         self.clear = frozenset(tuple(tile) for tile in m["clear"])
         self.spawn = tuple(m["clear"][0])
         self.doors = [tuple(door) for door in m["doors"]]
+        self.parcels = {parcel_id: tuple(rect) for parcel_id, rect in m.get("parcels", {}).items()}
         self.pieces = {piece_id: Piece(*piece) for piece_id, piece in m["pieces"].items()}
 
 
@@ -324,16 +341,77 @@ def overlap(ax, ay, aw, ah, bx, by, bw, bh):
     return ax < bx + bw and ax + aw > bx and ay < by + bh and ay + ah > by
 
 
+def note(journal, line):
+    """Beside a file that is kept, one line a change: what to read, and to
+    undo by hand. The change itself is kept already: a journal that cannot be
+    written does not refuse it."""
+    try:
+        if os.path.exists(journal) and os.path.getsize(journal) > JOURNAL_BYTES:
+            os.replace(journal, journal + ".1")
+        with open(journal, "a", encoding="utf-8") as f:
+            f.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
+    except OSError as error:
+        print(f"{os.path.basename(journal)}: not noted: {type(error).__name__}: {error}", flush=True)
+
+
+class Parcels:
+    """Whose the parcels are: parcel id -> {"by", "at"}, for those somebody has."""
+
+    def __init__(self, known, kept_in):
+        self.known, self.path, self.whose = frozenset(known), kept_in, {}
+        if self.known:
+            self.load()
+
+    def load(self):
+        """As the links: no file means nobody claimed any, one that cannot be
+        read stops the server, and a parcel the world no longer has is left
+        out, and forgotten at the next change."""
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                kept = json.load(f)["parcels"]
+        except FileNotFoundError:
+            return
+        for parcel_id, entry in kept.items():
+            if not isinstance(entry["by"], str) or not USER_ID.fullmatch(entry["by"]):
+                raise ValueError(f"parcels: {parcel_id!r} is nobody's")
+            if parcel_id in self.known:
+                self.whose[parcel_id] = entry
+        if len(self.whose) != len(kept):
+            print(f"parcels: {len(kept) - len(self.whose)} left out, this world does not have them", flush=True)
+
+    def owner(self, parcel_id):
+        return self.whose[parcel_id]["by"] if parcel_id in self.whose else None
+
+    def of(self, user):
+        """The parcel that member has, or None."""
+        return next((parcel_id for parcel_id, entry in self.whose.items() if entry["by"] == user), None)
+
+    def keep(self, parcel_id, user, by):
+        """Gives a parcel to that member, or to nobody with None, as `by`
+        asked: OSError when it could not be written, and nothing changed."""
+        was, now = self.owner(parcel_id), int(time.time())
+        whose = {other: entry for other, entry in self.whose.items() if other != parcel_id}
+        if user:
+            whose[parcel_id] = {"by": user, "at": now}
+        save(self.path, {"about": "Whose the parcels of the village are (live.py)", "parcels": whose})
+        note(self.path.removesuffix(".json") + ".log", {"at": now, "by": by, "parcel": parcel_id, "was": was, "is": user})
+        self.whose = whose
+
+    def told(self):
+        return {parcel_id: entry["by"] for parcel_id, entry in self.whose.items()}
+
+
 class Furniture:
     """The furniture of the village: as the world was built, then as members
-    changed it. The rules, and nothing of who asks."""
+    changed it. The rules, and of who asks only which parcel is theirs:
+    `whose` says who has a parcel, None for nobody."""
 
-    def __init__(self, path, kept_in):
+    def __init__(self, path, kept_in, whose=lambda parcel_id: None):
         with open(path, encoding="utf-8") as f:
             walk = json.load(f)
         self.catalog = walk.get("catalog") or {}
         self.on = bool(self.catalog)
-        self.path = kept_in
+        self.path, self.whose = kept_in, whose
         self.grounds = {map_id: Ground(m) for map_id, m in walk["maps"].items()} if self.on else {}
         # The tiles as built must be those the pieces make: a rule of this
         # server's that is not scene.py's would let members through a desk
@@ -388,8 +466,10 @@ class Furniture:
             blocked |= self.cells(piece)
         return frozenset((x, y) for x, y in blocked - ground.clear if 0 <= x < ground.width and 0 <= y < ground.height)
 
-    def doors_shut(self, map_id, blocked):
-        """The doors of a map one cannot walk to from where it is entered."""
+    def shut(self, map_id, blocked):
+        """What one cannot walk to from where a map is entered: its doors, by
+        their tile, and its parcels, by their id. A parcel is walked to by its
+        front, the row under it: that is where the houses look."""
         ground = self.grounds[map_id]
         seen, queue = {ground.spawn}, collections.deque([ground.spawn])
         while queue:
@@ -399,7 +479,23 @@ class Furniture:
                         and 0 <= step[0] < ground.width and 0 <= step[1] < ground.height):
                     seen.add(step)
                     queue.append(step)
-        return {door for door in ground.doors if door not in seen}
+        return {door for door in ground.doors if door not in seen} | {
+            parcel_id for parcel_id, (x, y, w, h) in ground.parcels.items()
+            if not any((x + dx, y + h) in seen for dx in range(w))}
+
+    def on_parcels(self, map_id, piece):
+        """The parcels a piece stands on, in whole or in part."""
+        size, cells = self.catalog[piece.key], self.cells(piece)
+        return {parcel_id for parcel_id, rect in self.grounds[map_id].parcels.items()
+                if overlap(piece.x, piece.y, size["w"], size["h"], *rect) or any(overlap(x, y, 1, 1, *rect) for x, y in cells)}
+
+    def crowded(self, map_id, parcels):
+        """Whether the parcels a new piece goes on hold no more, or the rest
+        of the map when it goes on none."""
+        on = [self.on_parcels(map_id, piece) for piece in self.pieces[map_id].values()]
+        if not parcels:
+            return sum(1 for there in on if not there) >= PIECES
+        return any(sum(1 for there in on if parcel_id in there) >= PARCEL_PIECES for parcel_id in parcels)
 
     def loaded(self, map_id, piece_id):
         """Whether something stands on that desk or table."""
@@ -442,24 +538,26 @@ class Furniture:
         if cells:
             now = {**self.pieces[map_id], but or "": piece}
             # Those that were shut before are not this piece's doing
-            if self.doors_shut(map_id, self.blocked(map_id, now)) - self.doors_shut(map_id, self.blocked(map_id, self.pieces[map_id])):
+            if self.shut(map_id, self.blocked(map_id, now)) - self.shut(map_id, self.blocked(map_id, self.pieces[map_id])):
                 return "way"
         return None
 
-    def ask(self, map_id, message, people):
+    def ask(self, map_id, message, people, user=None):
         """What a member asks for: (why not, None, None), or (None, the id of
         the piece, the piece as it would stand, None for one removed)."""
+        # On a parcel that is somebody's, only they furnish
+        others = lambda parcels: any(self.whose(parcel_id) not in (None, user) for parcel_id in parcels)
         do, pieces = message.get("do"), self.pieces[map_id]
         if do == "place":
             key, piece_id = message.get("key"), None
             if not isinstance(key, str) or key not in self.catalog:
                 return "unknown", None, None
-            if len(pieces) >= PIECES:
-                return "full", None, None
         elif do in ("move", "erase"):
             piece_id = message.get("id")
             if not isinstance(piece_id, str) or piece_id not in pieces:
                 return "unknown", None, None
+            if others(self.on_parcels(map_id, pieces[piece_id])):
+                return "parcel", None, None
             if self.loaded(map_id, piece_id):
                 return "loaded", None, None
             if do == "erase":
@@ -471,6 +569,13 @@ class Furniture:
         if not where:
             return "outside", None, None
         piece = self.piece(key, where[0], where[1], pieces.get(piece_id))
+        parcels = self.on_parcels(map_id, piece)
+        if others(parcels):
+            return "parcel", None, None
+        if any(self.whose(parcel_id) is None for parcel_id in parcels):
+            return "free", None, None
+        if parcels != (self.on_parcels(map_id, pieces[piece_id]) if piece_id else None) and self.crowded(map_id, parcels):
+            return "full", None, None
         why = self.refused(map_id, piece, piece_id, people)
         return (why, None, None) if why else (None, piece_id or f"f{self.next}", piece)
 
@@ -489,27 +594,15 @@ class Furniture:
         following = self.next + (was is None)
         save(self.path, {"about": "What members changed of the village's furniture, over the world as built (live.py)",
                          "next": following, "maps": every})
-        self.note({"at": now, "by": user, "map": map_id, "id": piece_id,
-                   "was": was and [was.key, was.x, was.y], "is": piece and [piece.key, piece.x, piece.y]})
+        note(self.path.removesuffix(".json") + ".log", {
+            "at": now, "by": user, "map": map_id, "id": piece_id,
+            "was": was and [was.key, was.x, was.y], "is": piece and [piece.key, piece.x, piece.y]})
         self.changes, self.next = every, following
         pieces = dict(self.pieces[map_id])
         pieces.pop(piece_id, None)
         if piece:
             pieces[piece_id] = piece
         self.pieces[map_id] = pieces
-
-    def note(self, line):
-        """Beside the file, one line a change: what to read, and to undo by
-        hand, when someone empties the village. The change itself is kept
-        already: a journal that cannot be written does not refuse it."""
-        journal = self.path.removesuffix(".json") + ".log"
-        try:
-            if os.path.exists(journal) and os.path.getsize(journal) > JOURNAL_BYTES:
-                os.replace(journal, journal + ".1")
-            with open(journal, "a", encoding="utf-8") as f:
-                f.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
-        except OSError as error:
-            print(f"furniture: not noted: {type(error).__name__}: {error}", flush=True)
 
     def told(self):
         """All that members changed, for a page that has the world as built."""
@@ -809,6 +902,8 @@ class Connection:
         self.linking = False            # one of them is being answered
         self.furnishes = Budget(30, 2)
         self.furnishing = False         # a change of the furniture is being made
+        self.claims = Budget(6, 0.2)
+        self.claiming = False           # a parcel is being claimed or given back
         self.banned, self.banned_at = None, 0.0     # what the space last said of them
         self.seat = None                # (piece id, place) while they sit: they keep the tile they came from
         self.sits = Budget(8, 1)
@@ -888,8 +983,11 @@ class Village:
         self.space = Space()
         self.levels, self.levels_at = None, 0.0             # as last read, for whoever comes in
         self.writing = asyncio.Lock()                       # one change of the links at a time
-        self.furniture = Furniture(setting("VILLAGE_WALK"), setting("VILLAGE_FURNITURE"))
-        self.placing = asyncio.Lock()                       # one change of the furniture at a time
+        self.furniture = Furniture(setting("VILLAGE_WALK"), setting("VILLAGE_FURNITURE"),
+                                   lambda parcel_id: self.parcels.owner(parcel_id))
+        self.parcels = Parcels((parcel_id for ground in self.furniture.grounds.values() for parcel_id in ground.parcels),
+                               setting("VILLAGE_PARCELS"))
+        self.placing = asyncio.Lock()                       # one change of the furniture or the parcels at a time
         for map_id in self.furniture.changes:
             self.lay(map_id)
         self.origins = {origin.strip().rstrip("/") for origin in setting("VILLAGE_ORIGINS").split(",") if origin.strip()}
@@ -915,7 +1013,7 @@ class Village:
         self.saying = asyncio.Semaphore(SAYING)
         self.handing = asyncio.Semaphore(HANDING)
         self.counts = {"hello": 0, "refused": 0, "lost": 0, "calls": 0, "spoken": 0, "made": 0, "links": 0,
-                       "furnished": 0}
+                       "furnished": 0, "claimed": 0}
         self.started = time.time()
 
     # --- the rooms, and who may link them ---
@@ -1020,17 +1118,23 @@ class Village:
         finally:
             connection.furnishing = False
 
-    async def furnish(self, connection, message):
-        """Makes the change a member asks for, and tells everyone. What went
-        wrong, or None."""
+    async def kept_out(self, connection):
+        """Why a member may neither furnish nor claim, or None: banned from
+        the space, or nobody says."""
         if self.space.on and (connection.banned is None or time.monotonic() - connection.banned_at > BANNED_SECONDS):
             async with self.asking:
                 connection.banned = await asyncio.to_thread(self.space.banned, connection.user)
             connection.banned_at = time.monotonic()
             if connection.banned is None:
                 return "unreachable"
-        if connection.banned:
-            return "refused"
+        return "refused" if connection.banned else None
+
+    async def furnish(self, connection, message):
+        """Makes the change a member asks for, and tells everyone. What went
+        wrong, or None."""
+        why = await self.kept_out(connection)
+        if why:
+            return why
         async with self.placing:
             # They furnish where they stand: not a map they left meanwhile
             map_id = connection.map
@@ -1039,7 +1143,7 @@ class Village:
             if message.get("do") in ("move", "erase") and self.seated(map_id, message.get("id")):
                 return "seated"
             people = {(other.x, other.y) for other in self.maps[map_id]}
-            why, piece_id, piece = self.furniture.ask(map_id, message, people)
+            why, piece_id, piece = self.furniture.ask(map_id, message, people, connection.user)
             if why:
                 return why
             try:
@@ -1058,6 +1162,68 @@ class Village:
             for other in list(self.members.values()):
                 other.send({"t": "furniture", "map": map_id, "put": [[piece_id, piece.key, piece.x, piece.y]] if piece else [],
                             "gone": [] if piece else [piece_id]})
+        return None
+
+    # --- the parcels ---
+
+    def about_parcels(self, connection, message):
+        n, kind = message.get("n"), message["t"]
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < 1 << 31:
+            return
+        if connection.claiming or not connection.claims.take():
+            return connection.send({"t": kind, "n": n, "error": "slow down"})
+        connection.claiming = True
+        self.own(asyncio.ensure_future(self.answer_parcels(connection, n, kind, message.get("id"))))
+
+    async def answer_parcels(self, connection, n, kind, parcel_id):
+        try:
+            if not isinstance(parcel_id, str) or parcel_id not in self.parcels.known:
+                error = "unknown"
+            else:
+                error = await (self.claim if kind == "claim" else self.free)(connection.user, parcel_id, connection)
+            connection.send({"t": kind, "n": n, **({"error": error} if error else {})})
+        finally:
+            connection.claiming = False
+
+    async def claim(self, user, parcel_id, connection):
+        """Gives a member the parcel they ask for: nobody's, and their only
+        one. What went wrong, or None."""
+        why = await self.kept_out(connection)
+        if why:
+            return why
+        async with self.placing:
+            if self.parcels.owner(parcel_id):
+                return "taken"
+            if self.parcels.of(user):
+                return "one"
+            return await self.give(parcel_id, user, user)
+
+    async def free(self, user, parcel_id, connection):
+        """Takes a parcel back from whoever has it: themselves, or anyone
+        for a manager. What stands on it stays."""
+        may = self.parcels.owner(parcel_id) == user or await self.manager(user, fresh=True)
+        if not may:
+            return "unreachable" if may is None else "refused"
+        async with self.placing:
+            whose = self.parcels.owner(parcel_id)
+            if not whose:
+                return "unknown"
+            # It was theirs when they asked, and is another's by now
+            if whose != user and not await self.manager(user):
+                return "refused"
+            return await self.give(parcel_id, None, user)
+
+    async def give(self, parcel_id, user, by):
+        was = self.parcels.owner(parcel_id)
+        try:
+            await asyncio.to_thread(self.parcels.keep, parcel_id, user, by)
+        except OSError as error:
+            print(f"parcels: not kept: {type(error).__name__}: {error}", flush=True)
+            return "not kept"
+        self.counts["claimed"] += 1
+        print(f"parcel {parcel_id}: {was or 'nobody'} -> {user or 'nobody'} by {by}", flush=True)
+        for other in list(self.members.values()):
+            other.send({"t": "parcels", "parcels": self.parcels.told()})
         return None
 
     async def first_look(self):
@@ -1344,7 +1510,8 @@ class Village:
         self.members[user] = connection
         self.counts["hello"] += 1
         connection.send({"t": "welcome", "you": user, "rooms": self.rooms, "voice": self.livekit.on,
-                         "speech": bool(self.speech), "furniture": self.furniture.told() if self.furniture.on else None})
+                         "speech": bool(self.speech), "furniture": self.furniture.told() if self.furniture.on else None,
+                         "parcels": self.parcels.told() if self.parcels.known else None})
         self.arrive(connection, message)
         if self.space.on:
             self.own(asyncio.ensure_future(self.tell_manager(connection)))
@@ -1390,6 +1557,8 @@ class Village:
                 self.about_links(connection, message)
             elif kind == "furnish":
                 self.about_furniture(connection, message)
+            elif kind in ("claim", "free"):
+                self.about_parcels(connection, message)
             elif kind == "sit":
                 self.sit(connection, message)
             elif kind == "use":
@@ -1467,9 +1636,11 @@ class Village:
             return plain("200 OK", json.dumps(self.health()).encode(), "application/json")
         if path != self.path:
             return plain("404 Not Found")
-        # The furniture, for a page that has no connection: a guest's
+        # The furniture and which parcels are taken, for a page that has no
+        # connection: a guest's
         if query == "furniture" and self.furniture.on and "upgrade" not in headers:
-            return plain("200 OK", json.dumps({"maps": self.furniture.told()}, separators=(",", ":")).encode(), "application/json")
+            return plain("200 OK", json.dumps({"maps": self.furniture.told(), "taken": sorted(self.parcels.whose)},
+                                              separators=(",", ":")).encode(), "application/json")
         key = headers.get("sec-websocket-key", "")
         if (headers.get("upgrade", "").lower() != "websocket" or headers.get("sec-websocket-version") != "13"
                 or not re.fullmatch(r"[A-Za-z0-9+/]{22}==", key)):
@@ -1489,6 +1660,7 @@ class Village:
                 "maps": {map_id: len(there) for map_id, there in self.maps.items()},
                 "rooms": len(self.rooms), "voice": self.livekit.on, "speech": bool(self.speech),
                 "sounds": len(self.kept), "videos": len(self.videos.kept), "changed": sum(len(changes) for changes in self.furniture.changes.values()),
+                "parcels": len(self.parcels.known), "owned": len(self.parcels.whose),
                 **self.counts}
 
     async def watch(self):
@@ -1519,6 +1691,7 @@ async def main():
           f"links {'on' if village.space.on else 'off'} ({len(village.links)} kept), "
           f"furniture {'on' if village.furniture.on else 'off'} "
           f"({sum(len(changes) for changes in village.furniture.changes.values())} changes kept), "
+          f"parcels {len(village.parcels.known)} ({len(village.parcels.whose)} claimed), "
           f"for {sorted(village.origins)}, on {host}:{port}", flush=True)
     if village.space.on:
         village.own(asyncio.ensure_future(village.first_look()))

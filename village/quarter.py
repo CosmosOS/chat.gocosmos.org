@@ -6,6 +6,10 @@ adds a street of empty ones to its commons, on the right-hand side only: every
 tile, object, building and parcel of Valour's keeps its place and its id, and
 so does what members put there, which is kept by its place (live.py).
 
+The new parcels are the ones a member may claim (`ForSale`, at no price), and
+the only ones: Founder's Grove, which Valour offers, is narrower than a house
+and stays everyone's.
+
     extend(world, blocks)   the world with the quarter, the one given untouched
     refused(world, wider, tileset)
                             why a world so made cannot be used, line by line
@@ -55,6 +59,8 @@ def extend(world, blocks=3):
                          f"the quarter was drawn beside a map of {FROM} by 40")
     xs, square, width = columns(blocks)
     commons["Width"] = width
+    for plot in world["Plots"]:
+        plot["ForSale"] = False
     ids = iter(range(FIRST_ID, FIRST_ID + 100000))
 
     paved = {(x, y) for x in range(FROM, width) for y in ROAD}
@@ -110,12 +116,16 @@ def refused(world, wider, scene, tileset):
             left = dict(after.get(item["Id"], {}))
             if name == "Maps" and item["Id"] == COMMONS and left:
                 left["Width"] = item["Width"]
+            if name == "Plots" and left:
+                left["ForSale"] = item["ForSale"]
             if left != item:
                 wrong.append(f"{name} {item['Id']} of Valour's is not as it was")
     commons = next(m for m in wider["Maps"] if m["Id"] == COMMONS)
     objects = [o for o in wider["Objects"] if o["MapId"] == COMMONS]
     buildings = [b for b in wider["Buildings"] if b["MapId"] == COMMONS]
     ours = [p for p in wider["Plots"] if p["Id"] >= FIRST_ID]
+    if [p["Id"] for p in wider["Plots"] if p.get("ForSale")] != [p["Id"] for p in ours]:
+        wrong.append("the parcels one may claim are not those of the quarter")
     inside = lambda x, y, p: p["X"] <= x < p["X"] + p["Width"] and p["Y"] <= y < p["Y"] + p["Height"]
 
     for o in objects:

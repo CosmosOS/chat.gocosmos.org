@@ -41,12 +41,13 @@ const NOT_SAT = {
  *   finger      whether the page is steered with one
  *   who()       the id the player is drawn under
  *   where()     where they stand: { map, x, y }
+ *   kept(map, piece)    whether it stands on the parcel of another
  *   server()    the connection to the live server, or null when it keeps
  *               nothing of what this player does: a guest, or no answer
  *   on.act(piece, act)  the player does something with that piece
  *   on.change()         what is shown changed
  */
-export function makeObjects({ engine, scene, canvas, furniture, finger, who, where, server, on = {} }) {
+export function makeObjects({ engine, scene, canvas, furniture, finger, who, where, kept, server, on = {} }) {
     const catalog = new Map((scene.buildCatalog ?? []).map((item) => [item.key, item]));
     const box = {
         all: $("village-object"), name: $("village-object-name"), use: $("village-object-use"), move: $("village-object-move"),
@@ -140,9 +141,9 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
         }
         box.move.hidden = box.remove.hidden = !known;
         // The server would say no: said before they carry it across the place
-        const busy = known && server().people.some((person) => person.seat?.[0] === piece.id);
-        box.move.disabled = box.remove.disabled = busy;
-        if (busy) note(NOT_DONE.seated);
+        const why = !known ? null : kept(map, piece) ? "parcel" : server().people.some((person) => person.seat?.[0] === piece.id) ? "seated" : null;
+        box.move.disabled = box.remove.disabled = !!why;
+        if (why) note(NOT_DONE[why]);
         box.all.hidden = false;
         // Above the piece as it is drawn, or under it where there is no room
         const { offsetWidth: width, offsetHeight: height } = box.all;

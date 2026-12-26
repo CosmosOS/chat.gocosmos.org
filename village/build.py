@@ -16,7 +16,7 @@ named below, with three changes:
     house was drawn behind the house, a browser that only claims touch
     points got the joystick of a touch screen, and a click on a piece of
     furniture could mean the tree whose leaves come near it
-  - five things it does not do: a picture the atlas has frames of is drawn
+  - seven things it does not do: a picture the atlas has frames of is drawn
     from the frame of the moment, so the fountain's water moves; trees and
     bushes lean with the wind (web/wind.js); whoever speaks in the room of a
     map without standing on it flies over it as a ghost, with what they say
@@ -24,10 +24,12 @@ named below, with three changes:
     whoever sent it (web/bubbles.js); what was furnished on a map one
     does not stand on is put there too; and a click on a piece of furniture
     tells the page, which walks the member up to it and sits them down
-    (web/objects.js, web/seats.js) (all in RULES)
+    (web/objects.js, web/seats.js); and a parcel says whose it is, who alone
+    may furnish it (web/parcels.js) (all in RULES)
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
-scene of the bundled world (scene.py), the tileset's definitions, and the
+scene of the bundled world (scene.py) with a quarter of parcels beside it
+(quarter.py), the tileset's definitions, and the
 tiles the live server lets a member stand on (walk.json, for live.py).
 
 The artwork is not in Valour's repository and is not Valour's to give: it
@@ -76,10 +78,15 @@ LIVEKIT = "2.26.3"
 LIVEKIT_SHA512 = "28249b83cf932cf8d3326191b36a2b9299ea8a0a5185e24eea5fe00668636037d48faa307b6b918bc4fd79151d2a97a7e2e439bbf41bfbdb19f1c904bed277f6"
 HERE = pathlib.Path(__file__).resolve().parent
 
-# scene.py, by its path: run with `python3 -I`, this directory is not searched
-_spec = importlib.util.spec_from_file_location("scene", HERE / "scene.py")
-scene = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(scene)
+# scene.py and quarter.py, by their path: run with `python3 -I`, this directory is not searched
+def _beside(name):
+    spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+scene, quarter = _beside("scene"), _beside("quarter")
 
 ENGINE = "Valour/Client/Components/Windows/Villages/VillageWindowComponent.razor.js"
 MODULES = "Valour/Client/wwwroot/ts"
@@ -258,6 +265,28 @@ RULES = {
         "            return queueMovement(state, direction);\n"
         "        },\n"
         r"\g<interact>", 1),
+    # drawPlots: a parcel is a dashed line, whoever has it. Whose it is, on a
+    # sign before it, is the page's to draw (web/parcels.js), under all that
+    # stands
+    "the engine asks the page's script for the signs of the parcels": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { drawParcels } from "../parcels.js";\n', 1),
+    "a parcel has a sign that says whose it is": (
+        r"(?P<lines>    drawPlots\(ctx, map\.plots, state\.selectedPlotId, state, px\);\n)",
+        r"\g<lines>    drawParcels(ctx, map, px, state.renderCameraX, state.renderCameraY,\n"
+        "        state.viewportWidth, state.viewportHeight, state.build.enabled);\n", 1),
+    # isEditableBuildBounds: on a map one may edit, everywhere. Here one may
+    # not on the parcel of another, which the page marks (`kept`)
+    "nobody furnishes the parcel of another": (
+        r"(?P<inside>        return x >= 0 && y >= 0 && x \+ width <= map\.width && y \+ height <= map\.height);\n",
+        r"\g<inside>\n"
+        "            && !(map.plots ?? []).some((plot) => plot.kept && rectanglesOverlap(x, y, width, height, plot.x, plot.y, plot.width, plot.height));\n", 1),
+    # isValidBuildPlacement: nor puts anything on one nobody has. What was
+    # left there may be taken away: that asks isEditableBuildBounds alone
+    "nothing is put on a parcel nobody has": (
+        r"(?P<bounds>function isValidBuildPlacement\(state, map, x, y, width, height\) \{\n    if \(!isEditableBuildBounds\(map, x, y, width, height\))\) \{\n",
+        r"\g<bounds>\n"
+        "        || (map.plots ?? []).some((plot) => plot.forSale && rectanglesOverlap(x, y, width, height, plot.x, plot.y, plot.width, plot.height))) {\n", 1),
     # Nobody sits in Valour's village. Who sits here, and where, is the
     # page's to say (web/seats.js)
     "the engine asks the page's script who sits": (
@@ -501,7 +530,8 @@ def main():
     files["engine/village.js"] = text
     # The names the rules above make the engine ask of the page's scripts
     for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
-                          ("bubbles.js", {"drawPictured"}), ("seats.js", {"drawSeated", "seatedAt"})):
+                          ("bubbles.js", {"drawPictured"}), ("seats.js", {"drawSeated", "seatedAt"}),
+                          ("parcels.js", {"drawParcels"})):
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
         check(asked <= has, f"web/{script} has what the engine asks of it", ", ".join(sorted(has)))
@@ -590,6 +620,14 @@ def main():
     print("world")
     world = json.loads((upstream / WORLD).read_text(encoding="utf-8"))
     try:
+        wider = quarter.extend(world)
+        wrong = quarter.refused(world, wider, scene, scene.Tileset(manifest))
+        world = wider
+    except (ValueError, KeyError, TypeError, StopIteration) as error:
+        wrong = [f"{type(error).__name__}: {error}"]
+    parcels = [p for p in world["Plots"] if p.get("ForSale")]
+    check(not wrong, "the quarter fits beside Valour's world, a house on each parcel", "; ".join(wrong[:4]) or f"{len(parcels)} parcels")
+    try:
         built = scene.build_scene(world, scene.Tileset(manifest),
                                   {"id": "@guest:localhost", "name": "Guest"})
     except Exception as error:   # the world is not in the shape scene.py knows
@@ -644,6 +682,11 @@ def main():
         apart = sorted(known ^ set(walk["catalog"])) + [m for m in seen if seen[m] != set(walk["maps"][m]["pieces"])]
         check(not apart, "the page and the server know the same furniture",
               ", ".join(apart) or sum(len(m["pieces"]) for m in walk["maps"].values()))
+        # The same parcels too, and nothing of the world on them: what stands
+        # there would be of whoever claims it
+        claimable = {p["id"] for m in built["maps"] for p in m["plots"] if p["claimable"]}
+        kept = {parcel_id for m in walk["maps"].values() for parcel_id in m["parcels"]}
+        check(claimable == kept == {str(p["Id"]) for p in parcels}, "the page and the server know the same parcels", len(kept))
         files["walk.json"] = json.dumps(walk, separators=(",", ":"))
         # rooms.json: the Matrix room said on each map. Its maps are this
         # world's: a newer world with other ids must not open the wrong room

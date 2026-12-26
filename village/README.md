@@ -16,7 +16,10 @@ in to, and members meet there.
 
 - The world Valour bundles: a commons of 52 by 40 tiles with four buildings
   (Town Hall, Voice Lounge, Maker House, Studio), a room inside each, and
-  five parcels.
+  five parcels. East of it, a quarter of our own: twelve empty parcels along
+  the same road, which makes the map 132 by 40.
+- A member claims a parcel there, one each, and is then the only one to
+  furnish it (see [Parcels](#parcels)).
 - Walking with the keys or with a finger, collisions, doors in and out, a
   card for the building or parcel that was clicked, zoom.
 - The player has the name and the picture of their Matrix account, when the
@@ -43,10 +46,9 @@ in to, and members meet there.
   shapes without one (see [Artwork](#artwork)). The water of the fountain
   moves, and trees and bushes lean with the wind.
 
-Not there, and not written: owning a parcel, painting the ground, building
-walls and houses, rooms made for a building by its owner, and any moderation
-of its own beyond who may furnish. Whoever has
-an account of this homeserver can walk in and join a call, whatever the
+Not there, and not written: painting the ground, building walls and houses,
+rooms made for a building by its owner, and any moderation of its own beyond
+who may furnish and who has a parcel. Whoever has an account of this homeserver can walk in and join a call, whatever the
 rooms think of them: a room keeps its own rules for what is written, the
 village has none for who stands or speaks there.
 
@@ -65,8 +67,9 @@ the only part replaced here.
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
 | `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens. And four the engine asks: `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
-| `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
+| `quarter.py` | Adds the quarter of parcels to Valour's world, and says why a world so made could not be used: see [Parcels](#parcels) |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens. And five the engine asks: `parcels.js`, whose the parcels are, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
+| `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture and whose the parcels are. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -75,12 +78,12 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 31
-  places, by twenty-four rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 35
+  places, by twenty-eight rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
-  any page. Four change what it does and eighteen add what it does not do: see
+  any page. Four change what it does and twenty-two add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
@@ -206,6 +209,12 @@ at again with each newer commit: once Valour changes them, ours go.
   may put a piece in hand and make the player step, and whoever sits is drawn
   on the seat with what they say above it (`web/seats.js`). See
   [What one does with a piece](#what-one-does-with-a-piece).
+- **A parcel says whose it is.** Valour's engine draws a parcel as a dashed
+  line and names nobody. Four rules: the engine asks `web/parcels.js` for the
+  sign before each, and takes no piece on the parcel of another, nor on one
+  nobody has. In Valour a parcel is bought, or claimed as a first home when
+  the village has no currency; here it is only claimed. See
+  [Parcels](#parcels).
 - **The fountain's water moves.** Nothing of Valour's village moves but its
   members: every object is one still picture. Here an object the atlas has
   frames of is drawn from the frame of the moment (two rules: the engine
@@ -520,8 +529,8 @@ A guest sees the village as it is furnished when they come, and has no
 button.
 
 **Who may**: every member of this homeserver, on any map, whoever placed what
-is there. In Valour one furnishes a parcel or a house one owns, and nobody
-owns any here yet. Who is banned from the community's space,
+is there, but for the [parcels](#parcels), which only whoever has them
+furnishes. In Valour one furnishes nothing but what one owns. Who is banned from the community's space,
 `#cosmos:gocosmos.org`, may still walk and no longer furnish: that is how to
 stop someone, and it takes a minute at most. The live server asks Synapse as
 `@village`, which is in the space (see [Links](#links)). When Synapse does not
@@ -535,7 +544,7 @@ moved nor removed; a rug lies under anything but another rug; not on
 somebody. Since anyone may furnish, two more. A piece blocks none of the
 tiles the engine puts a member on by itself (where a map is entered, in front
 of a door), and a piece that would leave a door no way to walk to is refused.
-A map holds 400 pieces. One member makes thirty changes in a row, then two a
+A map holds 400 pieces, and each parcel 100 of its own. One member makes thirty changes in a row, then two a
 second.
 
 What blocks is read from the piece's mask, by the same function for the page,
@@ -557,6 +566,48 @@ anyone to the page.
 A newer world of Valour's with other pieces keeps what still makes sense: an
 entry for a map, a piece or an id that is gone is left out, which the log
 says at the start, and is forgotten at the next change.
+
+### Parcels
+
+East of the commons the main road goes on, with twelve parcels of ten tiles by
+seven, six on each side, and a small square halfway. A click on a parcel, or
+on the sign before it, shows its card:
+
+- **Claim this parcel**, for a member who has none. The sign takes their
+  name, for everyone at once.
+- **Give it back**, for whoever has it, and **Free this parcel**, for a
+  manager (whoever may link a room, see [Links](#links)). Both are asked
+  twice. What stands there stays.
+
+**The rules**, held by the live server whatever the page says. One parcel
+each. On a parcel somebody has, only they place, move and remove: a manager
+does not either. Anyone may walk and sit there. On one nobody
+has, nothing is placed, and what was left there is anyone's to take away. A
+piece that stands on it in part counts as on it. A piece that would leave no
+way to walk to the front of a parcel is refused, as before a door, so that
+nobody is walled in. Who is banned from the space claims nothing, and keeps
+what they have until a manager frees it. A guest sees which are taken, and
+not by whom.
+
+**What is kept** is in `/data/parcels.json`, on the same volume and in the
+same way as the furniture: written whole before anybody is told, a server that
+cannot read it does not start, and `/data/parcels.log` has a line for each
+change with who asked and whose it was. Members are known there by their
+Matrix id, which other members' pages are told, to ask for the name.
+
+**The quarter** is made by `quarter.py` from Valour's world as it is
+published, on its right-hand side only. Nothing of the commons moves, and
+neither does what members put there, which is kept by its place. That is also
+why the parcels are not to be moved once some are claimed: a parcel is known
+by an id given in order, and what stands on it by its place. LimeZu's houses
+decide the distances: they stand on eight tiles by five, are drawn eight rows
+higher and hide what is there, and all look south. So the parcels are side by
+side and never one behind the other, and those south of the road open on a
+lane of their own. The build puts a house on each and refuses a quarter where
+one hides a parcel, is cut by the edge, or cannot be walked to.
+
+Valour's own five parcels are not for claiming: four have a building on them,
+and Founder's Grove is narrower than a house.
 
 ### What one does with a piece
 
@@ -694,7 +745,8 @@ as WizardChat's and the bridge's are:
   made it, and `rooms.json`, in the Python image the stack already uses. The
   site's Caddy sends `/village/live` to it. It runs as nobody, on a file
   system it cannot write but for its volume, which holds the rooms managers
-  chose and what members changed of the furniture, and reaches Synapse and LiveKit inside the stack.
+  chose, what members changed of the furniture and whose the parcels are,
+  and reaches Synapse and LiveKit inside the stack.
   Outside it, it asks YouTube alone (`VILLAGE_YOUTUBE`,
   `VILLAGE_YOUTUBE_PICTURES`, empty for nothing asked), with a video's id.
 - `village-speech`, the speech server: `speech.py`, voxpopuli as
@@ -916,6 +968,29 @@ With the commit `build.py` names, in the browser of the test harness
   - Not tried: on the site as a member (move, delete, being seen seated), a
     real phone, and each of the 31 seats in the village itself (they were
     looked at one by one on the pictures).
+- **The parcels**, on 26 December 2026, on a copy of the stack with a real
+  Synapse. Not online yet when this was written.
+  - The live server alone: 75 checks (one each, two who ask for the same one
+    at once, who furnishes where to the last tile, no way walled off, a file
+    that cannot be written or read, a guest who is told no name).
+    `parcels.js` alone, on the scene of a build, too. Copies with one rule
+    taken out each fail them. The build refuses eight quarters drawn wrong.
+  - With a real mouse, three members: one claims from the sign, puts a sofa
+    there, and none on the free parcel next door; the other sees the name,
+    sits, and may neither move nor remove the sofa; given back, the sofa is
+    taken away and the parcel claimed by the other; a manager frees it. The
+    live server made again while a card is open: its buttons come back.
+  - A guest reads that it is taken, not by whom. On a phone-sized touch
+    screen, at 390 pixels wide: a sign touched, the card.
+  - In LibreWolf, without a window, with a real mouse and keys: claimed,
+    furnished, refused across the road, given back. The policy refuses
+    nothing.
+  - The walk through the whole world, quarter included: 481 actions, all as
+    expected.
+  - How smooth it is, walking, in a window of 1920 by 1000: as the map of 52
+    by 40 on this laptop. With its processor slowed four times, 52 pictures a
+    second at 100% zoom where there were 119, and no less at the others.
+  - Not tried: a real phone.
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145
   members each; Synapse answers the OpenID question from inside the stack

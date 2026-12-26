@@ -38,7 +38,7 @@ const whole = (value) => Number.isInteger(value);
  *   address   the server's, ws: or wss:
  *   start     { map, x, y, f }: where the player stands now
  *   on        what the page is told, each optional:
- *               welcome({ you, rooms, voice, speech, furniture })   the server knows the member
+ *               welcome({ you, rooms, voice, speech, furniture, parcels })   the server knows the member
  *               people([{ userId, name, avatarUrl, x, y, facing, seat }])   who else is on the map, at each
  *                                  change. seat: [piece, place] for one who sits, else null
  *               here(mapId)        the server has the member on that map
@@ -46,17 +46,19 @@ const whole = (value) => Number.isInteger(value);
  *               rooms(rooms)       a manager linked a room to a map: the whole list again
  *               manager()          this member may link rooms
  *               furniture(change)  somebody furnished: { map, put, gone }
+ *               parcels(parcels)   somebody claimed a parcel or gave one back: the whole list again
  *               stand()            the player is on no seat any more: it was taken away
  *               used(userId, piece)   someone on the map does something with that piece of furniture
  *               voice(answer)      the answer to askVoice
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
  * Returns { at(map, x, y, f), said(), askVoice(), speak(who, text), choices(), link(map, room), furnish(question),
- * sit(map, piece, place), use(map, piece), video(id), stop(), has(id), face(id), name(id), state, info }.
+ * claim(parcel), free(parcel), sit(map, piece, place), use(map, piece), video(id), stop(), has(id), face(id), called(id),
+ * name(id), state, info }.
  */
 export function goLive(session, { address, start, on = {} }) {
     const people = new Map();   // user id -> what the engine draws of them
-    const known = new Map();    // user id -> { name, avatarUrl, face }, asked once
+    const known = new Map();    // user id -> { name, avatarUrl, called, face }, asked once
     const queue = [];           // ids whose profile is still to ask
     let asking = 0;
     let socket = null;
@@ -144,7 +146,8 @@ export function goLive(session, { address, start, on = {} }) {
     function meet(id) {
         let entry = known.get(id);
         if (!entry) {
-            entry = { name: shownName(null, id), avatarUrl: "", face: null, faced: null };
+            entry = { name: shownName(null, id), avatarUrl: "", called: null, named: null, face: null, faced: null };
+            entry.called = new Promise((resolve) => { entry.named = resolve; });
             entry.face = new Promise((resolve) => { entry.faced = resolve; });
             known.set(id, entry);
             queue.push(id);
@@ -161,6 +164,7 @@ export function goLive(session, { address, start, on = {} }) {
             asking++;
             profile(session, id).then(({ name, avatar }) => {
                 entry.name = name;
+                entry.named(name);
                 show(id);
                 return avatar;
             }).then((picture) => {
@@ -172,6 +176,7 @@ export function goLive(session, { address, start, on = {} }) {
                     URL.revokeObjectURL(picture);
                 }
             }).catch(() => {}).finally(() => {
+                entry.named(entry.name);
                 entry.faced(entry.avatarUrl);
                 asking--;
                 ask();
@@ -195,6 +200,7 @@ export function goLive(session, { address, start, on = {} }) {
             if (people.has(id)) continue;
             if (entry.avatarUrl) URL.revokeObjectURL(entry.avatarUrl);
             known.delete(id);
+            entry.named(entry.name);
             entry.faced("");
         }
     }
@@ -239,6 +245,8 @@ export function goLive(session, { address, start, on = {} }) {
                 you: message.you, rooms: message.rooms ?? {}, voice: !!message.voice, speech: !!message.speech,
                 // What was changed of it so far. Null where nobody may furnish
                 furniture: message.furniture && typeof message.furniture === "object" ? message.furniture : null,
+                // Whose each parcel is that somebody has. Null where there are none to claim
+                parcels: message.parcels && typeof message.parcels === "object" ? message.parcels : null,
             };
             on.welcome?.(info);
             break;
@@ -293,6 +301,13 @@ export function goLive(session, { address, start, on = {} }) {
         case "furniture":
             on.furniture?.(message);
             break;
+        case "parcels":
+            if (!info || !message.parcels || typeof message.parcels !== "object") break;
+            info.parcels = message.parcels;
+            on.parcels?.(info.parcels);
+            break;
+        case "claim":
+        case "free":
         case "choices":
         case "link":
         case "furnish":
@@ -422,6 +437,10 @@ export function goLive(session, { address, start, on = {} }) {
         link: (map, room) => question({ t: "link", map, room }),
         /** Places, moves or removes a piece: { map, do, ... } as live.py takes it, a promise of {} or of { error }. */
         furnish: (change) => question({ t: "furnish", ...change }),
+        /** Asks for a parcel nobody has: a promise of {} or of { error }. */
+        claim: (parcel) => question({ t: "claim", id: parcel }),
+        /** Gives one back, or takes it from its member for a manager: a promise of {} or of { error }. */
+        free: (parcel) => question({ t: "free", id: parcel }),
         /** Sits the player on a place of a piece beside them, or on none with null: a promise of {} or of { error }. */
         sit: (map, piece, place) => question({ t: "sit", map, id: piece, at: place }),
         /** The player does something with that piece: the others are told. */
@@ -444,6 +463,8 @@ export function goLive(session, { address, start, on = {} }) {
         has: (id) => people.has(id),
         /** A promise of the address of anyone's picture, on the map or not: "" when they have none. */
         face: (id) => meet(id).face,
+        /** A promise of anyone's name, on the map or not. */
+        called: (id) => meet(id).called,
         /** The name they are drawn under, once known. */
         name: (id) => known.get(id)?.name ?? null,
     };
