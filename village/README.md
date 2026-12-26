@@ -552,6 +552,17 @@ With the commit `build.py` names, in the browser of the test harness
     sheets (missing, another size, one frame, frames all alike, another
     picture). Fourteen copies of the two scripts with one check taken out
     each fail those cases.
+  - On chat.gocosmos.org, the same day. The new art dir went to the server
+    before the push, in place of the one that was there and only of that
+    one, and a build there made the 24 files of a build here. After the
+    deploy the 24 files served are those, byte for byte, and the manifest
+    says where the frames are. As a guest, in Chromium: the fountain shows
+    eight pictures, one for each tenth of a second, with and without
+    WizardChat's worker in charge; the walk gives its 305 results both
+    times and the page's policy refuses nothing. In LibreWolf 162: of
+    twelve pictures in a row eight differ, only where the water is. The
+    chat site answered 502 for 11 seconds, Matrix never failed, and the two
+    members who stood in the village were back in it by themselves.
   - Not tried: a phone, and a slow machine.
 - **In LibreWolf 162** (Firefox's engine), without a window and with a new
   profile: the page loads with the artwork, a key press moves the player one
