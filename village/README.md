@@ -1167,7 +1167,13 @@ With the commit `build.py` names, in the browser of the test harness
   - The walk through the whole world: 481 actions, all as expected.
   - With a copy of what the server keeps: the 123 changes to the furniture are
     all taken, no entry is found shut, the three parcels claimed can be painted.
-  - Not tried: a real phone, nor the site.
+  - On the site, after the deploy: every file served is the one built, the 123
+    changes to the furniture, the three parcels claimed, the house and the linked
+    rooms are as they were. A guest has neither tool, and the page opens in
+    LibreWolf. The chat answered 502 for about eight seconds, Synapse never
+    stopped. Nobody had painted there yet: painting was seen on the copy of the
+    stack only.
+  - Not tried: a real phone.
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145
   members each; Synapse answers the OpenID question from inside the stack
