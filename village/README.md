@@ -1113,7 +1113,14 @@ With the commit `build.py` names, in the browser of the test harness
   - On a page as large as a phone's, a tap opens a picture. The walk gives
     its 305 results, and the policy refuses nothing.
   - In LibreWolf 162, as a member: drawn as in Chromium.
-  - Not tried: a member's page on chat.gocosmos.org, a real phone, and a
+  - On chat.gocosmos.org, after the deploy: the 28 files served are byte
+    for byte those of a build here. The chat site answered 502 for some 8
+    seconds, Matrix never failed. As a guest, in Chromium: the walk's 305
+    results, and the policy refuses nothing. In LibreWolf 162, as a guest, a
+    key press moves the guest. In the minutes after, the homeserver handed
+    members two thumbnails of the size only the village asks for, and none
+    in the three hours before.
+  - Not tried: what a member's page there draws of them, a real phone, and a
     picture kept on another homeserver.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
