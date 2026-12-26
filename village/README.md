@@ -231,13 +231,15 @@ at again with each newer commit: once Valour changes them, ours go.
   seconds after its last line, or as soon as the one it is of walks onto the
   map. Eight at most: one more, and the one silent the longest leaves. Each
   page flies its own, so two members do not see a ghost at the same place,
-  and nothing is sent. It is as big as a member, its head at a token's
-  place, and drawn in pixels on the grid of the artwork, thirteen by
-  sixteen, a sheet whose hem floats behind. The sprite is this village's
-  own, written out in `ghosts.js`: the packs' ghosts are half as big again
-  and have no place for a face. The face is the picture of whoever it is of
-  (`live.js` asks the homeserver for it, as for those on the map), in 18
-  pixels by 18, or two eyes when they have none.
+  and nothing is sent. It is as big as a member, in the place of a token,
+  and drawn in pixels on the grid of the artwork, eleven by twelve, a sheet
+  whose hem floats behind. The world shows through it, not through its
+  name; its face is in the place of the sheet and not over it, or it would
+  hide what is behind. The sprite is this village's own, written out in
+  `ghosts.js`: the packs' ghosts are twice as high and have no place for a
+  face. The face is the picture of whoever it is of (`live.js` asks the
+  homeserver for it, as for those on the map), in 14 pixels by 14, or two
+  eyes when they have none.
 
 ## Who the player is
 
@@ -1048,14 +1050,15 @@ With the commit `build.py` names, in the browser of the test harness
     hint as measured here, the walk's 305 results, and the policy refuses
     nothing. In LibreWolf 162, as a guest: drawn, and a key press moves the
     guest. A member's page there was not tried.
-- **Ghosts**, the same day, in the local copy of the stack, then again once
-  they had the size of a member and were drawn in pixels.
-  - `ghosts.js` alone, under Node: 96 checks (when one comes, stays, fades
+- **Ghosts**, the same day, in the local copy of the stack, then again at
+  each change of their look, the last one eleven pixels by twelve and
+  see-through.
+  - `ghosts.js` alone, under Node: 98 checks (when one comes, stays, fades
     and leaves; where it may fly, two minutes of flight; which way it faces;
-    its head where a member's token would be and as wide; every pixel on the
-    grid, an outline all around, no gap and no pixel drawn twice at five
-    zooms on four kinds of screen; with and without a picture), and each of
-    92 copies with one promise broken fails them.
+    in the place of a member's token and as big; every pixel on the grid, an
+    outline all around, no gap and no pixel drawn twice at five zooms on
+    four kinds of screen, its face counted; with and without a picture), and
+    each of 99 copies with one promise broken fails them.
   - `build.py` refuses a `ghosts.js` that lacks what the engine asks, and
     three ways an upstream change would break the rules.
   - In Chromium, as a member: none for the history of a room nor for one's
@@ -1067,14 +1070,15 @@ With the commit `build.py` names, in the browser of the test harness
     commons behind, and a line in that house's room brings one inside its
     walls.
   - With eight ghosts a picture takes the time it takes with none (16.7 ms,
-    the screen's pace, on a screen of 1.25). On a phone of 390 the ghost stays above the log.
-    The walk gives its 305 results with ghosts about, and the policy refuses
+    the screen's pace, on a screen of 1.25). On a phone of 390 the ghost
+    stays above the log. The walk gives its 305 results with ghosts about, and the policy refuses
     nothing.
   - In LibreWolf 162, as a member: drawn as in Chromium, flying, nothing
     refused, with the picture of the one it is of.
-  - On chat.gocosmos.org, after the deploy: the 27 files served are byte
-    for byte those of a build here. The chat site answered 502 for some 9
-    seconds, Matrix never failed. As a guest, in Chromium, two ghosts called
+  - On chat.gocosmos.org, with the drawing before the last (thirteen by
+    sixteen, hardly see-through): the 27 files served are byte for byte
+    those of a build here. The chat site answered 502 for some 9 seconds,
+    Matrix never failed. As a guest, in Chromium, two ghosts called
     up in the page alone, one with a picture: drawn as here, gone after
     their stay, the walk's 305 results, and the policy refuses nothing. A
     guest reads no room, so a ghost brought by a real line, and one of

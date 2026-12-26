@@ -10,11 +10,11 @@
  * last one.
  *
  * Not Valour's, whose village only shows who is in it. A ghost is as big as
- * a member's token and drawn in pixels, those of the artwork around it: a
- * sheet with the picture of whoever it is of for a face, or two eyes when
- * they have none. The engine asks
- * here twice (build.py): to draw the ghosts, after the world and before what
- * is said, and for where one is, when it has a bubble to put above it.
+ * a member's token, see-through, and drawn in pixels, those of the artwork
+ * around it: a sheet with the picture of whoever it is of for a face, or two
+ * eyes when they have none. The engine asks here twice (build.py): to draw
+ * the ghosts, after the world and before what is said, and for where one is,
+ * when it has a bubble to put above it.
  *
  * Each page flies its own: a ghost is where this member looks, not at a
  * place of the map two members would agree on, and nothing is sent.
@@ -38,7 +38,7 @@ export const RIGHT = 0, UP = 1, LEFT = 2, DOWN = 3;
 
 const SPEED = 2.2;              // tiles a second, on its way somewhere
 const HOVER_MS = [600, 2200];   // how long it stays where it arrived
-const SEEN_THROUGH = 0.9;       // a little of the world shows through it
+const SEEN_THROUGH = 0.65;      // the world shows through it, not through its name
 // As the engine draws a member (drawCharacter): the middle of the token in
 // its tile, in tiles
 const MIDDLE_X = 0.5, MIDDLE_Y = 0.35;
@@ -235,32 +235,29 @@ export function ghostAt(id, map, now = performance.now()) {
 
 /**
  * A ghost, pixel by pixel, on the grid of the artwork (16 to a tile) and in
- * its colours. Drawn for this village: the packs' own ghosts are half as big
- * again and have no place for a face. `o` is the outline, `w` to `d` the
- * sheet from its lit side to its shade; the hem under these rows is hem()'s.
+ * its colours. Drawn for this village, in the box a member's token takes:
+ * the packs' own ghosts are twice as high and have no place for a face. `o`
+ * is the outline, `w` to `d` the sheet from its lit side to its shade; the
+ * hem under these rows is made by rowsOf().
  */
 const HEAD = [
-    "....ooooo....",
-    "..oowwwwwoo..",
-    ".owwwwwwwwlo.",
-    ".owwwwwwwllo.",
-    "owwwwwwwwwllo",
-    "owwwwwwwwlllo",
-    "owwwwwwwwlllo",
-    "owwwwwwwllllo",
-    "owwwwwwllllmo",
-    "owwwwwlllllmo",
-    "owwwwllllllmo",
-    "owwlllllllmmo",
-    "olllllllmmmmo",
+    "...ooooo...",
+    "..owwwwwo..",
+    ".owwwwwwlo.",
+    "owwwwwwwllo",
+    "owwwwwwwllo",
+    "owwwwwwlllo",
+    "owwwwwllllo",
+    "owwwwllllmo",
+    "owwlllllmmo",
 ];
 const COLORS = { o: "#46465e", w: "#f7f4fb", l: "#ddd6ea", m: "#c0b8d6", d: "#a29fc4", e: "#2f2f45", g: "#ffffff", c: "#eea5b8" };
-/** Of the sprite: its size, and where the middle of its head is. */
-export const WIDE = 13, HIGH = 16, HEAD_X = 6.5, HEAD_Y = 6.5;
+/** Of the sprite: its size, and where the middle of a token would be in it. */
+export const WIDE = 11, HIGH = 12, HEAD_X = 5.5, HEAD_Y = 6;
 /** The round window of a face: its first row, and the columns of each row. */
-const WINDOW_TOP = 3, WINDOW = [[4, 9], [3, 10], [2, 11], [2, 11], [2, 11], [2, 11], [2, 11], [3, 10], [4, 9]];
+const WINDOW_TOP = 2, WINDOW = [[4, 7], [3, 8], [2, 9], [2, 9], [2, 9], [3, 8], [4, 7]];
 /** The pixels a picture is shown in, each way. */
-const FACE = 18;
+const FACE = 14;
 const smaller = new WeakMap();  // picture -> itself in that many
 /** How far down each column of the hem reaches, a fold every four: it runs along the hem. */
 const FOLDS = [2, 2, 1, 0];
@@ -276,7 +273,7 @@ function rowsOf(frame) {
         for (let column = 0; column < WIDE; column++) {
             const low = reach(column);
             const edge = row === low || row > reach(column - 1) || row > reach(column + 1);
-            line += row > low ? "." : edge ? "o" : column > 8 ? "d" : "m";
+            line += row > low ? "." : edge ? "o" : column > 7 ? "d" : "m";
         }
         rows.push(line);
     }
@@ -287,13 +284,17 @@ const SPRITES = FOLDS.map((_, frame) => rowsOf(frame));
 
 /** How many pixels of the artwork a row is left behind: the hem floats after the head. */
 function left(row, trail) {
-    return row < 11 ? 0 : Math.round(trail * (row < 13 ? 1 : 2));
+    return row < HEAD.length ? 0 : Math.round(trail);
 }
 
 /**
  * Draws one ghost with the middle of its head at (x, y); `unit` is a pixel
  * of the artwork on the screen, `ratio` the screen's own pixels in one of
  * the canvas's. `picture` is that of whoever it is of, once loaded.
+ *
+ * Nothing of it is drawn over anything else of it: the canvas draws a ghost
+ * see-through, and where two layers meet it would not be any more. So a face
+ * goes in the place of the sheet, not on it.
  */
 export function drawGhost(ctx, x, y, unit, ratio, { picture = null, way = DOWN, trail = 0, talking = false, beat = 0 } = {}, now = 0) {
     // From a whole pixel of the screen, so that its pixels do not swell and
@@ -301,11 +302,12 @@ export function drawGhost(ctx, x, y, unit, ratio, { picture = null, way = DOWN, 
     const originX = Math.round((x - HEAD_X * unit) * ratio), originY = Math.round((y - HEAD_Y * unit) * ratio);
     const across = (column) => (originX + Math.round(column * unit * ratio)) / ratio;
     const down = (row) => (originY + Math.round(row * unit * ratio)) / ratio;
-    const fill = (color, column, row, wide, high = 1) => {
-        ctx.fillStyle = color;
-        ctx.fillRect(across(column), down(row), across(column + wide) - across(column), down(row + high) - down(row));
-    };
-    const rows = SPRITES[Math.floor(now / 170 + beat) % HEM_FRAMES];
+    const rows = SPRITES[Math.floor(now / 170 + beat) % HEM_FRAMES].map((line) => [...line]);
+    if (picture) {
+        WINDOW.forEach(([from, to], n) => rows[WINDOW_TOP + n].fill(".", from, to));
+    } else if (way !== UP) {
+        putEyes(rows, way, talking, now, beat);
+    }
     rows.forEach((line, row) => {
         const shift = -left(row, trail);
         for (let column = 0; column < WIDE;) {
@@ -314,15 +316,14 @@ export function drawGhost(ctx, x, y, unit, ratio, { picture = null, way = DOWN, 
                 end++;
             }
             if (line[column] !== ".") {
-                fill(COLORS[line[column]], column + shift, row, end - column);
+                ctx.fillStyle = COLORS[line[column]];
+                ctx.fillRect(across(column + shift), down(row), across(end + shift) - across(column + shift), down(row + 1) - down(row));
             }
             column = end;
         }
     });
     if (picture) {
         drawFace(ctx, picture, across, down);
-    } else if (way !== UP) {
-        drawEyes(fill, way, talking, now, beat);
     }
 }
 
@@ -365,20 +366,23 @@ function drawFace(ctx, picture, across, down) {
     ctx.restore();
 }
 
-function drawEyes(fill, way, talking, now, beat) {
+/** Puts eyes, cheeks and a mouth in the rows of a ghost, in the place of its sheet. */
+function putEyes(rows, way, talking, now, beat) {
     const turned = way === RIGHT ? 1 : way === LEFT ? -1 : 0;
     const shut = (now + beat * 97) % 3900 < 130;
-    for (const column of [3, 8]) {
-        if (shut) {
-            fill(COLORS.e, column + turned, 7, 2);
-        } else {
-            fill(COLORS.e, column + turned, 5, 2, 3);
-            fill(COLORS.g, column + turned, 5, 1);
+    for (const column of [3, 7]) {
+        const at = column + turned;
+        rows[5][at] = "e";
+        if (!shut) {
+            rows[3][at] = "g";
+            rows[4][at] = "e";
         }
     }
-    fill(COLORS.c, 2 + turned, 8, 2);
-    fill(COLORS.c, 9 + turned, 8, 2);
-    fill(COLORS.e, 6 + turned, 9, 1, talking && Math.floor(now / 140) % 2 ? 2 : 1);
+    rows[6][2 + turned] = rows[6][8 + turned] = "c";
+    rows[7][5 + turned] = "e";
+    if (talking && Math.floor(now / 140) % 2) {
+        rows[8][5 + turned] = "e";
+    }
 }
 
 function drawName(ctx, name, centerX, y, px) {
@@ -442,6 +446,7 @@ export function drawGhosts(ctx, load, map, px, cameraX, cameraY, width, height, 
             picture: texture?.loaded ? texture.image : null, way: facing(ghost, now), beat: ghost.beat,
             trail: Math.max(-1, Math.min(1, ghost.vx / SPEED)), talking: now < ghost.last + FACING_MS,
         }, now);
+        ctx.globalAlpha = shown(ghost, now);
         drawName(ctx, ghost.name, x, y + (HIGH - HEAD_Y) * unit, px);
         ctx.restore();
     }
