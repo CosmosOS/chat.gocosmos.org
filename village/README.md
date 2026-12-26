@@ -357,8 +357,8 @@ Standing on a map, a member sees the last lines of its room, then the new
 ones as they come, and writes there with Enter. Enter, from the map, puts
 the keys in the line's box, and they stay there once a line is sent, as in
 Valour: the next one is typed straight away. Escape, or a click on the map,
-gives them back to walking, which the page says under the room while one
-writes. What they write is an
+gives them back to walking, which the page says under that box while one
+writes. The room's name, **Read aloud** and the call are at the very bottom. What they write is an
 ordinary message of that room, sent as them by their homeserver: the chat
 shows it, and the bridge carries it to Discord as it does any other. A line
 written by someone who stands on the same map shows above their head as
@@ -1053,6 +1053,16 @@ With the commit `build.py` names, in the browser of the test harness
   - In LibreWolf 162, as a member: drawn as in Chromium, flying, nothing
     refused. Without artwork, as a guest in Chromium: a plain shape with its
     name and its bubble.
+- **The room's bar at the very bottom**, the same day, in the local copy of
+  the stack: the last lines, the line to write, the hint, then the room's
+  name with **Read aloud** and the call.
+  - In Chromium, measured in the states, windows and phones of the
+    see-through room's entry: that order, six pixels between two parts, sixteen under the last,
+    one right edge, and the policy refuses nothing. The joystick of a touch
+    screen rests above the lines. In a call the bar has two rows and the
+    rest goes up by 28 pixels.
+  - In LibreWolf 162, as a member: drawn as in Chromium. The walk gives its
+    305 results.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer

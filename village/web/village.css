@@ -192,15 +192,10 @@ button:focus-visible, .village-canvas:focus-visible {
     text-align: center;
 }
 
-/* Under the room, and as wide: how to move on the left, whose artwork and
-   the source on the right */
+/* Between the line to write and the room's bar, and as wide: how to move on
+   the left, whose artwork and the source on the right */
 .village-movement-hint {
-    position: absolute;
-    z-index: 3;
-    left: 16px;
-    bottom: 16px;
     box-sizing: border-box;
-    width: min(380px, calc(100% - 32px));
     display: flex;
     align-items: center;
     gap: 5px;
@@ -211,8 +206,8 @@ button:focus-visible, .village-canvas:focus-visible {
     white-space: nowrap;
 }
 
-/* One line whatever the width: the room stands right above. In a window
-   too narrow for all of it, how to move is what gets cut */
+/* One line whatever the width. In a window too narrow for all of it, how to
+   move is what gets cut */
 .village-movement-hint span {
     display: flex;
     align-items: center;
@@ -241,15 +236,16 @@ button:focus-visible, .village-canvas:focus-visible {
     margin-left: 10px;
 }
 
-/* The room of the map, above the hint: its name and the call, what was just
-   said, a line to write. Not a card: the map shows between its parts and
-   beside each line, and is clicked through them. Only the name's bar, the
-   line to write and the button to join take a click */
+/* The bottom left of the window, from top to bottom: what was just said in
+   the room of the map, a line to write, the hint, then the room's name with
+   its call. That bar has a second row in a call: the rest goes up by as
+   much. Not a card: the map shows between its parts and beside each line,
+   and is clicked through them */
 .village-chat-composer {
     position: absolute;
     z-index: 4;
     left: 16px;
-    bottom: 52px;
+    bottom: 16px;
     box-sizing: border-box;
     width: min(380px, calc(100% - 32px));
     display: flex;
@@ -372,8 +368,8 @@ button:focus-visible, .village-canvas:focus-visible {
 
 /* The last lines, the newest at the bottom, each on a ground of its own
    that ends with its words. Older ones leave by the top, where they fade
-   out instead of being cut. The log starts where the bar above ends: the
-   air above the first line is the fade's own */
+   out instead of being cut: over a line's height, since nothing stands
+   above to hide the edge of one half gone */
 .village-chat-log {
     display: flex;
     flex-direction: column;
@@ -382,11 +378,11 @@ button:focus-visible, .village-canvas:focus-visible {
     gap: 3px;
     box-sizing: border-box;
     max-height: 150px;
-    margin: -6px 0 0;
+    margin: 0;
     padding: 0;
     overflow: hidden;
     list-style: none;
-    mask-image: linear-gradient(to bottom, transparent, #000 10px);
+    mask-image: linear-gradient(to bottom, transparent, #000 26px);
 }
 
 .village-chat-log li {
@@ -405,7 +401,7 @@ button:focus-visible, .village-canvas:focus-visible {
    then dims nothing. Once the lines fill the log, that one has left by
    the top */
 .village-chat-log li:first-child {
-    margin-top: 10px;
+    margin-top: 26px;
 }
 
 .village-chat-log b {
