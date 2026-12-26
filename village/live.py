@@ -1,0 +1,653 @@
+#!/usr/bin/env python3
+"""The village's live server: where each member stands, told to the others.
+
+    live.py             settings come from the environment (SETTINGS below)
+    live.py --healthy   asks the server running with those settings whether
+                        it is well: exit 0 when it is (the container's check)
+
+The page (web/live.js) opens one WebSocket here. It says who it is with a
+Matrix OpenID token, which the homeserver hands a member for exactly this:
+to prove their name to another service, and nothing more. This server asks
+the homeserver whose token it is and never sees the member's access token.
+
+Then, in JSON, one object per message:
+
+    page                                  server
+    {t: hello, token, map, x, y, f}  ->
+                                     <-   {t: welcome, you, rooms, voice}
+                                     <-   {t: here, map, players: [{id, x, y, f}]}
+    {t: move, x, y, f}               ->   others on the map: {t: move, id, x, y, f}
+    {t: map, map, x, y, f}           ->   others: {t: leave, id} / {t: join, id, x, y, f}
+                                     <-   {t: here, ...}, or {t: lost} when nobody stands there
+    {t: said}                        ->   others on the map: {t: said, id}
+    {t: voice}                       ->
+                                     <-   {t: voice, map, room, url, token} or {t: voice, error}
+                                     <-   {t: lost}      a move was not taken
+                                     <-   {t: bye, why}  then the connection closes
+
+Positions are kept in memory, per map, and nowhere else: a restart empties
+the village until the pages come back, which they do by themselves.
+
+What a member may do is Valour's rule (VillagePresenceService): stand on a
+tile one can walk on, and move one tile at a time, up, down, left or right.
+The tiles are those scene.py works out (walk.json, written by build.py). A
+move that is not taken is answered `lost`, and the page then says where it
+is with `map`, which places a member on any tile one can stand on. A hello
+or a `map` may carry a number `n`, which its answer gives back: the page
+then knows which of its questions an answer is to.
+
+`said` carries no text: it tells the others that the member just wrote in
+the map's room, so that their pages read it now. What is shown above a head
+is always a message of the Matrix room, read from the homeserver.
+
+Voice: a member asks for the call of the map they stand on and gets a
+LiveKit token for that one room, with the microphone as the only thing
+they may publish. Leaving the map takes them out of its call.
+
+One member, one connection: a second one takes the place of the first.
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+import asyncio
+import base64
+import hashlib
+import hmac
+import json
+import os
+import pathlib
+import re
+import signal
+import struct
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import weakref
+
+SETTINGS = {
+    "VILLAGE_LISTEN": "0.0.0.0:8081",
+    # The path Caddy sends here, as it is
+    "VILLAGE_PATH": "/village/live",
+    # The sites whose pages may connect, separated by commas
+    "VILLAGE_ORIGINS": "https://chat.gocosmos.org",
+    # The homeserver, by its name in the stack, and the accounts it answers for
+    "VILLAGE_SYNAPSE": "http://synapse:8008",
+    "VILLAGE_SERVER_NAME": "gocosmos.org",
+    "VILLAGE_WALK": "/srv/village/walk.json",
+    "VILLAGE_ROOMS": "/srv/village/rooms.json",
+    "VILLAGE_ID": "/village.id",
+    # Voice (livekit/README.md). Without the secret there is no voice.
+    # LIVEKIT_URL is the address a browser connects to, LIVEKIT_API the same
+    # server from inside the stack
+    "LIVEKIT_URL": "wss://matrix.gocosmos.org/livekit/sfu",
+    "LIVEKIT_API": "http://livekit:7880",
+    "LIVEKIT_KEY": "lk-jwt",
+    "LIVEKIT_SECRET": "",
+}
+
+GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"     # RFC 6455
+TEXT, CLOSE, PING, PONG = 1, 8, 9, 10
+FRAME_BYTES = 2048          # the longest message a page sends is a hello
+HEAD_BYTES = 8192
+HEAD_SECONDS = 10
+HELLO_SECONDS = 10
+PING_SECONDS = 25
+SILENT_SECONDS = 70         # no frame for that long: the page is gone
+BACKLOG_BYTES = 1 << 18     # a page that does not read is dropped
+CONNECTIONS = 400
+WAITING = 60                # connections that have not said who they are
+ASKING = 8                  # questions to the homeserver at once
+VOICE_SECONDS = 60          # a voice token is used at once, LiveKit renews it
+
+TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{1,512}")
+ROOM_ID = re.compile(r"![^\s:]{1,200}:[^\s]{1,200}")
+
+
+class Gone(Exception):
+    """The connection ends: a close code, and what the page is told first."""
+
+    def __init__(self, code=1000, why=""):
+        super().__init__(why)
+        self.code, self.why = code, why
+
+
+class Budget:
+    """So many at once, then so many a second."""
+
+    def __init__(self, burst, rate):
+        self.burst, self.rate, self.left, self.at = burst, rate, float(burst), time.monotonic()
+
+    def take(self):
+        now = time.monotonic()
+        self.left = min(self.burst, self.left + (now - self.at) * self.rate)
+        self.at = now
+        if self.left < 1:
+            return False
+        self.left -= 1
+        return True
+
+
+def setting(name):
+    return os.environ.get(name, SETTINGS[name])
+
+
+def load_world(path):
+    """walk.json: map id -> (width, height, the tiles nobody stands on)."""
+    with open(path, encoding="utf-8") as f:
+        walk = json.load(f)
+    world = {}
+    for map_id, m in walk["maps"].items():
+        rows = m["rows"]
+        if len(rows) != m["height"] or any(len(row) != m["width"] for row in rows):
+            raise ValueError(f"map {map_id}: its rows are not {m['width']} by {m['height']}")
+        blocked = frozenset((x, y) for y, row in enumerate(rows) for x, cell in enumerate(row) if cell != ".")
+        world[str(map_id)] = (m["width"], m["height"], blocked)
+    if not world:
+        raise ValueError("no map")
+    return world
+
+
+def load_rooms(path, world):
+    """rooms.json: map id -> the Matrix room said there. A file that is not
+    there means no rooms; an entry for a map the world does not have, or
+    that names no room, stops the server."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            listed = json.load(f)
+    except FileNotFoundError:
+        return {}
+    rooms = {}
+    for map_id, entry in listed.get("maps", {}).items():
+        room = entry.get("room") if isinstance(entry, dict) else None
+        if map_id not in world or not isinstance(room, str) or not ROOM_ID.fullmatch(room):
+            raise ValueError(f"rooms: {map_id!r} is not a map with a room")
+        rooms[map_id] = {"room": room, "name": str(entry.get("name") or "")[:80]}
+    return rooms
+
+
+def walkable(world, map_id, x, y):
+    known = world.get(map_id)
+    return bool(known) and 0 <= x < known[0] and 0 <= y < known[1] and (x, y) not in known[2]
+
+
+def place_of(message):
+    """The tile a message names, or None: whole numbers, a facing of 0 to 3."""
+    x, y, f = message.get("x"), message.get("y"), message.get("f", 0)
+    for value in (x, y, f):
+        if not isinstance(value, int) or isinstance(value, bool):
+            return None
+    if not 0 <= f <= 3 or abs(x) > 100000 or abs(y) > 100000:
+        return None
+    return x, y, f
+
+
+# --- the homeserver and LiveKit, asked from a thread ---
+
+def ask(url, body=None, bearer=None, timeout=8):
+    """(status, JSON or None). 0 when nothing answered."""
+    headers = {"Accept": "application/json"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    if bearer:
+        headers["Authorization"] = "Bearer " + bearer
+    request = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
+                                     headers=headers, method="POST" if body is not None else "GET")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            text = response.read(1 << 16)
+            return response.status, json.loads(text) if text else {}
+    except urllib.error.HTTPError as error:
+        return error.code, None
+    except (OSError, ValueError):
+        return 0, None
+
+
+def whose(synapse, server_name, token):
+    """The account an OpenID token belongs to, as the homeserver says:
+    a user id, "" for a token it does not know, None when it did not answer."""
+    status, body = ask(f"{synapse}/_matrix/federation/v1/openid/userinfo?access_token={urllib.parse.quote(token, safe='')}")
+    if status == 200 and isinstance(body, dict):
+        user = body.get("sub")
+        if (isinstance(user, str) and len(user) <= 255 and re.fullmatch(r"@[^\s:]+:[^\s]+", user)
+                and user.endswith(":" + server_name)):
+            return user
+        return ""
+    return "" if status in (400, 401, 403) else None
+
+
+def signed(key, secret, claims, seconds):
+    """A LiveKit token: a JWT signed with the key LiveKit and this server share."""
+    now = int(time.time())
+    part = lambda value: base64.urlsafe_b64encode(json.dumps(value, separators=(",", ":")).encode()).rstrip(b"=")
+    body = part({"alg": "HS256", "typ": "JWT"}) + b"." + part({"iss": key, "nbf": now - 10, "exp": now + seconds, **claims})
+    mark = base64.urlsafe_b64encode(hmac.new(secret.encode(), body, hashlib.sha256).digest()).rstrip(b"=")
+    return (body + b"." + mark).decode()
+
+
+class LiveKit:
+    def __init__(self):
+        self.url, self.api = setting("LIVEKIT_URL"), setting("LIVEKIT_API").rstrip("/")
+        self.key, self.secret = setting("LIVEKIT_KEY"), setting("LIVEKIT_SECRET")
+        self.on = bool(self.secret and self.url and self.api)
+
+    def room(self, map_id):
+        return "village-" + map_id
+
+    def call(self, method, body, grant):
+        token = signed(self.key, self.secret, {"sub": "village", "video": grant}, 60)
+        return ask(f"{self.api}/twirp/livekit.RoomService/{method}", body, token)[0]
+
+    def open(self, room):
+        """The room of a map, made if it is not there. LiveKit closes an
+        empty one by itself."""
+        return self.call("CreateRoom", {"name": room, "empty_timeout": 120, "departure_timeout": 20,
+                                        "max_participants": 100}, {"roomCreate": True}) == 200
+
+    def put_out(self, room, user):
+        # 404 when they were not in it, which is the usual case
+        self.call("RemoveParticipant", {"room": room, "identity": user}, {"roomAdmin": True, "room": room})
+
+    def token(self, room, user):
+        return signed(self.key, self.secret, {"sub": user, "video": {
+            "room": room, "roomJoin": True, "canSubscribe": True, "canPublish": True,
+            "canPublishData": False, "canPublishSources": ["microphone"]}}, VOICE_SECONDS)
+
+
+# --- the WebSocket ---
+
+def frame(opcode, payload=b""):
+    size = len(payload)
+    if size < 126:
+        head = bytes([0x80 | opcode, size])
+    elif size < 65536:
+        head = bytes([0x80 | opcode, 126]) + struct.pack(">H", size)
+    else:
+        head = bytes([0x80 | opcode, 127]) + struct.pack(">Q", size)
+    return head + payload
+
+
+class Connection:
+    def __init__(self, reader, writer):
+        self.reader, self.writer = reader, writer
+        self.seen = time.monotonic()
+        self.user = None
+        self.map = None             # where the member stands, once placed
+        self.x = self.y = self.f = 0
+        self.voice = None           # the LiveKit room they asked a token for
+        self.closed = False
+        self.messages = Budget(80, 40)
+        self.moves = Budget(24, 12)     # the engine walks under 8 tiles a second
+        self.places = Budget(8, 0.5)
+        self.pokes = Budget(4, 0.5)
+        self.calls = Budget(4, 0.2)
+
+    def send(self, message):
+        if self.closed:
+            return
+        self.writer.write(frame(TEXT, json.dumps(message, separators=(",", ":")).encode()))
+        if self.writer.transport.get_write_buffer_size() > BACKLOG_BYTES:
+            self.abort()
+
+    def abort(self):
+        self.closed = True
+        self.writer.transport.abort()
+
+    def close(self, code=1000, why=""):
+        """Tells the page why, then the close frame. The socket itself is
+        closed by whoever serves the connection."""
+        if self.closed:
+            return
+        if why:
+            self.send({"t": "bye", "why": why})
+        self.closed = True
+        try:
+            self.writer.write(frame(CLOSE, struct.pack(">H", code)))
+        except OSError:
+            pass
+
+    async def receive(self):
+        """The next message of the page, as a dict."""
+        while True:
+            first, second = await self.reader.readexactly(2)
+            opcode, size = first & 0x0F, second & 0x7F
+            # A browser masks what it sends, never splits a message this
+            # short and uses no extension, since none was agreed
+            if first & 0x70 or not second & 0x80:
+                raise Gone(1002)
+            if size == 126:
+                size = struct.unpack(">H", await self.reader.readexactly(2))[0]
+            elif size == 127:
+                size = struct.unpack(">Q", await self.reader.readexactly(8))[0]
+            if size > FRAME_BYTES or (opcode >= 8 and size > 125):
+                raise Gone(1009)
+            if not first & 0x80 or opcode == 0:
+                raise Gone(1003)
+            mask = await self.reader.readexactly(4)
+            data = bytes(value ^ mask[i & 3] for i, value in enumerate(await self.reader.readexactly(size)))
+            if self.closed:
+                raise Gone()    # closed from elsewhere (replaced): nothing it says counts any more
+            self.seen = time.monotonic()
+            if opcode == PING:
+                self.writer.write(frame(PONG, data))
+            elif opcode == PONG:
+                pass
+            elif opcode == CLOSE:
+                raise Gone(1000)
+            elif opcode == TEXT:
+                try:
+                    message = json.loads(data.decode("utf-8"))
+                except ValueError:
+                    raise Gone(1007) from None
+                if not isinstance(message, dict):
+                    raise Gone(1007)
+                return message
+            else:
+                raise Gone(1003)
+
+
+class Village:
+    def __init__(self):
+        self.world = load_world(setting("VILLAGE_WALK"))
+        self.rooms = load_rooms(setting("VILLAGE_ROOMS"), self.world)
+        self.origins = {origin.strip().rstrip("/") for origin in setting("VILLAGE_ORIGINS").split(",") if origin.strip()}
+        self.path = setting("VILLAGE_PATH")
+        self.synapse = setting("VILLAGE_SYNAPSE").rstrip("/")
+        self.server_name = setting("VILLAGE_SERVER_NAME")
+        self.livekit = LiveKit()
+        try:
+            self.id = pathlib.Path(setting("VILLAGE_ID")).read_text(encoding="utf-8").strip()
+        except OSError:
+            self.id = ""
+        self.connections = set()
+        self.members = {}                                   # user id -> their one connection
+        self.maps = {map_id: set() for map_id in self.world}    # map id -> connections placed there
+        self.asking = asyncio.Semaphore(ASKING)
+        self.voices = weakref.WeakValueDictionary()         # user id -> a lock: one LiveKit call at a time
+        self.tasks = set()                                  # what runs on its own, kept until it ends
+        self.counts = {"hello": 0, "refused": 0, "lost": 0, "calls": 0}
+        self.started = time.time()
+
+    # --- who stands where ---
+
+    def others(self, connection):
+        return [other for other in self.maps.get(connection.map, ()) if other is not connection]
+
+    def tell_others(self, connection, message):
+        for other in self.others(connection):
+            other.send(message)
+
+    def leave(self, connection):
+        """Off their map, and out of its call."""
+        if connection.map is None:
+            return
+        self.tell_others(connection, {"t": "leave", "id": connection.user})
+        self.maps[connection.map].discard(connection)
+        connection.map = None
+        if connection.voice:
+            room, connection.voice = connection.voice, None
+            task = asyncio.ensure_future(self.out_of_call(room, connection.user))
+            self.tasks.add(task)
+            task.add_done_callback(self.tasks.discard)
+
+    def place(self, connection, map_id, x, y, f):
+        """Puts a member on a tile of a map, wherever they were. False when
+        nobody can stand there."""
+        if not walkable(self.world, map_id, x, y):
+            return False
+        if connection.map == map_id:
+            connection.x, connection.y, connection.f = x, y, f
+            self.tell_others(connection, {"t": "move", "id": connection.user, "x": x, "y": y, "f": f})
+            return True
+        self.leave(connection)
+        connection.map, connection.x, connection.y, connection.f = map_id, x, y, f
+        self.maps[map_id].add(connection)
+        self.tell_others(connection, {"t": "join", "id": connection.user, "x": x, "y": y, "f": f})
+        return True
+
+    def here(self, connection, echo=None):
+        connection.send({"t": "here", "map": connection.map, "players": [
+            {"id": other.user, "x": other.x, "y": other.y, "f": other.f} for other in self.others(connection)],
+            **(echo or {})})
+
+    def lost(self, connection, echo=None):
+        self.counts["lost"] += 1
+        connection.send({"t": "lost", **(echo or {})})
+
+    # --- voice ---
+
+    def voice_lock(self, user):
+        lock = self.voices.get(user)
+        if lock is None:
+            lock = self.voices[user] = asyncio.Lock()
+        return lock
+
+    async def out_of_call(self, room, user):
+        async with self.voice_lock(user):
+            await asyncio.to_thread(self.livekit.put_out, room, user)
+
+    async def call(self, connection):
+        if not self.livekit.on:
+            return connection.send({"t": "voice", "error": "off"})
+        if connection.map is None:
+            return connection.send({"t": "voice", "error": "lost"})
+        async with self.voice_lock(connection.user):
+            map_id = connection.map
+            if map_id is None or connection.closed:
+                return
+            room = self.livekit.room(map_id)
+            if not await asyncio.to_thread(self.livekit.open, room):
+                return connection.send({"t": "voice", "error": "unreachable"})
+            if connection.map != map_id or connection.closed:
+                return      # they walked on meanwhile, and will ask again from there
+            connection.voice = room
+            self.counts["calls"] += 1
+            connection.send({"t": "voice", "map": map_id, "room": room, "url": self.livekit.url,
+                             "token": self.livekit.token(room, connection.user)})
+
+    # --- one connection ---
+
+    async def hello(self, connection):
+        try:
+            message = await asyncio.wait_for(connection.receive(), HELLO_SECONDS)
+        except asyncio.TimeoutError:
+            raise Gone(1008) from None
+        token = message.get("token")
+        if message.get("t") != "hello" or not isinstance(token, str) or not TOKEN.fullmatch(token):
+            raise Gone(1008, "refused")
+        async with self.asking:
+            user = await asyncio.to_thread(whose, self.synapse, self.server_name, token)
+        if user is None:
+            raise Gone(1013, "unreachable")
+        if not user:
+            self.counts["refused"] += 1
+            raise Gone(1008, "refused")
+        before = self.members.get(user)
+        if before is not None:
+            # Told why and closed. Its own task ends it once the page has
+            # answered, or the watch does when it never answers
+            self.leave(before)
+            before.close(1000, "replaced")
+        connection.user = user
+        self.members[user] = connection
+        self.counts["hello"] += 1
+        connection.send({"t": "welcome", "you": user, "rooms": self.rooms, "voice": self.livekit.on})
+        self.arrive(connection, message)
+        print(f"in  {user} ({len(self.members)} here)", flush=True)
+
+    def arrive(self, connection, message, allowed=True):
+        """A hello or a `map`: the member says where they are."""
+        where, map_id, n = place_of(message), message.get("map"), message.get("n")
+        echo = {"n": n} if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < 1 << 31 else None
+        if allowed and where and isinstance(map_id, str) and self.place(connection, map_id, *where):
+            self.here(connection, echo)
+        else:
+            self.lost(connection, echo)
+
+    def step(self, connection, message):
+        where = place_of(message)
+        if (connection.map is None or not where or not connection.moves.take()
+                or abs(where[0] - connection.x) + abs(where[1] - connection.y) > 1
+                or not self.place(connection, connection.map, *where)):
+            self.lost(connection)
+
+    async def talk(self, connection):
+        while True:
+            message = await connection.receive()
+            if not connection.messages.take():
+                raise Gone(1008, "slow down")
+            kind = message.get("t")
+            if kind == "move":
+                self.step(connection, message)
+            elif kind == "map":
+                self.arrive(connection, message, connection.places.take())
+            elif kind == "said":
+                if connection.map is not None and connection.pokes.take():
+                    self.tell_others(connection, {"t": "said", "id": connection.user})
+            elif kind == "voice":
+                if connection.calls.take():
+                    await self.call(connection)
+                else:
+                    connection.send({"t": "voice", "error": "slow down"})
+            # Anything else is from a page newer than this server: let be
+
+    async def serve(self, reader, writer):
+        connection = None
+        try:
+            try:
+                head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), HEAD_SECONDS)
+            except (asyncio.TimeoutError, asyncio.LimitOverrunError, asyncio.IncompleteReadError):
+                return
+            answer, key = self.upgrade(head)
+            writer.write(answer)
+            if not key:
+                await writer.drain()
+                return
+            connection = Connection(reader, writer)
+            self.connections.add(connection)
+            await self.hello(connection)
+            await self.talk(connection)
+        except Gone as gone:
+            if connection:
+                connection.close(gone.code, gone.why)
+        except (asyncio.IncompleteReadError, ConnectionError, OSError):
+            pass
+        finally:
+            if connection:
+                self.connections.discard(connection)
+                connection.closed = True
+                # A member who came back on another connection is not out
+                if connection.user and self.members.get(connection.user) is connection:
+                    self.leave(connection)
+                    del self.members[connection.user]
+                    print(f"out {connection.user} ({len(self.members)} here)", flush=True)
+            # What the page was still sending is read and dropped before the
+            # socket closes: closing over unread bytes resets the connection,
+            # and the page would never read why it ended
+            try:
+                await asyncio.wait_for(writer.drain(), 2)
+                await asyncio.wait_for(self.rest(reader), 2)
+            except (asyncio.TimeoutError, asyncio.LimitOverrunError, OSError):
+                pass
+            try:
+                writer.close()
+                await asyncio.wait_for(writer.wait_closed(), 2)
+            except (asyncio.TimeoutError, OSError):
+                pass
+
+    @staticmethod
+    async def rest(reader):
+        while await reader.read(4096):
+            pass
+
+    def upgrade(self, head):
+        """The answer to a request's head, and the WebSocket key when it is
+        the 101 that opens one."""
+        def plain(status, body=b"", kind="text/plain"):
+            return (f"HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {len(body)}\r\n"
+                    "Cache-Control: no-store\r\nConnection: close\r\n\r\n").encode() + body, None
+        try:
+            lines = head.decode("latin-1").split("\r\n")
+            method, target, _ = lines[0].split(" ")
+            headers = {name.strip().lower(): value.strip() for name, _, value in
+                       (line.partition(":") for line in lines[1:] if line)}
+        except ValueError:
+            return plain("400 Bad Request")
+        path = target.split("?", 1)[0]
+        if method != "GET":
+            return plain("405 Method Not Allowed")
+        if path == "/healthz":
+            return plain("200 OK", json.dumps(self.health()).encode(), "application/json")
+        if path != self.path:
+            return plain("404 Not Found")
+        key = headers.get("sec-websocket-key", "")
+        if (headers.get("upgrade", "").lower() != "websocket" or headers.get("sec-websocket-version") != "13"
+                or not re.fullmatch(r"[A-Za-z0-9+/]{22}==", key)):
+            return plain("426 Upgrade Required")
+        # Only the village's own page: a browser names the site a page is from
+        if headers.get("origin", "").rstrip("/") not in self.origins:
+            return plain("403 Forbidden")
+        waiting = sum(1 for connection in self.connections if connection.user is None)
+        if len(self.connections) >= CONNECTIONS or waiting >= WAITING:
+            return plain("503 Service Unavailable")
+        accept = base64.b64encode(hashlib.sha1(key.encode() + GUID).digest()).decode()
+        return ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode(), key
+
+    def health(self):
+        return {"ok": True, "id": self.id, "up": int(time.time() - self.started), "members": len(self.members),
+                "maps": {map_id: len(there) for map_id, there in self.maps.items()},
+                "rooms": len(self.rooms), "voice": self.livekit.on, **self.counts}
+
+    async def watch(self):
+        """Pings every page, and drops those that no longer answer."""
+        while True:
+            await asyncio.sleep(PING_SECONDS)
+            now = time.monotonic()
+            for connection in list(self.connections):
+                if now - connection.seen > SILENT_SECONDS:
+                    connection.abort()
+                elif not connection.closed:
+                    try:
+                        connection.writer.write(frame(PING))
+                    except OSError:
+                        connection.abort()
+
+
+async def main():
+    village = Village()
+    host, _, port = setting("VILLAGE_LISTEN").rpartition(":")
+    server = await asyncio.start_server(village.serve, host or "0.0.0.0", int(port), limit=HEAD_BYTES)
+    stop = asyncio.Event()
+    for name in (signal.SIGTERM, signal.SIGINT):
+        asyncio.get_running_loop().add_signal_handler(name, stop.set)
+    watch = asyncio.ensure_future(village.watch())
+    print(f"village live {village.id or '(no id)'}: {len(village.world)} maps, {len(village.rooms)} rooms, "
+          f"voice {'on' if village.livekit.on else 'off'}, for {sorted(village.origins)}, on {host}:{port}", flush=True)
+    await stop.wait()
+    watch.cancel()
+    server.close()
+    for connection in list(village.connections):
+        connection.close(1001, "restart")
+        connection.writer.close()
+
+
+def healthy():
+    """Whether the server that listens where the settings say answers that it is well."""
+    port = setting("VILLAGE_LISTEN").rpartition(":")[2]
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=4) as response:
+            return json.load(response).get("ok") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--healthy"]:
+        sys.exit(0 if healthy() else 1)
+    if sys.argv[1:]:
+        sys.exit(__doc__)
+    try:
+        asyncio.run(main())
+    except (OSError, ValueError, KeyError) as error:
+        sys.exit(f"village live: {type(error).__name__}: {error}")

@@ -2,4 +2,5 @@
 # this machine left here stays out. ./art is not listed, the build needs it
 dist
 upstream
+client
 **/__pycache__

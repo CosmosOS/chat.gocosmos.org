@@ -35,8 +35,33 @@
         <aside id="village-place" class="village-place" hidden>
             <strong id="village-place-name"></strong>
             <p id="village-place-hint"></p>
+            <p id="village-place-room" hidden></p>
             <button type="button" id="village-place-enter" hidden>Go in</button>
         </aside>
+
+        <!-- The room of the map one stands on, and its call: host.js fills
+             it. Always shown, with one line at least: the engine keeps the
+             joystick of a touch screen clear of this element, which it finds
+             by this class among the canvas's siblings, and measures -->
+        <section id="village-chat" class="village-chat-composer" aria-label="Room" data-state="alone">
+            <header class="village-chat-head">
+                <a id="village-chat-room" class="village-chat-room" hidden></a>
+                <span id="village-chat-note" class="village-chat-note" role="status"></span>
+                <span id="village-voice" class="village-voice" hidden>
+                    <span id="village-voice-note" class="village-voice-note" role="status" hidden></span>
+                    <button type="button" id="village-voice-mute" hidden>Mute</button>
+                    <button type="button" id="village-voice-join">Join voice</button>
+                </span>
+            </header>
+            <ol id="village-chat-log" class="village-chat-log" aria-live="polite" hidden></ol>
+            <button type="button" id="village-chat-join" class="village-chat-join" hidden></button>
+            <form id="village-chat-form" class="village-chat-form" hidden>
+                <input id="village-chat-input" type="text" maxlength="2000" autocomplete="off"
+                       enterkeyhint="send" aria-label="Say something in this room">
+            </form>
+            <!-- One <audio> per member heard in the call (voice.js) -->
+            <div id="village-voice-audio" hidden></div>
+        </section>
 
         <p id="village-status" class="village-status" role="status" hidden></p>
 

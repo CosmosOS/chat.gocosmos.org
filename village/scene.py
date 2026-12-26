@@ -11,7 +11,8 @@ VillageCollisionService it needs, for a world kept as JSON in the shape of
 Valour's bundled default (Database/Seeds/Villages/default-world-v1.json).
 
 Kept apart from any server on purpose: the same functions answer "may this
-member step on this tile" once positions go through a server.
+member step on this tile" for the server positions go through (walk, at the
+end, and live.py).
 
 Not ported: the build catalog (terrains, brushes, furniture), so the scene
 says the member may edit nothing, and map chunks, which the bundled world
@@ -371,6 +372,22 @@ def hidden_ground(world, tileset):
 def ident(value):
     """Ids reach the engine as text: Valour's do not fit a JavaScript number."""
     return None if value is None else str(value)
+
+
+def walk(world, tileset):
+    """Where one can stand, map by map, for the server that holds members to
+    it (live.py): the rows of each map, "." for a tile one can stand on and
+    "#" for the others."""
+    maps = {}
+    for m in world["Maps"]:
+        collision = CollisionMap(tileset, m, [o for o in world["Objects"] if o["MapId"] == m["Id"]],
+                                 [b for b in world["Buildings"] if b["MapId"] == m["Id"]])
+        maps[ident(m["Id"])] = {
+            "name": m["Name"], "width": m["Width"], "height": m["Height"],
+            "rows": ["".join("." if collision.walkable(x, y) else "#" for x in range(m["Width"]))
+                     for y in range(m["Height"])],
+        }
+    return {"maps": maps}
 
 
 def point(xy):

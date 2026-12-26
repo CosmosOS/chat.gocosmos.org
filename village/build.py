@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the village page from Valour's source and the files of this directory.
 
-    build.py <valour checkout> <out dir> [<art dir>]
+    build.py <valour checkout> <out dir> [<art dir>] [--livekit <client dir>]
 
 The village is Valour's (github.com/Valour-Software/Valour, AGPL-3.0): a 2D
 world drawn on a canvas by a script that knows nothing of Valour's servers.
@@ -16,8 +16,9 @@ named below, with three changes:
     house was drawn behind the house, and a browser that only claims touch
     points got the joystick of a touch screen (all in RULES)
 
-and adds what replaces Valour around it: the page and its host script (web/),
-the scene of the bundled world (scene.py) and the tileset's definitions.
+and adds what replaces Valour around it: the page and its scripts (web/), the
+scene of the bundled world (scene.py), the tileset's definitions, and the
+tiles the live server lets a member stand on (walk.json, for live.py).
 
 The artwork is not in Valour's repository and is not Valour's to give: it
 draws with two packs bought from LimeZu (Modern Interiors and Modern
@@ -35,6 +36,11 @@ It stays out of the repository. The build serves the atlas as Valour does, as
 a `.vtex.bin` the engine decodes, so the readable picture is not a file of the
 site.
 
+Voice needs LiveKit's client for browsers, which is not Valour's nor ours:
+livekit.sh fetches the version pinned below into a client dir. The page
+serves it itself, as it may load scripts from nowhere else. Without a client
+dir the page is built without voice.
+
 Each rule states how many places it must change. When a newer commit no longer
 matches, the build stops and nothing is written: read the place in the new
 source, then fix the rule.
@@ -51,6 +57,9 @@ import sys
 import tempfile
 
 COMMIT = "fe3d137dc421d69f2f718712e92340b6c0f0cbf5"   # 11 December 2026
+# livekit-client on npm (livekit.sh): its version, and the sha512 of its package
+LIVEKIT = "2.26.3"
+LIVEKIT_SHA512 = "28249b83cf932cf8d3326191b36a2b9299ea8a0a5185e24eea5fe00668636037d48faa307b6b918bc4fd79151d2a97a7e2e439bbf41bfbdb19f1c904bed277f6"
 HERE = pathlib.Path(__file__).resolve().parent
 
 # scene.py, by its path: run with `python3 -I`, this directory is not searched
@@ -69,6 +78,8 @@ LICENSE = "LICENSE"
 ATLAS = re.compile(r"/_content/Valour\.Client/media/villages/library-atlas\.vtex\.bin\?v=[0-9a-f]+")
 # The atlas in the build, named from the build's root (see the third rule)
 PICTURE = "media/library-atlas.vtex.bin"
+# LiveKit's client in the build
+CLIENT = "vendor/livekit-client.mjs"
 PNG = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 
 # name -> (pattern, replacement, places), each on the engine's script
@@ -178,10 +189,18 @@ def decoded_by_engine(encoded, module):
 
 
 def main():
-    if len(sys.argv) not in (3, 4):
+    args = sys.argv[1:]
+    client = None
+    if "--livekit" in args:
+        at = args.index("--livekit")
+        if at + 1 >= len(args):
+            sys.exit(__doc__)
+        client = pathlib.Path(args[at + 1]).resolve()
+        del args[at:at + 2]
+    if len(args) not in (2, 3):
         sys.exit(__doc__)
-    upstream, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
-    art = pathlib.Path(sys.argv[3]).resolve() if len(sys.argv) == 4 else None
+    upstream, out = pathlib.Path(args[0]).resolve(), pathlib.Path(args[1]).resolve()
+    art = pathlib.Path(args[2]).resolve() if len(args) == 3 else None
     if out.exists() and any(out.iterdir()):
         sys.exit(f"{out} is not empty: the build writes a new directory")
     needed = [ENGINE, TILESET, WORLD, LICENSE] + [f"{MODULES}/Village{n}.ts" for n in MODULE_NAMES]
@@ -195,6 +214,10 @@ def main():
         for name in ("library-atlas.png", "library-atlas.json"):
             if not (art / name).is_file():
                 sys.exit(f"{art} is not an art dir, it has no {name}")
+    if client:
+        for name in ("livekit-client.mjs", "LICENSE", "VERSION"):
+            if not (client / name).is_file():
+                sys.exit(f"{client} is not a client dir, it has no {name}")
 
     files = {}      # path in the build -> text
     binaries = {}   # path in the build -> bytes
@@ -284,7 +307,62 @@ def main():
         # Art that is shown is credited, as its licence asks
         check(bool(built["artCredits"]) == bool(art), "the artist is named when there is art, and only then",
               len(built["artCredits"]))
+        # Not the engine's either: where the page finds LiveKit's client,
+        # when the build has it (web/voice.js)
+        built["voiceClient"] = CLIENT if client else None
         files["scene.json"] = json.dumps(built, separators=(",", ":"))
+
+        # What the live server holds members to (live.py). Where the engine
+        # puts a member by itself must be a tile that server takes: where a
+        # map is entered, where a door leads back to, and the doors
+        print("live")
+        walk = scene.walk(world, scene.Tileset(manifest))
+        stand = lambda map_id, tile: (0 <= tile["y"] < len(walk["maps"][map_id]["rows"])
+                                      and walk["maps"][map_id]["rows"][tile["y"]][tile["x"]:tile["x"] + 1] == ".")
+        put = ([(m["id"], m["spawnTile"]) for m in built["maps"]]
+               + [(p["targetMapId"], {"x": p["targetX"], "y": p["targetY"]}) for m in built["maps"] for p in m["portals"]]
+               + [(m["id"], door) for m in built["maps"] for b in m["buildings"] for door in b["entranceTiles"]])
+        shut = [f"{map_id} ({tile['x']}, {tile['y']})" for map_id, tile in put if not stand(map_id, tile)]
+        check(not shut, "the server takes every tile the engine puts a member on", ", ".join(shut) or len(put))
+        files["walk.json"] = json.dumps(walk, separators=(",", ":"))
+        # rooms.json: the Matrix room said on each map. Its maps are this
+        # world's: a newer world with other ids must not open the wrong room
+        try:
+            rooms = json.loads((HERE / "rooms.json").read_text(encoding="utf-8"))["maps"]
+            strange = sorted(set(rooms) - set(walk["maps"])) + sorted(
+                key for key, room in rooms.items()
+                if not (isinstance(room, dict) and re.fullmatch(r"![^\s:]+:[^\s]+", str(room.get("room")))))
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            rooms, strange = {}, [f"{type(error).__name__}: {error}"]
+        check(not strange, "rooms.json names a room for maps of this world only", ", ".join(strange) or len(rooms))
+
+    if client:
+        print("voice")
+        version = (client / "VERSION").read_text(encoding="utf-8").strip()
+        check(version == LIVEKIT, "LiveKit's client is the version pinned", version)
+        # Read as it is: as a text, the line ends of its licence notices
+        # would be rewritten, and the file would no longer be the one fetched
+        module = (client / "livekit-client.mjs").read_bytes().decode("utf-8")
+        # The page may load scripts from itself only, and run no text as
+        # code (Caddyfile): the client must be one module that asks neither
+        asks = sorted(set(re.findall(r"^(?:import|export)\b[^\n]*?\bfrom\s*[\"']|^import\s*[\"']|\bimport\(|\bimportScripts\(", module, re.M)))
+        check(not asks, "it is one module, which loads no other", ", ".join(asks))
+        runs = sorted(set(re.findall(r"\beval\(|\bnew Function\(", module)))
+        check(not runs, "it runs no text as code", ", ".join(runs))
+        exported = re.search(r"export\s*\{([^}]*)\}\s*;?\s*(?://[^\n]*)?\s*$", module)
+        names = {name.split(" as ")[-1].strip() for name in exported.group(1).split(",")} if exported else set()
+        check({"Room", "RoomEvent", "Track"} <= names, "it has what voice.js asks of it", len(names))
+        # It names a source map, which is not served: a browser's tools
+        # would ask for it
+        module, count = re.subn(r"//# sourceMappingURL=[^\n]*\n?$", "\n", module)
+        check(count == 1 and "sourceMappingURL" not in module, "the client names its source map once, taken out", count)
+        binaries[CLIENT] = module.encode("utf-8")
+        files["vendor/LICENSE"] = (client / "LICENSE").read_text(encoding="utf-8")
+        files["vendor/SOURCE"] = (
+            f"livekit-client.mjs is LiveKit's client for browsers, version {LIVEKIT}\n"
+            "(https://github.com/livekit/client-sdk-js), under the Apache License 2.0\n"
+            "(LICENSE): the file dist/livekit-client.esm.mjs of its npm package, without\n"
+            "the comment that names its source map, at its end.\n")
 
     if problems:
         print(f"\nNO build: {len(problems)} problem(s)", file=sys.stderr)
@@ -310,8 +388,9 @@ def main():
         "changed by village/build.py of https://github.com/CosmosOS/chat.gocosmos.org.\n", encoding="utf-8")
     for page in sorted((HERE / "web").iterdir()):
         shutil.copyfile(page, out / page.name)
-    print(f"{len(files) + 2} files from Valour and {len(list((HERE / 'web').iterdir()))} of web/ in {out}, "
-          + ("with the atlas of " + str(art) if art else "without artwork"))
+    print(f"{len(files) + len(binaries) + 2} files made and {len(list((HERE / 'web').iterdir()))} of web/ in {out}, "
+          + ("with the atlas of " + str(art) if art else "without artwork")
+          + (f", with LiveKit's client {LIVEKIT}" if client else ", without voice"))
 
 
 if __name__ == "__main__":

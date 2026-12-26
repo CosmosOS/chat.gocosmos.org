@@ -1,0 +1,332 @@
+/*
+ * The others: the page's connection to the village's live server (live.py),
+ * which tells every member where the members on their map stand.
+ *
+ * The server is shown who the member is with an OpenID token (account.js),
+ * never with their access token. It then sends ids and tiles, nothing more:
+ * the name and the picture of each id are asked of the homeserver here, as
+ * the member's own are.
+ *
+ * One member has one connection: opened in a second tab, the village moves
+ * there, and this one says so and stays quiet rather than take it back.
+ *
+ * Nothing here touches the page (host.js does), except for knowing whether
+ * it is shown.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+import { openId, profile, shownName } from "./account.js";
+
+// Before the second try, the third... and then the last one, again and again
+const RETRY_MS = [1000, 2000, 5000, 10000, 30000];
+const PROFILES_AT_ONCE = 4;
+const PROFILES_KEPT = 400;
+
+const whole = (value) => Number.isInteger(value);
+
+/**
+ * Starts, and keeps, the connection of a member.
+ *
+ *   address   the server's, ws: or wss:
+ *   start     { map, x, y, f }: where the player stands now
+ *   on        what the page is told, each optional:
+ *               welcome({ you, rooms, voice })   the server knows the member
+ *               people([{ userId, name, avatarUrl, x, y, facing }])   who else is on the map, at each change
+ *               here(mapId)        the server has the member on that map
+ *               said(userId)       someone on the map just wrote in its room
+ *               voice(answer)      the answer to askVoice
+ *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
+ *
+ * Returns { at(map, x, y, f), said(), askVoice(), stop(), has(id), name(id), state, info }.
+ */
+export function goLive(session, { address, start, on = {} }) {
+    const people = new Map();   // user id -> what the engine draws of them
+    const known = new Map();    // user id -> { name, avatarUrl }, asked once
+    const queue = [];           // ids whose profile is still to ask
+    let asking = 0;
+    let socket = null;
+    let info = null;            // the welcome, while connected
+    let last = { ...start };    // where the player stands
+    let placed = false;         // true: the server has them there; "asking": it was just told where
+    let asked = null;           // the place last told with a hello or a `map`
+    let asks = 0;               // the number of that question, which its answer carries
+    let serverMap = null;
+    let tries = 0;
+    let timer = null;
+    let over = false;           // nothing more to try: replaced, refused, stopped
+    let state = "connecting";
+    let pending = false;
+
+    function tell(next) {
+        if (next === state) return;
+        state = next;
+        on.state?.(state);
+    }
+
+    // The list is handed over once a frame at most, however many moved
+    function changed() {
+        if (pending) return;
+        pending = true;
+        const hand = () => {
+            pending = false;
+            on.people?.([...people.values()]);
+        };
+        if (globalThis.document?.visibilityState === "visible" && globalThis.requestAnimationFrame) requestAnimationFrame(hand);
+        else setTimeout(hand, 100);
+    }
+
+    // False when there is nobody to send it to
+    function send(message) {
+        if (socket?.readyState !== 1) return false;
+        socket.send(JSON.stringify(message));
+        return true;
+    }
+
+    // --- names and pictures ---
+
+    function meet(id) {
+        let entry = known.get(id);
+        if (!entry) {
+            entry = { name: shownName(null, id), avatarUrl: "" };
+            known.set(id, entry);
+            queue.push(id);
+            ask();
+        }
+        return entry;
+    }
+
+    function ask() {
+        while (asking < PROFILES_AT_ONCE && queue.length) {
+            const id = queue.shift();
+            const entry = known.get(id);
+            if (!entry) continue;
+            asking++;
+            profile(session, id).then(({ name, avatar }) => {
+                entry.name = name;
+                show(id);
+                return avatar;
+            }).then((picture) => {
+                // Still theirs to show: a profile dropped meanwhile keeps no picture
+                if (picture && known.get(id) === entry) {
+                    entry.avatarUrl = picture;
+                    show(id);
+                } else if (picture) {
+                    URL.revokeObjectURL(picture);
+                }
+            }).catch(() => {}).finally(() => {
+                asking--;
+                ask();
+            });
+        }
+    }
+
+    function show(id) {
+        const person = people.get(id);
+        const entry = known.get(id);
+        if (!person || !entry) return;
+        person.name = entry.name;
+        person.avatarUrl = entry.avatarUrl;
+        changed();
+    }
+
+    // A long visit meets many people: those who left are forgotten, their pictures with them
+    function forget() {
+        if (known.size <= PROFILES_KEPT) return;
+        for (const [id, entry] of known) {
+            if (people.has(id)) continue;
+            if (entry.avatarUrl) URL.revokeObjectURL(entry.avatarUrl);
+            known.delete(id);
+        }
+    }
+
+    function put(player) {
+        if (!player || typeof player.id !== "string" || player.id === info?.you) return;
+        if (!whole(player.x) || !whole(player.y)) return;
+        const entry = meet(player.id);
+        people.set(player.id, {
+            userId: player.id, name: entry.name, avatarUrl: entry.avatarUrl,
+            x: player.x, y: player.y, facing: whole(player.f) ? player.f : 0, buildingId: null,
+        });
+        changed();
+    }
+
+    // --- where the player is ---
+
+    function say() {
+        placed = "asking";
+        asked = { ...last };
+        send({ t: "map", map: last.map, x: last.x, y: last.y, f: last.f, n: ++asks });
+    }
+
+    /** The player stands there now: a step, a door, or the first tile. */
+    function at(map, x, y, f = 0) {
+        last = { map, x, y, f };
+        if (!info || socket?.readyState !== 1) return;
+        // While the server is being told where, its answer is waited for:
+        // `here` then catches up with whatever happened meanwhile
+        if (placed === "asking") return;
+        if (placed === true && map === serverMap) send({ t: "move", x, y, f });
+        else say();
+    }
+
+    function hear(message) {
+        switch (message.t) {
+        case "welcome":
+            tries = 0;
+            info = { you: message.you, rooms: message.rooms ?? {}, voice: !!message.voice };
+            on.welcome?.(info);
+            break;
+        case "here": {
+            if (message.n !== asks) break;      // the answer to an older question
+            people.clear();
+            for (const player of Array.isArray(message.players) ? message.players : []) put(player);
+            placed = true;
+            serverMap = message.map;
+            forget();
+            changed();
+            tell("live");
+            on.here?.(serverMap);
+            // The player walked on while the answer came: one step is a
+            // step, anything else is said again
+            const moved = Math.abs(last.x - asked.x) + Math.abs(last.y - asked.y);
+            if (last.map !== asked.map || moved > 1) say();
+            else if (moved === 1 || last.f !== asked.f) send({ t: "move", x: last.x, y: last.y, f: last.f });
+            break;
+        }
+        case "join":
+        case "move":
+            put(message);
+            break;
+        case "leave":
+            if (people.delete(message.id)) changed();
+            break;
+        case "said":
+            if (typeof message.id === "string") on.said?.(message.id);
+            break;
+        case "voice":
+            on.voice?.(message);
+            break;
+        case "lost":
+            // A step that was not taken, or the place just said: the next
+            // step says where the player is. Not at once: a tile the server
+            // will not take would be said again without end
+            if (message.n === undefined ? placed === true : message.n === asks) placed = false;
+            break;
+        case "bye":
+            if (message.why === "replaced" || message.why === "refused") {
+                over = true;
+                tell(message.why === "replaced" ? "elsewhere" : "refused");
+            }
+            break;
+        }
+    }
+
+    function again() {
+        if (over || timer) return;
+        const wait = RETRY_MS[Math.min(tries, RETRY_MS.length - 1)];
+        tries++;
+        timer = setTimeout(open, wait * (0.75 + Math.random() / 2));
+    }
+
+    async function open() {
+        timer = null;
+        if (over || socket) return;
+        const token = await openId(session);
+        if (over || socket) return;
+        if (!token) return again();     // the homeserver did not answer, or no longer knows the session
+        let made;
+        try {
+            made = new WebSocket(address);
+        } catch {
+            return again();
+        }
+        socket = made;
+        made.onopen = () => {
+            placed = "asking";
+            asked = { ...last };
+            send({ t: "hello", token, map: last.map, x: last.x, y: last.y, f: last.f, n: ++asks });
+        };
+        made.onmessage = (event) => {
+            if (socket !== made || typeof event.data !== "string") return;
+            let message;
+            try {
+                message = JSON.parse(event.data);
+            } catch {
+                return;
+            }
+            if (message && typeof message === "object") hear(message);
+        };
+        made.onclose = () => {
+            if (socket !== made) return;
+            gone();
+            if (!over) {
+                tell("offline");
+                again();
+            }
+        };
+    }
+
+    // The connection is no more: nobody is known to stand anywhere
+    function gone() {
+        socket = null;
+        info = null;
+        placed = false;
+        serverMap = null;
+        if (people.size) {
+            people.clear();
+            changed();
+        }
+    }
+
+    // A page one leaves for another may be kept by the browser, asleep, for
+    // the way back, and its connection with it, which the browser goes on
+    // answering for: the member would stand in the village while they read
+    // something else. So it is closed when the page is left, and opened
+    // again if the page comes back
+    const left = () => {
+        clearTimeout(timer);
+        timer = null;
+        if (over || !socket) return;
+        const was = socket;
+        gone();
+        was.close();
+        tell("offline");
+    };
+    const back = (event) => {
+        if (event.persisted && !over && !socket && !timer) open();
+    };
+    globalThis.addEventListener?.("pagehide", left);
+    globalThis.addEventListener?.("pageshow", back);
+
+    // Back on a page that was waiting to try again: try now
+    const seen = () => {
+        if (globalThis.document?.visibilityState === "visible" && timer && !socket) {
+            clearTimeout(timer);
+            open();
+        }
+    };
+    globalThis.document?.addEventListener("visibilitychange", seen);
+
+    open();
+    return {
+        at,
+        said: () => send({ t: "said" }),
+        askVoice: () => send({ t: "voice" }),
+        stop() {
+            over = true;
+            clearTimeout(timer);
+            globalThis.document?.removeEventListener("visibilitychange", seen);
+            globalThis.removeEventListener?.("pagehide", left);
+            globalThis.removeEventListener?.("pageshow", back);
+            socket?.close();
+        },
+        get state() { return state; },
+        get info() { return info; },
+        /** Who else is on the map, as last handed to on.people. */
+        get people() { return [...people.values()].map((person) => ({ ...person })); },
+        /** Whether that member stands on the map. */
+        has: (id) => people.has(id),
+        /** The name they are drawn under, once known. */
+        name: (id) => known.get(id)?.name ?? null,
+    };
+}

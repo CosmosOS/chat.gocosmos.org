@@ -8,12 +8,13 @@
 
 :8080 {
 	# The page reads the session the chat keeps in this browser, so it may
-	# load its own files and talk to the homeserver, and nothing else
-	# (README.md, "Who the player is"). blob: is how the atlas, once
-	# decoded, and the player's picture reach the canvas. The homeserver is
-	# the one whose accounts walk here: a session of another one makes a
-	# guest
-	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	# load its own files and talk to three places, and nothing else
+	# (README.md, "Who the player is"): its own site, where the live server
+	# is ('self' covers its WebSocket), the homeserver, and the voice
+	# server's signalling. blob: is how the atlas, once decoded, and the
+	# members' pictures reach the canvas. The homeserver is the one whose
+	# accounts walk here: a session of another one makes a guest
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org} {$VILLAGE_VOICE:wss://matrix.gocosmos.org}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 	# The atlas is asked for by the hash of its picture (?v=): kept for good.
 	# Everything else is asked again at each load, so a deploy reaches
@@ -25,7 +26,7 @@
 	header @rest Cache-Control no-cache
 	# The licence and the note the page links to have no extension to tell
 	# their type by, and the site forbids a browser to guess one
-	@text path /village/engine/LICENSE /village/engine/SOURCE
+	@text path /village/engine/LICENSE /village/engine/SOURCE /village/vendor/LICENSE /village/vendor/SOURCE
 	header @text Content-Type "text/plain; charset=utf-8"
 
 	handle_path /village/* {

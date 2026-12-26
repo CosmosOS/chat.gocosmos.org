@@ -1,0 +1,10 @@
+{
+  "about": "The Matrix room said on each map of the village (README.md, \"Rooms\"). Keys are map ids of the bundled world: 1 the commons, then the inside of Town Hall, Voice Lounge, Maker House and Studio. The live server hands this list to the pages; build.py refuses a map the world does not have.",
+  "maps": {
+    "1": {"room": "!nQDoINGvULVFNWNYOE:gocosmos.org", "name": "#off-topic"},
+    "2": {"room": "!RYhtpkNgiWEKnqBuCH:gocosmos.org", "name": "#cosmos-general"},
+    "3": {"room": "!rJZMYeMKVigcGnBwis:gocosmos.org", "name": "#voice-text"},
+    "4": {"room": "!LRLTJfoNaIIOkmGwQJ:gocosmos.org", "name": "#dev-general"},
+    "5": {"room": "!YSFvDApkRYtiaGbIJr:gocosmos.org", "name": "#music"}
+  }
+}

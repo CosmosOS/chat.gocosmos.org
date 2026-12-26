@@ -9,8 +9,13 @@
  *
  * The token is the member's whole account. Here it
  *   - goes to the homeserver of its own session, in the Authorization header
- *     of three requests (who am I, my profile, my picture), and nowhere
- *     else: not into an address, a log, or anything the page keeps or shows
+ *     of the requests made through `ask` below, and nowhere else: not into
+ *     an address, a log, or anything the page keeps or shows. Those requests
+ *     are: who am I, a member's profile and picture, the rooms of the maps
+ *     (rooms.js), and `openId`
+ *   - never goes to the village's own server (live.js). That one is shown a
+ *     token of another kind, which the homeserver makes for this and which
+ *     proves a name and opens nothing (`openId`)
  *   - is never renewed: a token the homeserver refuses makes a guest.
  *     Renewing is the chat's to do, and a second renewal would sign it out
  *
@@ -110,6 +115,14 @@ export function shownName(displayName, userId) {
     return letters.length <= NAME_LENGTH ? name : letters.slice(0, NAME_LENGTH - 1).join("").trimEnd() + "…";
 }
 
+/** One line of what someone wrote, cleaned as a name is and cut to `length` characters. */
+export function oneLine(value, length) {
+    const text = (typeof value === "string" ? value : "")
+        .replace(/\s+/gu, " ").replace(UNSEEN, "").replace(/ {2,}/g, " ").trim();
+    const letters = Array.from(text);
+    return letters.length <= length ? text : letters.slice(0, length - 1).join("").trimEnd() + "…";
+}
+
 /**
  * Where a homeserver hands out a small picture of something it stores
  * (`mxc://server/id`), or null for anything else. A profile's picture is an
@@ -127,7 +140,7 @@ export function thumbnail(server, mxc) {
 function ask(session, address, options) {
     return fetch(address, {
         ...options,
-        headers: { Authorization: "Bearer " + session.accessToken },
+        headers: { ...options?.headers, Authorization: "Bearer " + session.accessToken },
         credentials: "omit",
         referrerPolicy: "no-referrer",
         // A homeserver answers these itself. An answer that sends elsewhere
@@ -194,4 +207,56 @@ export async function identify(session, { answer = ANSWER_MS, pictureWait = PICT
         name: shownName(profile.displayname, session.userId),
         avatar: picture(session, profile.avatar_url, pictureWait),
     };
+}
+
+/**
+ * A request to the client API of the session's homeserver, with the member's
+ * token: { status, body }. `path` is what follows /_matrix/client/. Status 0
+ * when nothing answered, body null when the answer is not a JSON object.
+ * Never fails.
+ */
+export async function call(session, path, { method = "GET", body, wait = ANSWER_MS } = {}) {
+    try {
+        const response = await ask(session, session.homeserver + "/_matrix/client/" + path, {
+            method,
+            cache: "no-store",
+            signal: AbortSignal.timeout(wait),
+            ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+        });
+        let answer = null;
+        try {
+            answer = await response.json();
+        } catch {
+            // An answer that is not JSON has its status all the same
+        }
+        return { status: response.status, body: isObject(answer) ? answer : null };
+    } catch {
+        return { status: 0, body: null };
+    }
+}
+
+/** What the village's own server may be shown: the letters of a token, and not too many. */
+const OPEN_ID = /^[A-Za-z0-9._~+/=-]{1,512}$/;
+
+/**
+ * A token that proves the member's name to the village's own server, or
+ * null. Matrix calls it an OpenID token: whoever holds it can ask the
+ * homeserver whose it is, and nothing else. It opens no room and reads no
+ * message, and the homeserver forgets it within the hour.
+ */
+export async function openId(session) {
+    const { status, body } = await call(session,
+        "v3/user/" + encodeURIComponent(session.userId) + "/openid/request_token", { method: "POST", body: {} });
+    const token = status === 200 ? body?.access_token : null;
+    return typeof token === "string" && OPEN_ID.test(token) ? token : null;
+}
+
+/**
+ * The name and the picture of another member, as the homeserver gives them:
+ * { name, avatar }, `avatar` a promise as in `identify`. Never fails: a
+ * member whose profile did not come has the first part of their id for name.
+ */
+export async function profile(session, userId, { pictureWait = PICTURE_MS } = {}) {
+    const { body } = await call(session, "v3/profile/" + encodeURIComponent(userId));
+    return { name: shownName(body?.displayname, userId), avatar: picture(session, body?.avatar_url, pictureWait) };
 }

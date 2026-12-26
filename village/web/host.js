@@ -5,21 +5,35 @@
  * asks for three things: a canvas, a scene, and an object it calls back with
  * `invokeMethodAsync(name, ...arguments)`. In Valour that object is a Blazor
  * component, which then talks to Valour's servers. Here it is `host` below,
- * and for now it talks to nobody: one player, alone in the bundled world.
- * Who that player is comes from the chat (account.js).
+ * and what it talks to is Matrix:
+ *
+ *   account.js   who the player is: the account the chat is signed in to
+ *   live.js      who else is on the map, through the village's live server
+ *   rooms.js     the Matrix room said on each map, read and written as the member
+ *   voice.js     the call of the map, which the engine plays from where each one stands
+ *
+ * A guest walks alone: the last three need a member.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { init } from "./engine/village.js";
 import { ACCOUNTS_KEY, CHAT, identify, readSession } from "./account.js";
+import { goLive } from "./live.js";
+import { bubble, watchRoom } from "./rooms.js";
+import { makeVoice } from "./voice.js";
 
 const $ = (id) => document.getElementById(id);
 
 // How long the village waits for the homeserver before it starts without it
 const ACCOUNT_WAIT_MS = 1500;
+// Lines of a room kept on the page
+const LOG_LINES = 60;
 
 // What the page shows, and what a test can read. Never the token
-const view = { mapId: null, x: null, y: null, facing: 0, zoom: null, building: null, plot: null, account: null, calls: [] };
+const view = {
+    mapId: null, x: null, y: null, facing: 0, zoom: null, building: null, plot: null, account: null, calls: [],
+    live: null, people: 0, room: null, voice: { state: "off", people: 0, mic: null, why: "", speaking: [] },
+};
 
 function show(message) {
     $("village-status").textContent = message;
@@ -32,6 +46,36 @@ const GUEST = {
     guest: ["Sign in", "Signed in to the chat, you walk here under your own name."],
     refused: ["Sign in again", "The chat no longer accepts the session kept in this browser."],
     unreachable: ["chat unreachable", "The chat's server did not answer. Reload the page to ask again."],
+};
+// What stands in the place of the room for whoever is not there as a member
+const ALONE = {
+    guest: "Sign in to the chat to meet the others here and talk with them.",
+    refused: "Sign in to the chat again to meet the others here.",
+    unreachable: "The chat's server did not answer: you walk alone for now.",
+};
+// What the page says of its connection to the live server, when it is not live
+const LIVE = {
+    connecting: "Looking for the others…",
+    offline: "Connection lost. Trying again…",
+    elsewhere: "The village is open in another tab or window.",
+    refused: "The village could not check who you are.",
+};
+// Why the room of a map shows nothing
+const ROOM = {
+    loading: "…",
+    closed: "This room cannot be read from here.",
+    unreachable: "The chat's server does not answer.",
+};
+const NOT_SENT = {
+    forbidden: "You may not write in this room.",
+    slow: "Too fast: wait a moment.",
+    unreachable: "Not sent: the chat's server does not answer.",
+    refused: "Not sent.",
+};
+const NO_MIC = {
+    muted: "you are muted",
+    blocked: "listening only, the browser may not use the microphone",
+    none: "listening only, no microphone found",
 };
 
 /** Who the player is, beside the zoom: a member's name, or the way to the chat. */
@@ -92,6 +136,15 @@ async function start() {
     }
     const maps = new Map(scene.maps.map((map) => [map.id, map]));
     const find = (mapId, list, id) => (maps.get(mapId)?.[list] ?? []).find((item) => item.id === id) ?? null;
+    const canvas = $("village-canvas");
+
+    let engine = null;
+    let member = null;      // who the player is, once the homeserver said a member
+    let live = null;        // the connection to the live server
+    let rooms = {};         // map id -> { room, name }, as the live server lists them
+    let room = null;        // the room of the map one stands on: { id, name, state, watch }
+    let voice = null;
+    let voiceOffered = false;   // the live server hands out calls, and the build has LiveKit's client
 
     function drawPlace() {
         const building = find(view.mapId, "buildings", view.building);
@@ -102,7 +155,259 @@ async function start() {
         $("village-place-name").textContent = place.name;
         $("village-place-hint").textContent = building ? building.hint : (plot.forSale ? "This parcel is free to claim." : "");
         $("village-place-hint").hidden = !$("village-place-hint").textContent;
+        // What a building opens, for a member: the room said inside
+        const inside = building?.interiorMapId ? rooms[building.interiorMapId] : null;
+        $("village-place-room").textContent = inside?.name ? "Inside, one talks in " + inside.name + "." : "";
+        $("village-place-room").hidden = !inside?.name;
         $("village-place-enter").hidden = !(building && building.interiorMapId);
+    }
+
+    function drawMap() {
+        const name = maps.get(view.mapId)?.name ?? "";
+        const others = view.live === "live" ? view.people : 0;
+        $("village-map").textContent = others ? `${name} · ${others + 1} here` : name;
+    }
+
+    // --- the room of the map ---
+
+    const chat = {
+        room: $("village-chat-room"), note: $("village-chat-note"), log: $("village-chat-log"),
+        join: $("village-chat-join"), form: $("village-chat-form"), input: $("village-chat-input"),
+    };
+    // Whether the page is steered with a finger: on a phone, or where the
+    // main pointer is one, the test village.css uses for its hint
+    const phone = navigator.userAgentData?.mobile ?? /Android|iPhone|iPad|iPod/.test(navigator.userAgent);
+    const finger = phone || matchMedia("(hover: none) and (pointer: coarse)").matches;
+    let notice = "";        // what the last try to write came to, until the next one
+
+    function drawChat() {
+        const state = member ? view.live : null;
+        const open = state === "live" && room?.state === "open";
+        const name = room?.name || "";
+        $("village-chat").dataset.state = !member ? "alone" : open ? "open" : state === "live" ? "live" : "waiting";
+        chat.room.textContent = state === "live" ? name : "";
+        chat.room.hidden = !chat.room.textContent;
+        if (room) chat.room.href = CHAT + "r/" + encodeURIComponent(room.id);
+        chat.room.title = name ? "Open " + name + " in the chat" : "";
+        let note = "";
+        if (!member) note = ALONE[view.account?.state] ?? "";
+        else if (state !== "live") note = LIVE[state] ?? "";
+        else if (notice) note = notice;
+        else if (room && room.state !== "open" && room.state !== "outside") note = ROOM[room.state] ?? "";
+        chat.note.textContent = note;
+        chat.note.hidden = !note;
+        if (state === "elsewhere") {
+            const back = document.createElement("a");
+            back.textContent = "Use it here";
+            back.href = location.href;
+            chat.note.append(" ", back);
+        }
+        // A call is asked of the live server: no button without it
+        $("village-voice").hidden = !(voiceOffered && state === "live");
+        chat.join.hidden = !(state === "live" && room?.state === "outside");
+        chat.join.textContent = "Join " + (name || "this room") + " to talk here";
+        chat.log.hidden = !open;
+        chat.form.hidden = !open;
+        chat.input.placeholder = (finger ? "Say something" : "Enter to talk") + (name ? " in " + name : "");
+        view.room = room ? { id: room.id, name, state: room.state, lines: chat.log.childElementCount } : null;
+    }
+
+    function addLine(said) {
+        const item = document.createElement("li");
+        const who = document.createElement("b");
+        who.textContent = said.name;
+        const words = document.createElement("span");
+        words.textContent = said.text;
+        if (said.emote) item.append("* ", who, " ", words);
+        else item.append(who, " ", words);
+        if (said.mine) item.dataset.mine = "";
+        item.title = said.sender;
+        chat.log.append(item);
+        while (chat.log.childElementCount > LOG_LINES) chat.log.firstElementChild.remove();
+        chat.log.scrollTop = chat.log.scrollHeight;
+    }
+
+    /** The room of the map one stands on, when it is another than the one open. */
+    function openRoom() {
+        const entry = live?.info ? rooms[view.mapId] : null;
+        if ((room?.id ?? null) === (entry?.room ?? null)) return drawChat();
+        room?.watch.stop();
+        room = null;
+        notice = "";
+        chat.log.replaceChildren();
+        if (entry) {
+            const mine = room = { id: entry.room, name: entry.name || "", state: "loading", watch: null };
+            mine.watch = watchRoom(session, entry.room, {
+                visible: () => document.visibilityState === "visible",
+                known: [[member.userId, member.name]],
+                on: {
+                    lines(list, fresh) {
+                        if (room !== mine) return;
+                        for (const said of list) {
+                            addLine(said);
+                            // Above the head of whoever said it, when they
+                            // stand on this map. The others' lines are in
+                            // the log only
+                            if (fresh && (said.mine || live?.has(said.sender))) engine.pushBubble(said.sender, bubble(said.text), said.id);
+                        }
+                        drawChat();
+                    },
+                    state(name) {
+                        if (room !== mine) return;
+                        mine.state = name;
+                        drawChat();
+                    },
+                    title(name) {
+                        if (room !== mine) return;
+                        mine.name = name;
+                        drawChat();
+                        drawPlace();
+                    },
+                },
+            });
+        }
+        drawChat();
+    }
+
+    chat.form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const text = chat.input.value;
+        const target = room;
+        if (!target || !text.trim()) return;
+        chat.input.value = "";
+        notice = "";
+        // Back to walking: the keys are the engine's again
+        canvas.focus({ preventScroll: true });
+        const sent = await target.watch.send(text);
+        if (sent.ok) {
+            live?.said();
+        } else if (room === target) {
+            notice = NOT_SENT[sent.why] ?? NOT_SENT.refused;
+            if (!chat.input.value) chat.input.value = text;
+        }
+        drawChat();
+    });
+    chat.input.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") canvas.focus({ preventScroll: true });
+    });
+    chat.join.addEventListener("click", async () => {
+        const target = room;
+        if (!target) return;
+        chat.join.disabled = true;
+        const joined = await target.watch.join();
+        chat.join.disabled = false;
+        if (!joined && room === target) notice = "The room did not let you in.";
+        drawChat();
+    });
+    // Enter starts a line, from the map
+    addEventListener("keydown", (event) => {
+        const busy = event.target instanceof Element && event.target.matches("input, textarea, button, a, [contenteditable]");
+        if (event.key !== "Enter" || busy || chat.form.hidden || event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        chat.input.focus();
+    });
+
+    // --- voice ---
+
+    function drawVoice() {
+        const { state, people, mic, why, speaking } = view.voice;
+        const on = state === "on";
+        $("village-voice-join").textContent = on ? "Leave voice" : state === "starting" ? "Joining…" : "Join voice";
+        $("village-voice-join").toggleAttribute("data-on", on);
+        $("village-voice-mute").hidden = !on || mic === "blocked" || mic === "none";
+        $("village-voice-mute").textContent = voice?.muted ? "Unmute" : "Mute";
+        let note = "";
+        if (state === "failed") note = why;
+        else if (on && speaking.length) note = speaking.join(", ") + (speaking.length > 1 ? " are talking" : " is talking");
+        else if (on) {
+            note = people > 1 ? people + " in the call" : "nobody else in the call yet";
+            if (mic && mic !== "live") note += ", " + NO_MIC[mic];
+        }
+        $("village-voice-note").textContent = note;
+        $("village-voice-note").hidden = !note;
+    }
+
+    function readyVoice(offered) {
+        const client = scene.voiceClient ? new URL(scene.voiceClient, import.meta.url).href : null;
+        voiceOffered = !!(offered && client);
+        if (!voiceOffered || voice) return;
+        voice = makeVoice({
+            engine, client, holder: $("village-voice-audio"),
+            ask: () => live?.askVoice() ?? false,
+            where: () => view.mapId,
+            on: {
+                state(name, why) {
+                    Object.assign(view.voice, { state: name, why }, name === "on" ? {} : { people: 0, mic: null, speaking: [] });
+                    drawVoice();
+                },
+                people(count) {
+                    view.voice.people = count;
+                    drawVoice();
+                },
+                mic(sent, why) {
+                    view.voice.mic = sent ? "live" : why;
+                    drawVoice();
+                },
+                speaking(ids) {
+                    // By the names drawn on the map, the member's own left out
+                    view.voice.speaking = ids.filter((id) => id !== member?.userId).map((id) => live?.name(id) ?? id);
+                    drawVoice();
+                },
+            },
+        });
+        $("village-voice-join").addEventListener("click", () => (voice.wanted ? voice.leave() : voice.join()));
+        $("village-voice-mute").addEventListener("click", () => {
+            voice.mute(!voice.muted);
+            drawVoice();
+        });
+        cosmosVillage.voice = voice;
+    }
+
+    // --- the others ---
+
+    /** A member, and the engine running: the village is no longer walked alone. */
+    function together() {
+        const address = new URL("live", import.meta.url);
+        address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
+        view.live = "connecting";
+        live = goLive(session, {
+            address: address.href,
+            start: { map: view.mapId, x: view.x, y: view.y, f: view.facing },
+            on: {
+                welcome(info) {
+                    rooms = info.rooms;
+                    readyVoice(info.voice);
+                    openRoom();
+                    drawPlace();
+                },
+                people(list) {
+                    engine.setPresences(list);
+                    view.people = list.length;
+                    drawMap();
+                },
+                here(mapId) {
+                    voice?.follow(mapId);
+                },
+                said() {
+                    room?.watch.poke();
+                },
+                voice(answer) {
+                    voice?.answer(answer);
+                },
+                state(name) {
+                    view.live = name;
+                    // The village moved to another tab, or the server does
+                    // not know the member: the call ends. A connection that
+                    // dropped comes back, and the call with it
+                    if (name === "elsewhere" || name === "refused") voice?.leave();
+                    else if (name !== "live") voice?.offline();
+                    openRoom();
+                    drawMap();
+                },
+            },
+        });
+        cosmosVillage.live = live;
+        drawChat();
     }
 
     // The engine's calls. Each name is the one Valour's component answers to;
@@ -113,15 +418,17 @@ async function start() {
             view.zoom = percent;
             $("village-zoom-reset").textContent = percent + "%";
         },
-        // The player walked through a door. Answering false sends them back:
-        // that is where a server will refuse a map
+        // The player walked through a door. Answering false sends them back
         OnMapChanged(mapId, x, y) {
-            Object.assign(view, { mapId, x, y });
-            $("village-map").textContent = maps.get(mapId)?.name ?? "";
+            Object.assign(view, { mapId, x, y, people: 0 });
+            drawMap();
+            live?.at(mapId, x, y, view.facing);
+            openRoom();
             return true;
         },
         OnLocalMoved(x, y, facing, buildingId, mapId) {
             Object.assign(view, { x, y, facing, mapId });
+            live?.at(mapId, x, y, facing);
         },
         OnBuildingSelected(buildingId, mapId) {
             view.building = buildingId;
@@ -147,7 +454,9 @@ async function start() {
     $("village-title").textContent = scene.title;
     const me = scene.characters.find((character) => character.isLocalPlayer);
     Object.assign(view, { mapId: scene.startingMapId, x: me?.x ?? null, y: me?.y ?? null });
-    $("village-map").textContent = maps.get(view.mapId)?.name ?? "";
+    drawMap();
+    // What a test reads; the engine joins it once it runs
+    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view };
 
     // The scene as built has a guest for player. A member takes their own
     // id, name and picture: the engine reads all three from `me` each time
@@ -155,6 +464,7 @@ async function start() {
     function become(who) {
         view.account = { state: who.state, userId: who.userId ?? null, name: who.name ?? null, avatar: false };
         showAccount(who);
+        drawChat();
         if (who.state !== "member" || !me) return;
         Object.assign(me, { userId: who.userId, name: who.name });
         scene.localMemberId = who.userId;
@@ -163,6 +473,8 @@ async function start() {
             me.avatarUrl = address;
             view.account.avatar = true;
         });
+        member = who;
+        if (engine) together();
     }
     // The homeserver has answered before the world is read, as a rule, and
     // the player starts as themselves. A slow one does not hold the village
@@ -171,14 +483,12 @@ async function start() {
     if (early) become(early);
     else asked.then(become);
 
-    // Whether the engine draws its resting joystick: on a phone, or where the
-    // main pointer is a finger, the test village.css uses for its hint. Not
-    // a count of touch points, which the engine asked upstream (build.py
-    // takes that out): LibreWolf answers five on a desktop. A real touch
-    // turns the joystick on in any case
-    const phone = navigator.userAgentData?.mobile ?? /Android|iPhone|iPad|iPod/.test(navigator.userAgent);
-    const touch = phone || matchMedia("(hover: none) and (pointer: coarse)").matches;
-    const engine = init("village-canvas", host, scene, touch);
+    // Whether the engine draws its resting joystick: where the page is
+    // steered with a finger (above). Not a count of touch points, which the
+    // engine asked upstream (build.py takes that out): LibreWolf answers five
+    // on a desktop. A real touch turns the joystick on in any case
+    engine = cosmosVillage.engine = init("village-canvas", host, scene, finger);
+    if (member) together();
 
     $("village-zoom-in").addEventListener("click", () => engine.zoomIn());
     $("village-zoom-out").addEventListener("click", () => engine.zoomOut());
@@ -190,11 +500,9 @@ async function start() {
     // Keys go to the engine through the window, but a click on a button
     // leaves the focus on it, where Space and Enter would press it again
     for (const button of document.querySelectorAll("button")) {
-        button.addEventListener("click", () => $("village-canvas").focus({ preventScroll: true }));
+        button.addEventListener("click", () => canvas.focus({ preventScroll: true }));
     }
-    $("village-canvas").focus({ preventScroll: true });
-
-    globalThis.cosmosVillage = { engine, scene, view };
+    canvas.focus({ preventScroll: true });
 }
 
 start().catch((error) => {

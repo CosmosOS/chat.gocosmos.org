@@ -1,7 +1,8 @@
 # Village
 
 A small 2D world for the chat: members walk around a village with their
-avatar, and its buildings are meant to open rooms. It is the village of
+avatar, meet whoever else is there, talk in the room of the place they stand
+in and hear each other as far as they stand. It is the village of
 [Valour](https://github.com/Valour-Software/Valour), taken out of Valour and,
 step by step, put on Matrix.
 
@@ -10,24 +11,34 @@ It is served at <https://chat.gocosmos.org/village/>, beside the chat
 
 ## Where it stands
 
-Two steps are done: Valour's engine runs outside Valour, and the player is
-whoever the chat is signed in to.
+Valour's engine runs outside Valour, the player is whoever the chat is signed
+in to, and members meet there.
 
-- One player, alone, in the world Valour bundles: a commons of 52 by 40
-  tiles with four buildings (Town Hall, Voice Lounge, Maker House, Studio),
-  a room inside each, and five parcels.
+- The world Valour bundles: a commons of 52 by 40 tiles with four buildings
+  (Town Hall, Voice Lounge, Maker House, Studio), a room inside each, and
+  five parcels.
 - Walking with the keys or with a finger, collisions, doors in and out, a
   card for the building or parcel that was clicked, zoom.
 - The player has the name and the picture of their Matrix account, when the
   chat is signed in to in the same browser, and is a guest otherwise (see
   [Who the player is](#who-the-player-is)).
-- No server of its own. Nobody else is there and nothing is saved. Who the
-  player is, is all that is asked of Matrix.
+- Members see each other walk, each under their name and picture (see
+  [The others](#the-others)).
+- Each of the five maps has a Matrix room: its last lines show, what is
+  written there shows above the head of whoever wrote it, and one writes
+  there from the village. Walking into a building changes room (see
+  [Rooms and bubbles](#rooms-and-bubbles)).
+- Each map has a call one may join: the others are heard from where they
+  stand, louder as one walks up to them (see [Voice](#voice)).
+- A guest walks alone: nobody is shown to them and they are shown to nobody.
 - Drawn with LimeZu's artwork when the build is given an atlas, and as plain
   shapes without one (see [Artwork](#artwork)).
 
-Not there yet, and not written: seeing each other, buildings that open
-rooms, chat bubbles, voice, owning a parcel, building and furnishing.
+Not there, and not written: owning a parcel, building and furnishing, rooms
+made for a building by its owner, and any moderation of its own. Whoever has
+an account of this homeserver can walk in and join a call, whatever the
+rooms think of them: a room keeps its own rules for what is written, the
+village has none for who stands or speaks there.
 
 ## How it is made
 
@@ -44,8 +55,11 @@ the only part replaced here.
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
 | `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
-| `web/` | The page, `host.js`, the object the engine calls back, and `account.js`, which says who the player is |
-| `Dockerfile`, `Caddyfile`, `id.sh` | The image that serves the page: see [On the server](#on-the-server) |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `voice.js` (its call) |
+| `live.py` | The live server: tells each member's page where the others stand, and hands out the token of a map's call. Valour's `VillagePresenceService`, for Matrix accounts: see [The others](#the-others) |
+| `rooms.json` | The Matrix room of each map |
+| `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
+| `Dockerfile`, `Caddyfile`, `id.sh` | The two images, the page's and the live server's: see [On the server](#on-the-server) |
 
 ## What is changed in Valour's files
 
@@ -165,8 +179,11 @@ picture. The player gets that name under their token and that picture in it.
 The token is the member's whole account, so:
 
 - it goes to the homeserver of its own session, in the `Authorization`
-  header of those three requests, and nowhere else: not into an address, a
-  log, or anything the page shows or keeps for a test to read
+  header of each request, and nowhere else: not into an address, a log, or
+  anything the page shows or keeps for a test to read. Those requests are
+  the three above, the profile and picture of each member met, the room of
+  the map (read, write, join), and the one that asks for an OpenID token
+- the village's own server never gets it: see [The others](#the-others)
 - that homeserver must be reached over https (or be this machine, for a lab)
 - a redirect is never followed, and a profile's picture is only ever asked
   of the homeserver, as `mxc://server/id`: a profile cannot send the request
@@ -206,34 +223,137 @@ Its limits, all of them consequences of reading another program's session:
 - **The shape of that session is WizardChat's** (read in its script at
   v26.12.11). A version that changes it makes guests, not errors, here and
   in the forum view: to look at with each upgrade of WizardChat.
-- **Nothing else trusts it yet.** The page knows who the player is because
-  the homeserver said so to this browser. A server that shares positions
-  will have to ask for itself, as the forum mirror does (an OpenID token),
-  and not take the page's word.
+
+## The others
+
+Where each member stands is told by a small server of the village's own,
+`live.py`: one WebSocket per page, at `/village/live`. Positions are no
+business of a Matrix room, where each step would be an event kept for ever.
+They are kept in memory, per map, as Valour's `VillagePresenceService` keeps
+them, and nowhere else: a restart empties the village until the pages come
+back, which they do by themselves.
+
+That server does not take the page's word for who the member is, and is
+never shown their access token. The page asks its homeserver for an OpenID
+token, which Matrix has for exactly this: whoever holds one can ask the
+homeserver whose it is, and nothing more. The server asks Synapse, inside
+the stack, as the forum mirror does, and takes accounts of this homeserver
+only.
+
+What it holds members to is Valour's rule: stand on a tile one can walk on,
+move one tile at a time, up, down, left or right, no faster than anyone
+walks. The tiles are those `scene.py` works out, which `build.py` writes for
+it (`walk.json`) from the same world the page is built from, and the build
+stops if the engine could put a member on a tile the server would refuse. A
+page that walks through walls is seen doing so by nobody.
+
+It sends ids and tiles, never a name: the page asks the homeserver for the
+name and the picture of each member it meets, as it does for its own.
+
+- **One member, one connection.** Opened in a second tab, the village moves
+  there. The first one says so, with a link to take it back, and does not
+  take it back by itself.
+- **Leaving the page is leaving the village.** A browser may keep a page one
+  left, asleep, for the way back, with its connection open: the page closes
+  it when it is left, and opens it again if one comes back.
+- **It keeps nothing and logs little**: a line when a member comes in or
+  goes out, with their user id. Never a token, never a position.
+- It refuses pages of another site, connections that do not say who they
+  are within ten seconds, and more than 400 at once.
+
+## Rooms and bubbles
+
+`rooms.json` names the Matrix room of each map: the commons, and the inside
+of each building. The live server hands the list to the page of a member,
+and the build refuses a room for a map the world does not have.
+
+| Map | Room |
+| --- | --- |
+| Village Commons | `#off-topic` |
+| Town Hall | `#cosmos-general` |
+| Voice Lounge | `#voice-text` |
+| Maker House | `#dev-general` |
+| Studio | `#music` |
+
+Standing on a map, a member sees the last lines of its room, then the new
+ones as they come, and writes there with Enter. What they write is an
+ordinary message of that room, sent as them by their homeserver: the chat
+shows it, and the bridge carries it to Discord as it does any other. A line
+written by someone who stands on the same map shows above their head as
+well, in Valour's bubbles. A member who is not in a room is offered to join
+it.
+
+The page reads a room with `/messages`, a page of history and then what came
+after it, asked again every four seconds, and at once when the live server
+says that someone on the map just wrote (it says who, never what: the text
+always comes from the room). Never with `/sync`: the session is the chat's,
+and a second reader of its sync would take the keys and messages sent to
+that device before the chat saw them. So the village shows nothing of an
+encrypted room. A page that is not shown leaves the room alone.
+
+Only plain messages are shown, as plain text: the `body` of a message, never
+its HTML, cut at 400 characters in the log and 120 above a head. A picture
+or a file is named, not loaded. An edit, a reaction, a redaction are passed
+by: the line stays as it was first read.
+
+## Voice
+
+Each map has a call on LiveKit, the media server of the chat's voice rooms
+(`livekit/README.md`), in a room of its own (`village-1`...) that no Matrix
+room knows. A member who presses **Join voice** gets from the live server a
+token for the call of the map they stand on: that room only, the microphone
+as the only thing they may send, good for a minute. Walking through a door
+takes them out of that call, by the server's hand, and the page joins the
+next map's.
+
+What makes it the voice of a village is Valour's engine, unchanged: it is
+told who is in the call, finds each one's sound, and plays it from where
+that member stands. Whole within two tiles, fading to nothing at sixteen,
+to the left or the right as they are. `web/voice.js` is the call layer it
+expects.
+
+LiveKit's client is not Valour's nor ours: `livekit.sh` fetches the version
+`build.py` names from npm and refuses a package that has not the sha512
+pinned there. The page serves it itself, as its policy lets it load scripts
+from nowhere else, and loads it when a member first joins a call. The build
+refuses a client that is not one module, or that runs text as code, and
+hands it on byte for byte but for the comment that names its source map.
+
+A browser that refuses the microphone still listens. The live server needs
+the key LiveKit and its token service share (`LIVEKIT_API_SECRET`): without
+it, or where the `voice` profile is off, the village has no voice and shows
+no button.
 
 ## On the server
 
-The `village` service of `compose.yml` is an image built on the server, as
-WizardChat's and the bridge's are. Its `Dockerfile` fetches Valour's files
-(`upstream.sh`), runs `build.py` with the artwork, and puts the result in
-the Caddy image the stack already uses, with a `Caddyfile` of its own. The
-site's Caddy sends `/village/*` to it as it is.
+Two services of `compose.yml`, built on the server from one `Dockerfile`, as
+WizardChat's and the bridge's are:
+
+- `village`, the page. The build fetches Valour's files (`upstream.sh`) and
+  LiveKit's client (`livekit.sh`), runs `build.py` with the artwork, and
+  puts the result in the Caddy image the stack already uses, with a
+  `Caddyfile` of its own. The site's Caddy sends `/village/*` to it as it is.
+- `village-live`, the live server: `live.py`, `walk.json` as that same build
+  made it, and `rooms.json`, in the Python image the stack already uses. The
+  site's Caddy sends `/village/live` to it. It runs as nobody, on a file
+  system it cannot write, and reaches Synapse and LiveKit inside the stack.
 
 A page that reads a token is served with a policy that lets it load its own
-files and nothing else, and talk to the homeserver only. The village's own
-`Caddyfile` sets it, so that it travels with the page:
+files and nothing else, and talk to three places: its own site, where the
+live server is, the homeserver, and the voice server's signalling. The
+village's own `Caddyfile` sets it, so that it travels with the page:
 
 ```
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:;
-connect-src 'self' https://matrix.gocosmos.org; frame-ancestors 'none';
-base-uri 'none'; form-action 'none'
+connect-src 'self' https://matrix.gocosmos.org wss://matrix.gocosmos.org;
+frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 ```
 
 With `connect-src` naming one homeserver, a session of another is a guest in
 the village (chat unreachable): the browser refuses the request before it
 leaves. That is the case of an account of another homeserver signed in to
-our WizardChat. `VILLAGE_HOMESERVER`, in the container's environment, names
-another one (a lab).
+our WizardChat. `VILLAGE_HOMESERVER` and `VILLAGE_VOICE`, in the container's
+environment, name others (a lab).
 
 The page is asked again at each load (`Cache-Control: no-cache`), so a
 deploy reaches everyone at their next one. The atlas is kept: its address
@@ -250,27 +370,36 @@ To set it up, once:
    as `village/art`: `library-atlas.png` and `library-atlas.json`. Git
    ignores it, a deploy leaves it there, and the image holds the atlas in
    its envelope only.
-2. Add `village` to `COMPOSE_PROFILES` in `.env`.
-3. Deploy. The workflow builds the image where that profile is on. A build
+2. Add `village` to `COMPOSE_PROFILES` in `.env`. For voice, `voice` must be
+   there too (`livekit/README.md`).
+3. Deploy. The workflow builds both images where that profile is on. A build
    that fails (a rule of `build.py` that no longer fits, the artwork
-   missing or packed for another commit) leaves the image that was running,
-   and the health check then fails: the image keeps the name `id.sh` gives
-   to the files it was built from, and that name is no longer the
-   checkout's.
+   missing or packed for another commit, a client that is not the one
+   pinned) leaves the images that were running, and the health check then
+   fails: each image keeps the name `id.sh` gives to the files it was built
+   from, and that name is no longer the checkout's.
+
+A deploy that changes anything in `village/` makes the live server again:
+everyone is out for a moment, and their pages come back by themselves, with
+the call they were in.
 
 A newer commit of Valour changes the manifest the artwork is packed for:
 pack again and replace `village/art` before the push that changes `COMMIT`.
+A world with other maps needs `rooms.json` looked at again: the build stops
+on a room for a map that is gone, not on a map that changed its meaning.
 
 ## Build and look
 
 ```bash
 ./upstream.sh upstream
-python3 -I build.py upstream dist
+./livekit.sh client
+python3 -I build.py upstream dist --livekit client
 python3 -m http.server 8792 --bind 127.0.0.1 --directory dist
 ```
 
-then <http://127.0.0.1:8792/>. Served that way everyone is a guest: the
-session is the chat's, on the chat's site. `upstream/` and `dist/` are not
+then <http://127.0.0.1:8792/>. Served that way everyone is a guest, alone:
+the session is the chat's, on the chat's site, and the others need the live
+server and a homeserver. `upstream/`, `client/` and `dist/` are not
 committed.
 It needs git, Python 3 and a Node that has `module.stripTypeScriptTypes`
 (22.24 here).
@@ -292,9 +421,68 @@ With the commit `build.py` names, in the browser of the test harness
   buttons and the wheel stay between 50% and 200%.
 - On a phone-sized screen with touch: a finger held to one side walks the
   player, releasing stops, a tap does not move.
-- Other players and chat bubbles, given to the engine by hand with Matrix
-  ids (`@alice:gocosmos.org`): drawn with their names. Nothing sends them
-  yet.
+- **The live server**, alone: `live.py` against made-up pages, each a raw
+  socket whose handshake and frames are written by hand, beside a stand-in
+  homeserver and a stand-in LiveKit that checks each signature. 103 checks:
+  the request it takes (the path, the site the page is from), who a token
+  belongs to (another homeserver's account, a token nobody knows, a
+  homeserver that is down), standing and walking (a wall, two tiles at
+  once, a step aslant, a tile that is not a number), maps, the token of a call
+  and what it allows, one member one connection, leaving, frames a browser
+  never sends, its limits (steps faster than anyone walks, a flood, sixty
+  connections that never say who they are), its log, which never holds a
+  token, the settings it refuses to start with, and its own health check.
+- **The room of a map**, alone: `rooms.js` under Node against a stand-in
+  homeserver. 74 checks of what is a line (an edit, a reply, a picture, a
+  message taken back, HTML that is never shown), of the order and the
+  freshness of what is read, of what is sent and where the token goes (a
+  header of every request, no address), of a room the member is not in and
+  of a homeserver that answers badly. Twelve copies of the file with one
+  rule changed each fail them.
+- **Together**, in a copy of the stack with a real Synapse (1.167.1), the
+  stack's LiveKit and its token service, the page on another site than the
+  homeserver as in production, and two browsers signed in as two accounts:
+  - Each sees the other under their name and picture, step by step, and the
+    count beside the map's name. Through a door, one leaves the other's map
+    and finds the next room.
+  - A line typed with real key presses (Enter, the words, Enter) shows in
+    both logs and above its writer's head on both pages. A line written from
+    another client by someone who stands elsewhere shows in the log, within
+    the four seconds, with no bubble.
+  - A member the room does not have is offered to join, and told when the
+    room does not let them in.
+  - Voice, with a steady tone for microphone and a probe on the sound graph
+    the engine builds: the other's tone arrives (445 Hz measured for 440
+    sent, the probe's step being 12), and is played whole on the same tile
+    and two tiles away, at 0.88 of it five tiles away, 0.39 at ten, 0.06 at
+    fourteen. Through a door, one is out of the call within half a second
+    and alone in the next map's; who stayed hears nothing more of them, and
+    is no longer told they talk (LiveKit's client goes on listing whoever
+    left mid-sentence: `voice.js` asks it who is still there).
+  - A browser that refuses the microphone listens, and says so.
+  - The same account in a second browser: the first page says the village
+    is open elsewhere, goes on walking alone, and does not take the place
+    back.
+  - Leaving the page for another one, in the same tab: gone from the map at
+    once. Back with the browser's button, the page as it was kept: there
+    again.
+  - The live server made again in the middle of a call: both pages come
+    back by themselves, the one watched within two seconds, the call with
+    it, hearing the other. The same with the proxy made again, which cuts
+    a page off from everything: back within half a minute.
+  - A guest asks nothing of the live server nor of the homeserver.
+  - On a phone-sized touch screen the room sits above the hint, the joystick
+    rests above the room, and nothing is wider than the screen.
+  - The page's policy refused nothing, and nothing was logged but LiveKit's
+    own warnings while the proxy was down.
+  - In LibreWolf 162, without a window, signed in as a member: it reaches
+    the live server, sees the other, a typed line is sent and shows above
+    the head, and the policy refuses nothing. Voice was not tried there.
+- **On the server**, read only, on 26 December 2026: the five rooms of
+  `rooms.json` are there under those ids, not encrypted, with 83 to 145
+  members each; Synapse answers the OpenID question from inside the stack
+  (401 for a made-up token), and LiveKit is reached from the village's
+  container.
 - **Drawing from an atlas**, with a stand-in for the artwork: a picture of
   the atlas's size where each of its 261 rectangles is one flat colour of its
   own. Outdoors 94% of the canvas, and 67% in each of the four rooms, is
@@ -385,8 +573,9 @@ With the commit `build.py` names, in the browser of the test harness
   WizardChat's worker, with the three paths, passes ten made-up clicks on a
   notification; the one served before failed the two with the village open.
   The two scripts of the deploy workflow ran against stand-ins for `docker`
-  and `git`, one case per state of the service (off, built, build failed,
-  older image, not running).
+  and `git`, one case per state of the two services (off, built, build
+  failed, older image, not running, the page of this commit beside an older
+  or a missing live server, and the other way round): thirteen checks.
 - **On chat.gocosmos.org**, on 26 December 2026, the day it went online:
   - A build on the server, tried before the push, took 13 seconds. The
     deploy's health check read from the running container the name of this
@@ -412,6 +601,14 @@ With the commit `build.py` names, in the browser of the test harness
   of another size, another commit, an out directory that is not empty...)
   and leaves nothing behind. Its own check also stops a `scene.py` changed
   to hide a member on a porch, or to let one into a wall.
+- `build.py` refuses each of thirteen clients that are not the one pinned
+  (another version, a module that imports, loads or hands on another, that
+  runs text as code, that lacks what `voice.js` asks, a directory without
+  its licence...) and each of six wrong `rooms.json` (a map the world does
+  not have, an alias for a room id, a file that is not JSON, no file). The
+  client in the build is the fetched one byte for byte, less the 47 bytes of
+  the comment. `livekit.sh` refuses the package under another sum than the
+  one pinned, and writes nothing.
 
 Not tried: **a session WizardChat itself wrote**. That needs someone signed
 in to the chat: until a member has walked in under their name, that
@@ -419,6 +616,12 @@ WizardChat writes the shape read here rests on its script and on the forum
 view, which reads it so in production. Nor a real phone, nor a whole
 walk in Firefox (one step was). Valour's handheld controls (a D-pad it can
 show on phones) belong to its page, not to the engine, and are not here.
+
+Of meeting, talking and voice, not tried: **two people with a microphone and
+ears**. The sound was measured in the engine's graph, never heard, and a
+tone is not a voice (echo, noise and how far sixteen tiles feel are for
+people to say). Nor voice in Firefox, nor more than two members at once, nor
+a network that drops for longer than the proxy took to come back.
 
 A tab the browser hides stops its frames, and the player with them, as in
 Valour: the engine moves on `requestAnimationFrame`.
