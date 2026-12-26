@@ -39,17 +39,20 @@ const whole = (value) => Number.isInteger(value);
  *   start     { map, x, y, f }: where the player stands now
  *   on        what the page is told, each optional:
  *               welcome({ you, rooms, voice, speech, furniture })   the server knows the member
- *               people([{ userId, name, avatarUrl, x, y, facing }])   who else is on the map, at each change
+ *               people([{ userId, name, avatarUrl, x, y, facing, seat }])   who else is on the map, at each
+ *                                  change. seat: [piece, place] for one who sits, else null
  *               here(mapId)        the server has the member on that map
  *               said(userId)       someone on the map just wrote in its room
  *               rooms(rooms)       a manager linked a room to a map: the whole list again
  *               manager()          this member may link rooms
  *               furniture(change)  somebody furnished: { map, put, gone }
+ *               stand()            the player is on no seat any more: it was taken away
+ *               used(userId, piece)   someone on the map does something with that piece of furniture
  *               voice(answer)      the answer to askVoice
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
  * Returns { at(map, x, y, f), said(), askVoice(), speak(who, text), choices(), link(map, room), furnish(question),
- * stop(), has(id), face(id), name(id), state, info }.
+ * sit(map, piece, place), use(map, piece), stop(), has(id), face(id), name(id), state, info }.
  */
 export function goLive(session, { address, start, on = {} }) {
     const people = new Map();   // user id -> what the engine draws of them
@@ -200,9 +203,11 @@ export function goLive(session, { address, start, on = {} }) {
         if (!player || typeof player.id !== "string" || player.id === info?.you) return;
         if (!whole(player.x) || !whole(player.y)) return;
         const entry = meet(player.id);
+        const [piece, place] = Array.isArray(player.s) ? player.s : [];
         people.set(player.id, {
             userId: player.id, name: entry.name, avatarUrl: entry.avatarUrl,
             x: player.x, y: player.y, facing: whole(player.f) ? player.f : 0, buildingId: null,
+            seat: typeof piece === "string" && whole(place) ? [piece, place] : null,
         });
         changed();
     }
@@ -264,6 +269,12 @@ export function goLive(session, { address, start, on = {} }) {
         case "said":
             if (typeof message.id === "string") on.said?.(message.id);
             break;
+        case "stand":
+            on.stand?.();
+            break;
+        case "used":
+            if (typeof message.id === "string" && typeof message.piece === "string") on.used?.(message.id, message.piece);
+            break;
         case "voice":
             on.voice?.(message);
             break;
@@ -285,6 +296,7 @@ export function goLive(session, { address, start, on = {} }) {
         case "choices":
         case "link":
         case "furnish":
+        case "sit":
             if (whole(message.n)) answered(message.n, message);
             break;
         case "lost":
@@ -409,6 +421,10 @@ export function goLive(session, { address, start, on = {} }) {
         link: (map, room) => question({ t: "link", map, room }),
         /** Places, moves or removes a piece: { map, do, ... } as live.py takes it, a promise of {} or of { error }. */
         furnish: (change) => question({ t: "furnish", ...change }),
+        /** Sits the player on a place of a piece beside them, or on none with null: a promise of {} or of { error }. */
+        sit: (map, piece, place) => question({ t: "sit", map, id: piece, at: place }),
+        /** The player does something with that piece: the others are told. */
+        use: (map, piece) => send({ t: "use", map, id: piece }),
         stop() {
             over = true;
             clearTimeout(timer);

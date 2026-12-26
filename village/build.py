@@ -21,8 +21,10 @@ named below, with three changes:
     bushes lean with the wind (web/wind.js); whoever speaks in the room of a
     map without standing on it flies over it as a ghost, with what they say
     above them (web/ghosts.js); a picture sent there shows in the bubble of
-    whoever sent it (web/bubbles.js); and what was furnished on a map one
-    does not stand on is put there too (all in RULES)
+    whoever sent it (web/bubbles.js); what was furnished on a map one
+    does not stand on is put there too; and a click on a piece of furniture
+    tells the page, which walks the member up to it and sits them down
+    (web/objects.js, web/seats.js) (all in RULES)
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py), the tileset's definitions, and the
@@ -225,6 +227,67 @@ RULES = {
         "                (position.y + 0.35) * px - state.renderCameraY - px * 0.42 - verticalOffset, alpha,\n"
         "                index === visible.length - 1, wrapBubbleText) ?? "
         r"\g<words>", 1),
+    # onClick: a click means the house it is on, or the parcel. Here it may
+    # mean a piece of furniture as well, found as build mode finds it: the
+    # page then says what one can do with it (web/objects.js). The place of
+    # the click goes with it, on the canvas and on the map, in tiles, and how
+    # large a tile is drawn
+    "a click says which piece it is on": (
+        r"(?P<told>        await notifySelection\(state\);\n)(?P<drawn>        draw\(state\);\n    \};\n)",
+        r"\g<told>"
+        "        await invokeDotNet(state, \"OnObjectSelected\", building ? null : findBuildObjectAt(state, map, tileX, tileY)?.id ?? null,\n"
+        "            map.id, event.clientX - rect.left, event.clientY - rect.top, worldX / px, worldY / px, px);\n"
+        r"\g<drawn>", 1),
+    # setBuildMode: a piece is taken in hand by a click on it, the tool
+    # chosen before. The page may hand it over instead, chosen already
+    "the page can put a piece in hand": (
+        r"(?P<moving>            state\.build\.movingObject = )null;(?P<next>\n            state\.build\.selectionKey = )",
+        r"\g<moving>config?.moving ?? null;\g<next>", 1),
+    # The runtime: a step as a key makes it, for the page to walk the member
+    # up to what they clicked, and where one may stand
+    "the page can walk the player": (
+        r"(?P<before>            \}\n        \},\n)(?P<interact>        async interact\(\) \{\n)",
+        r"\g<before>"
+        "        walkable(x, y) {\n"
+        "            const map = getCurrentMap(state);\n"
+        "            return !!map && isWalkableTile(state, map, x, y);\n"
+        "        },\n"
+        "        step(direction) {\n"
+        "            if (state.destroyed || state.admin.enabled || state.build.enabled) return false;\n"
+        "            state.lastDirectionKey = direction;\n"
+        "            return queueMovement(state, direction);\n"
+        "        },\n"
+        r"\g<interact>", 1),
+    # Nobody sits in Valour's village. Who sits here, and where, is the
+    # page's to say (web/seats.js)
+    "the engine asks the page's script who sits": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { drawSeated, seatedAt } from "../seats.js";\n', 1),
+    # drawWorldSorted: the others, then the player. Whoever sits is drawn on
+    # the seat, before it or after it, and not on the tile they came from.
+    # For anyone else drawSeated draws nothing, and upstream's lines run
+    "a member who sits is drawn on the seat": (
+        r"(?P<each>    for \(const remote of state\.remotes\.values\(\)\) \{\n)(?P<stands>        drawables\.push\(\{\n            sort: remote\.renderY \+ 1,\n)",
+        r"\g<each>"
+        "        if (drawSeated(drawables, remote.userId, state.currentMapId, remote.renderX, remote.renderY, false,\n"
+        "            (x, y) => drawCharacter(ctx, state, px, x, y, remote, false),\n"
+        "            (x, y) => drawCharacterName(ctx, state, px, (x + 0.5) * px - state.renderCameraX,\n"
+        "                (y + 0.71) * px - state.renderCameraY, remote))) continue;\n"
+        r"\g<stands>", 1),
+    "the player who sits is drawn on the seat": (
+        r"    if \(player\) \{\n(?P<stands>        drawables\.push\(\{\n            sort: player\.renderY \+ 1,\n)",
+        "    if (player && !drawSeated(drawables, state.localAppearance.userId, state.currentMapId, player.renderX, player.renderY, player.moving,\n"
+        "        (x, y) => drawCharacter(ctx, state, px, x, y, state.localAppearance, true),\n"
+        "        (x, y) => drawCharacterName(ctx, state, px, (x + 0.5) * px - state.renderCameraX,\n"
+        "            (y + 0.71) * px - state.renderCameraY, state.localAppearance))) {\n"
+        r"\g<stands>", 1),
+    # resolveBubbleAnchor: what they say is shown above the seat
+    "what a seated member says is shown above the seat": (
+        r"return player \? \{ x: player\.renderX, y: player\.renderY \} : null;",
+        "return player ? seatedAt(localId, state.currentMapId, player.renderX, player.renderY) : null;", 1),
+    "what the others say on a seat, too": (
+        r"return \{ x: remote\.renderX, y: remote\.renderY \};",
+        "return seatedAt(remote.userId, state.currentMapId, remote.renderX, remote.renderY);", 1),
 }
 # Plants that lean with the wind: picture -> (tiles wide, tiles high, top,
 # rows, reach). The last three are of the picture itself, in its own pixels
@@ -428,13 +491,17 @@ def main():
     # What these rules call is the engine's own: a name changed upstream
     # would fit the rule and fail on the page, at the first ghost or picture
     for whose, names in (("ghosts'", ("loadTexture(state, url", "getBottomHudInset(state)")),
-                         ("pictures'", ("wrapBubbleText(ctx, text, maxWidth)",))):
+                         ("pictures'", ("wrapBubbleText(ctx, text, maxWidth)",)),
+                         ("seats'", ("drawCharacter(ctx, state, px, x, y, character, isLocalPlayer)",
+                                     "drawCharacterName(ctx, state, px, centerX, bottomY, character)",
+                                     "queueMovement(state, directionKey)", "isWalkableTile(state, map, tileX, tileY)",
+                                     "findBuildObjectAt(state, map, tileX, tileY)"))):
         called = [name for name in names if f"\nfunction {name}" not in text]
         check(not called, f"the engine has what the {whose} rule calls", ", ".join(called))
     files["engine/village.js"] = text
     # The names the rules above make the engine ask of the page's scripts
     for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
-                          ("bubbles.js", {"drawPictured"})):
+                          ("bubbles.js", {"drawPictured"}), ("seats.js", {"drawSeated", "seatedAt"})):
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
         check(asked <= has, f"web/{script} has what the engine asks of it", ", ".join(sorted(has)))
@@ -462,6 +529,9 @@ def main():
         check(not reason, f"{key} is the picture its swaying rows were read on", reason)
         if not reason:
             swaying[key] = {"top": said[2], "rows": said[3], "reach": said[4]}
+    # So are the seats, and what one does with the other pieces
+    wrong = scene.uses_refused(scene.Tileset(manifest))
+    check(not wrong, "the seats and what one does are of pieces of this manifest", "; ".join(wrong))
     picture = None   # the address of the atlas in the build, when there is art
     if art:
         print("art")

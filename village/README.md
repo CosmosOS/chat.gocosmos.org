@@ -65,7 +65,7 @@ the only part replaced here.
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
 | `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from. And three the engine asks: `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens. And four the engine asks: `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, has the lines a page shows said aloud, and keeps the furniture. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
@@ -75,12 +75,12 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 23
-  places, by sixteen rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 31
+  places, by twenty-four rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
-  any page. Four change what it does and ten add what it does not do: see
+  any page. Four change what it does and eighteen add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
@@ -200,6 +200,12 @@ at again with each newer commit: once Valour changes them, ours go.
   one drawn over the others, the empty corners of its picture included: a
   click on a chair near a tree removed the tree. One rule puts a piece that
   stands on that very tile first. The leaves are the tree's everywhere else.
+- **A click on a piece opens a box, and one sits.** In Valour's village a
+  click outside build mode is for houses and parcels, no piece does anything,
+  and nobody sits. Eight rules: a click says which piece it is on, the page
+  may put a piece in hand and make the player step, and whoever sits is drawn
+  on the seat with what they say above it (`web/seats.js`). See
+  [What one does with a piece](#what-one-does-with-a-piece).
 - **The fountain's water moves.** Nothing of Valour's village moves but its
   members: every object is one still picture. Here an object the atlas has
   frames of is drawn from the frame of the moment (two rules: the engine
@@ -535,6 +541,37 @@ A newer world of Valour's with other pieces keeps what still makes sense: an
 entry for a map, a piece or an id that is gone is left out, which the log
 says at the start, and is forgotten at the next change.
 
+### What one does with a piece
+
+A click on a piece, outside the panel, opens a small box above it:
+
+- **Sit**, on one of 31 kinds of chair, bench, sofa and stool. The member
+  walks up to it, then sits, on the free place nearest to the click. **Stand
+  up**, or a step, takes them off it.
+- Or what one does with such a thing: **Play** the piano, **Read** a book,
+  **Toss a coin** in the fountain. They walk up to it, and everyone on the map
+  reads it above their head, as an emote (*\* reads a book*). It changes
+  nothing and is not written in the room. 76 pieces have one, the 85 others
+  (rugs, tables, trees, lamps) do nothing.
+- **Move**: the piece is in hand, and the next click says where it goes.
+  Escape or **Cancel** lets go of it.
+- **Delete**, at once.
+
+The last two are those of the panel, by the same rules. A piece somebody sits
+on is neither moved nor deleted. A guest may only sit, and nobody sees them.
+A house keeps its own card.
+
+Someone who sits keeps the tile they came from: for the live server and for
+the engine they stand there, so nobody can furnish that tile, and the voice
+is heard from there. A seat is taken from a tile right beside it, by one
+member to a place, and the live server decides who. It is kept nowhere: a
+page that comes back after a lost connection asks for its seat again.
+
+What is a seat, how high one sits and whether its back hides them were read
+on LimeZu's pictures (`scene.py`, `SEATS`), as were what one does and its
+words (`ACTS`). The build refuses a list that names a piece the manifest no
+longer has. To add one, add a line there.
+
 ## Voice
 
 Each map has a call on LiveKit, the media server of the chat's voice rooms
@@ -829,6 +866,26 @@ With the commit `build.py` names, in the browser of the test harness
     which holds no error.
   - Not tried: a real phone, and what a member's page on the site shows, seen
     only through the server's log.
+- **What one does with a piece**, on 26 December 2026, on a copy of the stack
+  with a real Synapse:
+  - `live.py` alone: 43 checks (one member to a place, only from beside it, a
+    seat not taken away, a step or a door that ends it, a seat taken while
+    its removal is written, no end of questions). 16 copies with a rule taken
+    out: all caught. `seats.js` alone, under Node: 16 checks. What was checked
+    before still passes.
+  - Two members with a real mouse: both ends of a bench, each seen there by
+    the other; the bench under them neither moved nor deleted; a chair seen
+    from its back; the live server made again, and both sit where they sat.
+    A walk to a seat ended by a key. A coin in the fountain and a book, read
+    by their page as a bubble. A bench moved and a planter deleted, which the
+    other sees. The panel opened with a piece in hand.
+  - A guest: the box of a bench has **Sit** alone, the fountain has none.
+  - With a finger, at 390 pixels wide: sit, stand up, move, cancel.
+  - In LibreWolf 162, without a window, with a real mouse: sit, a step, a
+    bench carried and put back, Escape. The policy refuses nothing.
+  - The walk through the whole world: its 305 results.
+  - Not tried: on the site, a real phone, and each of the 31 seats in the
+    village itself (they were looked at one by one on the pictures).
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145
   members each; Synapse answers the OpenID question from inside the stack

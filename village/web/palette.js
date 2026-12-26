@@ -30,7 +30,7 @@ const TOUCHED = {
     Erase: "Tap a piece to remove it.",
 };
 // Why a piece was not placed, moved or removed (live.py)
-const NOT_DONE = {
+export const NOT_DONE = {
     refused: "You may not furnish this village.",
     unknown: "That piece is no longer there.",
     fixed: "Only furniture can be moved or removed.",
@@ -40,6 +40,7 @@ const NOT_DONE = {
     way: "That would block the way in.",
     desk: "That goes on a desk or a table.",
     loaded: "Something stands on it: take that away first.",
+    seated: "Somebody sits on it.",
     full: "This place holds no more furniture.",
     lost: "The village lost sight of you: close this and take a step.",
     "slow down": "Too fast: wait a moment.",

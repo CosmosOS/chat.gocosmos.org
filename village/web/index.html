@@ -53,6 +53,23 @@
             <div id="village-build-items" class="village-build-items" role="group" aria-label="Furniture"></div>
         </aside>
 
+        <!-- What one can do with the piece of furniture one clicked on, beside
+             it: objects.js fills it and places it -->
+        <div id="village-object" class="village-object" role="group" aria-labelledby="village-object-name" hidden>
+            <strong id="village-object-name"></strong>
+            <div class="village-object-do">
+                <button type="button" id="village-object-use" class="village-object-use">Sit</button>
+                <button type="button" id="village-object-move">Move</button>
+                <button type="button" id="village-object-delete" class="village-object-delete">Delete</button>
+            </div>
+            <p id="village-object-note" role="status" hidden></p>
+        </div>
+        <!-- While a piece is in hand, and what went wrong with one -->
+        <div id="village-hand" class="village-hand" hidden>
+            <span id="village-hand-note" role="status"></span>
+            <button type="button" id="village-hand-cancel" hidden>Cancel</button>
+        </div>
+
         <aside id="village-place" class="village-place" hidden>
             <strong id="village-place-name"></strong>
             <p id="village-place-hint"></p>

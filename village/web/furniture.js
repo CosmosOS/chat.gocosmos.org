@@ -76,6 +76,8 @@ export function makeFurniture(scene) {
         },
         /** Whether that is a piece of furniture on that map, and not its ground, a wall or a house. */
         has: (map, id) => shown.get(map)?.has(id) ?? false,
+        /** That piece as it is shown now, or null: another object once it was moved. */
+        piece: (map, id) => shown.get(map)?.get(id) ?? null,
         /** How many pieces a map shows. */
         count: (map) => shown.get(map)?.size ?? 0,
     };

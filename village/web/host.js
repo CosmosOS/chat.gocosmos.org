@@ -36,6 +36,8 @@ import * as ghosts from "./ghosts.js";
 import { keepPicture } from "./bubbles.js";
 import { makeFurniture } from "./furniture.js";
 import { makePalette } from "./palette.js";
+import { makeObjects } from "./objects.js";
+import * as seats from "./seats.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -53,6 +55,7 @@ const view = {
     live: null, people: 0, room: null, manager: false, voice: { state: "off", people: 0, mic: null, why: "", speaking: [] },
     speech: { offered: false, on: false, ready: false, saying: false },
     build: { offered: false, open: false, tool: null, item: null },
+    object: null,
 };
 
 function show(message) {
@@ -190,6 +193,8 @@ async function start() {
     let linking = null;         // the building whose room is being chosen, by its id
     const furniture = makeFurniture(scene);
     let palette = null;         // the panel one furnishes from, once the engine runs
+    let objects = null;         // what a click on a piece of furniture opens, as well
+    let uses = 0;               // counted, to tell their bubbles apart
 
     function drawPlace() {
         const building = find(view.mapId, "buildings", view.building);
@@ -769,6 +774,7 @@ async function start() {
     /** Everything that was changed since the world was built, over whatever is shown. */
     function furnish(maps) {
         for (const result of furniture.all(maps)) engine.applyBuildResult(result);
+        objects.changed();
     }
 
     function readyPalette() {
@@ -780,10 +786,43 @@ async function start() {
             on: {
                 change() {
                     Object.assign(view.build, { open: palette.opened, tool: palette.opened ? palette.tool : null, item: palette.item });
+                    // The panel has the engine now: nothing else is in hand
+                    if (palette.opened) {
+                        objects.close();
+                        objects.letGo();
+                    }
                     drawPlace();
                 },
             },
         });
+    }
+
+    // --- a piece one clicks on ---
+
+    function readyObjects() {
+        objects = makeObjects({
+            engine, scene, canvas, furniture, finger,
+            who: () => me?.userId,
+            where: () => ({ map: view.mapId, x: view.x, y: view.y }),
+            server: () => (view.build.offered ? live : null),
+            on: {
+                act: (piece, act) => showUse(me.userId, act),
+                change() {
+                    view.object = objects?.state ?? null;
+                },
+            },
+        });
+    }
+
+    /** Above their head, as the emotes of the room are written. */
+    function showUse(userId, act) {
+        engine.pushBubble(userId, "* " + act.said, "use-" + ++uses);
+    }
+
+    /** The others who sit are drawn on their seat. */
+    function seatOthers(list) {
+        seats.only([me?.userId, ...list.map((person) => person.userId)]);
+        for (const { userId, seat } of list) seats.seat(userId, seat && objects.placeOf(view.mapId, ...seat));
     }
 
     /** Whether the member may furnish: anyone the live server knows, where it can keep what they do. */
@@ -794,7 +833,12 @@ async function start() {
         palette.offer(view.build.offered);
         // Another tab has the village now. A connection that only dropped
         // comes back, and the panel stays for it
-        if (view.live === "elsewhere" || view.live === "refused") palette.close();
+        if (view.live === "elsewhere" || view.live === "refused") {
+            palette.close();
+            objects.drop();
+        }
+        // What the box offers is the server's to do
+        objects.close();
     }
 
     // --- the others ---
@@ -821,6 +865,13 @@ async function start() {
                 furniture(change) {
                     const result = furniture.change(change);
                     if (result) engine.applyBuildResult(result);
+                    objects.changed();
+                },
+                stand: () => objects.stood(),
+                used(userId, id) {
+                    const piece = furniture.piece(view.mapId, id);
+                    const act = piece && scene.buildCatalog.find((item) => item.key === piece.definitionKey)?.act;
+                    if (act && live?.has(userId)) showUse(userId, act);
                 },
                 manager() {
                     view.manager = true;
@@ -836,11 +887,13 @@ async function start() {
                     // Whoever walked onto the map is no longer a ghost on it
                     for (const person of list) ghosts.leave(person.userId);
                     engine.setPresences(list);
+                    seatOthers(list);
                     view.people = list.length;
                     drawMap();
                 },
                 here(mapId) {
                     voice?.follow(mapId);
+                    objects.again();
                 },
                 said() {
                     room?.watch.poke();
@@ -874,6 +927,7 @@ async function start() {
     // nothing here turns their tools on.
     const calls = {
         OnZoomChanged(percent) {
+            if (view.zoom !== null && view.zoom !== percent) objects?.close();
             view.zoom = percent;
             $("village-zoom-reset").textContent = percent + "%";
         },
@@ -881,6 +935,8 @@ async function start() {
         OnMapChanged(mapId, x, y) {
             Object.assign(view, { mapId, x, y, people: 0 });
             palette?.close();
+            objects?.drop();
+            objects?.moved();
             drawMap();
             live?.at(mapId, x, y, view.facing);
             openRoom();
@@ -889,6 +945,12 @@ async function start() {
         OnLocalMoved(x, y, facing, buildingId, mapId) {
             Object.assign(view, { x, y, facing, mapId });
             live?.at(mapId, x, y, facing);
+            objects?.moved();
+        },
+        // A click outside build mode: the piece it is on, or null. The place
+        // of the click on the canvas, then on the map in tiles, `size` pixels each
+        OnObjectSelected(objectId, mapId, left, top, x, y, size) {
+            objects?.select(objectId, mapId, { left, top, x, y, size });
         },
         OnBuildingSelected(buildingId, mapId) {
             view.building = buildingId;
@@ -900,7 +962,7 @@ async function start() {
         },
         // In build mode: a tile, with the piece on it or the one in hand
         OnBuildTileSelected(x, y, objectId) {
-            return palette?.chosen(x, y, objectId);
+            return objects?.carrying ? objects.put(x, y) : palette?.chosen(x, y, objectId);
         },
     };
     const host = {
@@ -953,6 +1015,7 @@ async function start() {
     // on a desktop. A real touch turns the joystick on in any case
     engine = cosmosVillage.engine = init("village-canvas", host, scene, finger);
     readyPalette();
+    readyObjects();
     changedFurniture.then((said) => {
         // Not over what the live server told since, which is newer
         if (said?.maps && !live?.info) furnish(said.maps);

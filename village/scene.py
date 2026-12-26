@@ -57,6 +57,59 @@ FOOTPRINTS = {
     "buildings.apartment-medium-grey": (6, 5),
 }
 
+# What one can sit on: key -> (lift, behind, places). Valour's manifest has
+# nothing of the kind, so this was read on LimeZu's pictures as it cuts them,
+# with a member's token drawn on each. `lift` is how far above the ground
+# they sit, in tiles; `behind`, whether the seat is seen from its back and
+# drawn over them; `places`, where on its ground, in tiles from its left, one
+# for each tile when it is None
+SEATS = {
+    "furniture.park-bench": (0.2, False, None),
+    **dict.fromkeys(("living.sofa.red", "living.sofa.amber", "living.sofa.linen", "living.sofa.slate",
+                     "living.armchair.linen", "living.armchair.slate"), (0.2, False, None)),
+    # Two tiles of ground for one person
+    **dict.fromkeys(("living.armchair.gold", "living.armchair.padded.linen", "living.armchair.rose"), (0.25, False, (0.5,))),
+    **dict.fromkeys(("living.chair.oak", "office.chair", "office.chair.light", "office.chair.dark", "office.chair.study",
+                     "office.chair.padded", "office.chair.blue.south", "office.chair.blue.east",
+                     "office.chair.blue.west"), (0.3, False, None)),
+    "office.chair.grey": (0.35, True, None),
+    **dict.fromkeys(("office.chair.blue.north", "office.chair.gold", "office.chair.rose"), (0.5, True, None)),
+    **dict.fromkeys(("kitchen.barstool.blue", "kitchen.barstool.cream", "kitchen.barstool.gold"), (0.5, False, None)),
+    **dict.fromkeys(("studio.stool.linen", "studio.stool.oak"), (0.35, False, None)),
+    **dict.fromkeys(("music.piano-bench", "living.ottoman.linen", "living.ottoman.oat"), (0.35, False, (0.5,))),
+}
+
+# What one can do with the others: how a key begins -> (the button, what is
+# then read above the member). The first that fits. A piece that is in
+# neither list can only be moved and removed
+ACTS = (
+    ("music.piano", "Play", "plays the piano"), ("music.keyboard", "Play", "plays the keyboard"),
+    ("music.guitar", "Play", "plays the guitar"), ("music.harp", "Play", "plays the harp"),
+    ("music.drums", "Play", "plays the drums"), ("music.microphone", "Sing", "sings"),
+    ("recreation.arcade", "Play", "plays the arcade machine"), ("recreation.pool-table", "Play", "plays pool"),
+    ("recreation.table-tennis", "Play", "plays table tennis"),
+    ("kitchen.coffee", "Have a coffee", "has a coffee"), ("kitchen.glass", "Drink", "has a drink"),
+    ("kitchen.plate.salad", "Eat", "eats a salad"), ("kitchen.plate.sandwich", "Eat", "eats a sandwich"),
+    ("kitchen.display", "Eat", "picks a pastry"), ("decor.fruit-basket", "Eat", "eats some fruit"),
+    ("kitchen.fridge", "Open", "looks in the fridge"),
+    *((key, "Cook", "is cooking") for key in ("kitchen.oven", "kitchen.microwave", "kitchen.rice-cooker", "kitchen.mixer",
+                                              "kitchen.blender", "kitchen.cutting-board")),
+    ("living.bookcase", "Read", "reads a book"), ("office.bookcase", "Read", "reads a book"),
+    ("office.study-desk", "Read", "reads a book"), ("office.monitor", "Type", "types on the computer"),
+    ("office.globe", "Spin", "spins the globe"), ("office.chalkboard", "Write", "writes on the board"),
+    ("office.presentation-screen", "Watch", "watches the screen"), ("office.lectern", "Speak", "takes the floor"),
+    ("office.copier", "Read", "reads the information kiosk"),
+    ("studio.easel", "Paint", "is painting"), ("studio.workbench", "Work", "works at the bench"),
+    ("bedroom.bed", "Rest", "takes a nap"), ("bedroom.bunk-bed", "Rest", "takes a nap"),
+    ("bathroom.sink", "Wash", "washes their hands"), ("bathroom.vanity", "Wash", "washes their hands"),
+    ("bathroom.laundry", "Wash", "does the laundry"), ("bathroom.washer", "Wash", "does the laundry"),
+    ("decor.stone-fountain", "Toss a coin", "tosses a coin in the fountain"),
+    ("civic.stone-fountain", "Toss a coin", "tosses a coin in the fountain"),
+    ("decor.stove", "Warm up", "warms up by the stove"),
+    ("garden.flowers", "Smell", "smells the flowers"), ("garden.planter", "Smell", "smells the flowers"),
+    ("commerce.market-stall", "Browse", "browses the stall"),
+)
+
 
 def field(item, name, default=None):
     """A field of the manifest, which is read in either capitalisation."""
@@ -179,6 +232,34 @@ def category(key):
     return "Nature" if "tree" in key else "Decor"
 
 
+def seat(key, definition):
+    """Where one sits on that piece, or None: how the page draws it."""
+    if key not in SEATS:
+        return None
+    lift, behind, places = SEATS[key]
+    return {"lift": lift, "behind": behind, "places": list(places or range(footprint(key, definition)[0]))}
+
+
+def act(key):
+    """What one does with that piece, or None. One sits on a seat."""
+    if key in SEATS:
+        return None
+    return next(({"label": label, "said": said} for start, label, said in ACTS if key.startswith(start)), None)
+
+
+def uses_refused(tileset):
+    """What SEATS and ACTS say that this manifest does not bear out."""
+    pieces = furniture(tileset)
+    wrong = [f"{key} is no piece" for key in SEATS if key not in pieces]
+    for key in SEATS.keys() & pieces.keys():
+        width, height = footprint(key, pieces[key])
+        if height != 1 or not all(0 <= place <= width - 1 for place in seat(key, pieces[key])["places"]):
+            wrong.append(f"{key} has a ground of {width} x {height}")
+        if pieces[key].layer != "Furniture":
+            wrong.append(f"{key} does not stand on the floor")
+    return sorted(wrong) + [f"nothing begins with {start}" for start, _, _ in ACTS if not any(key.startswith(start) for key in pieces)]
+
+
 def furniture(tileset):
     """The pieces one may furnish with, by key: every sprite but the
     buildings, which are places and not pieces."""
@@ -201,7 +282,8 @@ def catalog(tileset):
                       "x": d.x, "y": d.y, "width": d.width, "height": d.height,
                       "placementLayer": d.layer, "supportsItems": d.supports_items,
                       "footprintWidth": width, "footprintHeight": height,
-                      "blocksMovement": d.layer == "Furniture" and d.blocks_movement})
+                      "blocksMovement": d.layer == "Furniture" and d.blocks_movement,
+                      "seat": seat(key, d), "act": act(key)})
     return sorted(items, key=lambda item: (item["category"], item["name"], item["key"]))
 
 
@@ -462,7 +544,8 @@ def walk(world, tileset):
                   first of `clear`
 
     with the catalog: key -> its ground (w, h), its depth (z), whether a
-    surface piece may stand on it (holds) and the cells it blocks."""
+    surface piece may stand on it (holds), the cells it blocks, how many sit
+    on it (seats) and whether one does something with it (act)."""
     pieces = furniture(tileset)
     objects = {m["Id"]: [o for o in world["Objects"] if o["MapId"] == m["Id"]] for m in world["Maps"]}
     buildings = {m["Id"]: [b for b in world["Buildings"] if b["MapId"] == m["Id"]] for m in world["Maps"]}
@@ -491,6 +574,7 @@ def walk(world, tileset):
     return {"maps": maps, "catalog": {key: {
         "w": footprint(key, d)[0], "h": footprint(key, d)[1], "z": LAYERS[d.layer], "holds": d.supports_items,
         "cells": [list(cell) for cell in solid_cells(key, d)] if d.layer == "Furniture" and d.blocks_movement else [],
+        "seats": len((seat(key, d) or {"places": []})["places"]), "act": act(key) is not None,
     } for key, d in pieces.items()}}
 
 

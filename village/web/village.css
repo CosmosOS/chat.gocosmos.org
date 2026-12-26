@@ -67,7 +67,7 @@ html, body {
 }
 
 .village-brand, .village-account, .village-zoom, .village-place, .village-status, .village-movement-hint,
-.village-build, .village-build-open,
+.village-build, .village-build-open, .village-object, .village-hand,
 .village-chat-head, .village-chat-form, .village-chat-join {
     border: 1px solid var(--hud-line);
     border-radius: 10px;
@@ -363,6 +363,80 @@ button:focus-visible, .village-canvas:focus-visible {
     text-align: center;
 }
 
+/* What one can do with a piece, where it was clicked: objects.js places it */
+.village-object {
+    position: absolute;
+    z-index: 6;
+    box-sizing: border-box;
+    max-width: calc(100% - 16px);
+    padding: 8px;
+}
+
+.village-object strong {
+    display: block;
+    margin: 0 4px 6px;
+    font-size: 12px;
+}
+
+.village-object-do {
+    display: flex;
+    gap: 6px;
+}
+
+.village-object button {
+    flex: 1;
+    background: var(--field);
+    white-space: nowrap;
+}
+
+.village-object button:hover {
+    background: rgba(255, 255, 255, 0.13);
+}
+
+.village-object .village-object-use, .village-object .village-object-use:hover {
+    background: var(--accent);
+}
+
+.village-object .village-object-delete {
+    color: #ffb1a8;
+}
+
+.village-object button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.village-object p {
+    max-width: 230px;
+    margin: 6px 4px 0;
+    color: #ffb1a8;
+    font-size: 12px;
+}
+
+/* Under the bar of the window, in its middle */
+.village-hand {
+    position: absolute;
+    z-index: 6;
+    top: 76px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    padding: 7px 12px;
+}
+
+.village-hand [data-wrong] {
+    color: #ffb1a8;
+}
+
+.village-hand button {
+    background: var(--field);
+}
+
 /* The engine marks its canvas: walking waits, the pointer has a tool */
 .village-canvas.build-mode {
     cursor: crosshair;
@@ -387,6 +461,15 @@ button:focus-visible, .village-canvas:focus-visible {
 
     .village-window[data-building] .village-chat-composer {
         visibility: hidden;
+    }
+
+    /* Under the way into build mode, which is on the left */
+    .village-hand {
+        top: 118px;
+    }
+
+    .village-object button {
+        min-height: 38px;
     }
 
     /* The way into build mode is above it */

@@ -35,6 +35,10 @@ Then, in JSON, one object per message:
       do: move, id, x, y
       do: erase, id                       (furniture, in the welcome: all that was changed so far,
                                            {map: {put, gone}}, or null where nobody may furnish)
+    {t: sit, n, map, id, at}         ->   others on the map: {t: move, id, x, y, f, s: [id, at]}
+      id: a piece, or null to get up <-   {t: sit, n} or {t: sit, n, error}
+                                     <-   {t: stand}     that seat is gone
+    {t: use, map, id}                ->   others on the map: {t: used, id, piece}
                                      <-   {t: lost}      a move was not taken
                                      <-   {t: bye, why}  then the connection closes
 
@@ -85,6 +89,14 @@ before anybody is told, and each change is noted beside it with who made it
 (the same name, .log). Who is banned from the community's space may walk and
 not furnish: it is how a manager stops someone. A guest has no connection
 here, and reads the same with a plain GET of this address and ?furniture.
+
+Seats: a member sits on a piece that has room for one (scene.py, SEATS) from
+a tile beside it, one member to a place. They keep that tile, and nobody is
+stopped by them: a step from it takes them off the seat. Wherever a player
+is told of, `s` is the piece they sit on and the place on it. A piece
+somebody sits on is neither moved nor removed. What one does with the other
+pieces (ACTS) is told to those on the map and kept nowhere: the page has the
+words, the server only says who and with what.
 
 One member, one connection: a second one takes the place of the first.
 
@@ -706,6 +718,9 @@ class Connection:
         self.furnishes = Budget(30, 2)
         self.furnishing = False         # a change of the furniture is being made
         self.banned, self.banned_at = None, 0.0     # what the space last said of them
+        self.seat = None                # (piece id, place) while they sit: they keep the tile they came from
+        self.sits = Budget(8, 1)
+        self.uses = Budget(4, 0.5)
 
     def send(self, message):
         if self.closed:
@@ -927,6 +942,8 @@ class Village:
             map_id = connection.map
             if connection.closed or map_id is None or message.get("map") != map_id:
                 return "lost"
+            if message.get("do") in ("move", "erase") and self.seated(map_id, message.get("id")):
+                return "seated"
             people = {(other.x, other.y) for other in self.maps[map_id]}
             why, piece_id, piece = self.furniture.ask(map_id, message, people)
             if why:
@@ -937,6 +954,11 @@ class Village:
                 print(f"furniture: not kept: {type(error).__name__}: {error}", flush=True)
                 return "not kept"
             self.lay(map_id)
+            # Whoever sat down on it while it was being written
+            for other in self.seated(map_id, piece_id):
+                other.seat = None
+                other.send({"t": "stand"})
+                self.tell_others(other, {"t": "move", **self.where(other)})
             # Told while the next change waits: every page gets them in order
             self.counts["furnished"] += 1
             for other in list(self.members.values()):
@@ -953,7 +975,67 @@ class Village:
             count = sum(1 for user in users if self.space.may(self.levels, user)) if isinstance(users, dict) else 0
             print(f"links: the space is read, {count} accounts may link rooms", flush=True)
 
+    # --- what one does with a piece ---
+
+    def seated(self, map_id, piece_id):
+        """Who sits on that piece."""
+        return [other for other in self.maps[map_id] if other.seat and other.seat[0] == piece_id]
+
+    def piece_near(self, connection, message, reach):
+        """The piece of furniture a message names on the map of a member, and
+        why they cannot use it: "far" from more than `reach` tiles away."""
+        map_id, piece_id = connection.map, message.get("id")
+        if map_id is None or message.get("map") != map_id:
+            return None, "lost"
+        piece = self.furniture.pieces.get(map_id, {}).get(piece_id) if isinstance(piece_id, str) else None
+        if piece is None:
+            return None, "unknown"
+        size = self.furniture.catalog[piece.key]
+        away = (max(piece.x - connection.x, connection.x - (piece.x + size["w"] - 1), 0)
+                + max(piece.y - connection.y, connection.y - (piece.y + size["h"] - 1), 0))
+        return (piece, None) if away <= reach else (None, "far")
+
+    def sit(self, connection, message):
+        """On a seat beside them, or off it when they name none. A step takes
+        them off it too (place)."""
+        n = message.get("n")
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < 1 << 31:
+            return
+        why = self.sat(connection, message) if connection.sits.take() else "slow down"
+        connection.send({"t": "sit", "n": n, **({"error": why} if why else {})})
+
+    def sat(self, connection, message):
+        if message.get("id") is None:
+            if connection.seat:
+                connection.seat = None
+                self.tell_others(connection, {"t": "move", **self.where(connection)})
+            return None
+        piece, why = self.piece_near(connection, message, 1)
+        if why:
+            return why
+        at = message.get("at")
+        if not isinstance(at, int) or isinstance(at, bool) or not 0 <= at < self.furniture.catalog[piece.key].get("seats", 0):
+            return "unknown"
+        seat = (message["id"], at)
+        if any(other.seat == seat for other in self.others(connection)):
+            return "taken"
+        connection.seat = seat
+        self.tell_others(connection, {"t": "move", **self.where(connection)})
+        return None
+
+    def use(self, connection, message):
+        """Plays the piano, reads a book: the others are told, nothing is kept."""
+        piece, _ = self.piece_near(connection, message, 3)
+        if piece and self.furniture.catalog[piece.key].get("act") and connection.uses.take():
+            self.tell_others(connection, {"t": "used", "id": connection.user, "piece": message["id"]})
+
     # --- who stands where ---
+
+    @staticmethod
+    def where(member):
+        """What the others are told of where a member is: their tile, and the
+        seat they are on when they sit."""
+        return {"id": member.user, "x": member.x, "y": member.y, "f": member.f, **({"s": list(member.seat)} if member.seat else {})}
 
     def others(self, connection):
         return [other for other in self.maps.get(connection.map, ()) if other is not connection]
@@ -968,7 +1050,7 @@ class Village:
             return
         self.tell_others(connection, {"t": "leave", "id": connection.user})
         self.maps[connection.map].discard(connection)
-        connection.map = None
+        connection.map = connection.seat = None
         if connection.voice:
             room, connection.voice = connection.voice, None
             self.own(asyncio.ensure_future(self.out_of_call(room, connection.user)))
@@ -979,18 +1061,17 @@ class Village:
         if not walkable(self.world, map_id, x, y):
             return False
         if connection.map == map_id:
-            connection.x, connection.y, connection.f = x, y, f
-            self.tell_others(connection, {"t": "move", "id": connection.user, "x": x, "y": y, "f": f})
+            connection.x, connection.y, connection.f, connection.seat = x, y, f, None
+            self.tell_others(connection, {"t": "move", **self.where(connection)})
             return True
         self.leave(connection)
         connection.map, connection.x, connection.y, connection.f = map_id, x, y, f
         self.maps[map_id].add(connection)
-        self.tell_others(connection, {"t": "join", "id": connection.user, "x": x, "y": y, "f": f})
+        self.tell_others(connection, {"t": "join", **self.where(connection)})
         return True
 
     def here(self, connection, echo=None):
-        connection.send({"t": "here", "map": connection.map, "players": [
-            {"id": other.user, "x": other.x, "y": other.y, "f": other.f} for other in self.others(connection)],
+        connection.send({"t": "here", "map": connection.map, "players": [self.where(other) for other in self.others(connection)],
             **(echo or {})})
 
     def lost(self, connection, echo=None):
@@ -1193,6 +1274,10 @@ class Village:
                 self.about_links(connection, message)
             elif kind == "furnish":
                 self.about_furniture(connection, message)
+            elif kind == "sit":
+                self.sit(connection, message)
+            elif kind == "use":
+                self.use(connection, message)
             # Anything else is from a page newer than this server: let be
 
     async def serve(self, reader, writer):
