@@ -1063,6 +1063,12 @@ With the commit `build.py` names, in the browser of the test harness
     rest goes up by 28 pixels.
   - In LibreWolf 162, as a member: drawn as in Chromium. The walk gives its
     305 results.
+  - On chat.gocosmos.org, after the deploy: the 27 files served are byte
+    for byte those of a build here. The chat site answered 502 for some 8
+    seconds, Matrix never failed. As a guest, in Chromium: the hint, then
+    the bar, as measured here, the walk's 305 results, and the policy
+    refuses nothing. In LibreWolf 162, as a guest, a key press moves the
+    guest. A member's page there was not tried.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer
