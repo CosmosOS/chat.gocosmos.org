@@ -934,6 +934,19 @@ With the commit `build.py` names, in the browser of the test harness
     lines of about 2.5 s said to their end within nine seconds of the first
     key, and the page's policy refuses nothing.
   - The walk gives its 305 results on that page, as a member.
+  - On chat.gocosmos.org, after the deploy: the three containers carry this
+    commit's name, the 26 files served are byte for byte those of a build
+    here, and the `speech.js` served passes the 31 checks. As a guest, in
+    Chromium without and with WizardChat's worker in charge: no button,
+    nothing asked, the walk's 305 results, and the policy refuses nothing.
+    In LibreWolf 162, as a guest: drawn, and a key press moves the guest.
+    The chat site answered 502 for 12 seconds, Matrix never failed. Two
+    members stood in the village and came back by themselves: in the six
+    minutes that followed, 65 messages were written in the room of the
+    commons, 51 lines were said and 112 sounds handed to their pages, none
+    failed. Counted on the server: whether those pages play them over one
+    another is theirs to say, and a page open since before the deploy runs
+    the script it loaded until it is loaded again.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer
