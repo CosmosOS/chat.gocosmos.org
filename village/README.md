@@ -884,8 +884,16 @@ With the commit `build.py` names, in the browser of the test harness
   - In LibreWolf 162, without a window, with a real mouse: sit, a step, a
     bench carried and put back, Escape. The policy refuses nothing.
   - The walk through the whole world: its 305 results.
-  - Not tried: on the site, a real phone, and each of the 31 seats in the
-    village itself (they were looked at one by one on the pictures).
+  - On chat.gocosmos.org, after the deploy: the 34 files served are byte for
+    byte those of a build here with the server's atlas, and the 91 changes
+    members had made to the furniture are all kept. The chat site answered
+    502 for some 11 seconds, Matrix never failed. As a guest: the box of a
+    bench has **Sit** alone, they walk up and sit, a step takes them off it,
+    and the policy refuses nothing. In LibreWolf 162 the page opens and a key
+    press moves the guest.
+  - Not tried: on the site as a member (move, delete, being seen seated), a
+    real phone, and each of the 31 seats in the village itself (they were
+    looked at one by one on the pictures).
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145
   members each; Synapse answers the OpenID question from inside the stack
