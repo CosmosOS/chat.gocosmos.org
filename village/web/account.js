@@ -1,0 +1,197 @@
+/*
+ * Who the player is: the account the chat is signed in to, in this browser.
+ *
+ * The village has no sign-in of its own. On the chat's site it shares the
+ * browser's origin with WizardChat, which keeps its session in localStorage
+ * (wizardchat/forum-view.js reads it the same way). That text is read here,
+ * never written, and three things are taken from it: who (a Matrix user id),
+ * where (their homeserver) and the access token.
+ *
+ * The token is the member's whole account. Here it
+ *   - goes to the homeserver of its own session, in the Authorization header
+ *     of three requests (who am I, my profile, my picture), and nowhere
+ *     else: not into an address, a log, or anything the page keeps or shows
+ *   - is never renewed: a token the homeserver refuses makes a guest.
+ *     Renewing is the chat's to do, and a second renewal would sign it out
+ *
+ * Nothing here touches the page: host.js does. So this file also runs under
+ * Node, where it is tested.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+/** Where WizardChat keeps its accounts. Its key, not ours. */
+export const ACCOUNTS_KEY = "wizardchat.accounts";
+/** Where one signs in: the chat, at the root of the site the village is on. */
+export const CHAT = "/";
+/** The longest name drawn under a token, in characters. */
+export const NAME_LENGTH = 32;
+
+const ANSWER_MS = 10000;        // who am I and my profile, together
+const PICTURE_MS = 15000;
+const PICTURE_BYTES = 1 << 20;  // a thumbnail of 96 pixels is a few thousand
+const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const PICTURE_SIZE = 96;        // a size every Synapse has ready, cropped square
+
+const USER_ID = /^@[^\s:]+:[^\s]+$/u;
+const TOKEN = /^[\x21-\x7e]+$/;   // what a header can carry
+const MXC = /^mxc:\/\/([A-Za-z0-9.-]+(?::\d{1,5})?|\[[0-9A-Fa-f:.]+\](?::\d{1,5})?)\/([A-Za-z0-9_-]+)$/;
+// Not drawn, or drawn to mislead: controls, the marks that turn the
+// direction of text around, the space of no width. The joiners that scripts
+// and emoji need (U+200C, U+200D) stay
+const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu;
+
+const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * The address a session gives for its homeserver, as one to ask, or null.
+ * A token only travels encrypted: https, or this machine itself (a lab).
+ */
+export function homeserver(value) {
+    if (typeof value !== "string") return null;
+    let url;
+    try {
+        url = new URL(value);
+    } catch {
+        return null;
+    }
+    const here = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && here)) return null;
+    if (url.username || url.password || url.search || url.hash) return null;
+    return url.origin + url.pathname.replace(/\/+$/, "");
+}
+
+/**
+ * The session of the chat's active account, from the text it stores, or
+ * null. The shape is WizardChat's:
+ *   { active: <user id>, accounts: { <user id>: { session: { userId, accessToken, homeserverUrl } } } }
+ * Anything else is no session: a chat that changes its storage makes guests,
+ * not errors.
+ */
+export function sessionFrom(text) {
+    if (typeof text !== "string") return null;
+    let state;
+    try {
+        state = JSON.parse(text);
+    } catch {
+        return null;
+    }
+    if (!isObject(state) || typeof state.active !== "string" || !isObject(state.accounts)) return null;
+    if (!Object.hasOwn(state.accounts, state.active)) return null;
+    const session = state.accounts[state.active]?.session;
+    if (!isObject(session)) return null;
+    const { userId, accessToken } = session;
+    if (typeof userId !== "string" || userId.length > 255 || !USER_ID.test(userId)) return null;
+    if (typeof accessToken !== "string" || !TOKEN.test(accessToken)) return null;
+    const server = homeserver(session.homeserverUrl);
+    if (!server) return null;
+    return { userId, accessToken, homeserver: server };
+}
+
+/** The session the chat keeps in this browser, or null. */
+export function readSession(storage = globalThis.localStorage) {
+    try {
+        return sessionFrom(storage.getItem(ACCOUNTS_KEY));
+    } catch {
+        return null;    // a browser that keeps nothing for this site
+    }
+}
+
+/**
+ * The name drawn under a token: the display name, or the first part of the
+ * user id when there is none. A display name is whatever its owner typed,
+ * of any length, so it is cleaned and cut here.
+ */
+export function shownName(displayName, userId) {
+    const clean = (value) => (typeof value === "string" ? value : "")
+        .replace(/\s+/gu, " ").replace(UNSEEN, "").replace(/ {2,}/g, " ").trim();
+    const name = clean(displayName) || clean(String(userId).slice(1).split(":")[0]) || "?";
+    const letters = Array.from(name);
+    return letters.length <= NAME_LENGTH ? name : letters.slice(0, NAME_LENGTH - 1).join("").trimEnd() + "…";
+}
+
+/**
+ * Where a homeserver hands out a small picture of something it stores
+ * (`mxc://server/id`), or null for anything else. A profile's picture is an
+ * address its owner chose: only that form is ever asked for, and only of
+ * the homeserver.
+ */
+export function thumbnail(server, mxc) {
+    const parts = typeof mxc === "string" ? MXC.exec(mxc) : null;
+    if (!parts) return null;
+    return `${server}/_matrix/client/v1/media/thumbnail/${parts[1]}/${parts[2]}`
+        + `?width=${PICTURE_SIZE}&height=${PICTURE_SIZE}&method=crop`;
+}
+
+/** One request to the session's homeserver, with its token. The only place the token is used. */
+function ask(session, address, options) {
+    return fetch(address, {
+        ...options,
+        headers: { Authorization: "Bearer " + session.accessToken },
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        // A homeserver answers these itself. An answer that sends elsewhere
+        // is not followed, with or without the token
+        redirect: "error",
+    });
+}
+
+/** The address of the member's picture, for an image to load, or null. Never fails. */
+async function picture(session, mxc, timeout) {
+    const address = thumbnail(session.homeserver, mxc);
+    if (!address) return null;
+    try {
+        const response = await ask(session, address, { signal: AbortSignal.timeout(timeout) });
+        if (!response.ok || Number(response.headers.get("Content-Length")) > PICTURE_BYTES) return null;
+        const blob = await response.blob();
+        const type = blob.type.split(";")[0].trim().toLowerCase();
+        if (!PICTURE_TYPES.includes(type) || blob.size === 0 || blob.size > PICTURE_BYTES) return null;
+        return URL.createObjectURL(blob);
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Who the homeserver says a session is.
+ *
+ *   { state: "guest" }         no session
+ *   { state: "refused" }       a session the homeserver does not accept
+ *   { state: "unreachable" }   a session, and no answer about it
+ *   { state: "member", userId, name, avatar }
+ *
+ * `avatar` is a promise of the address of their picture, or of null: the
+ * name does not wait for it. Never fails.
+ */
+export async function identify(session, { answer = ANSWER_MS, pictureWait = PICTURE_MS } = {}) {
+    if (!session) return { state: "guest" };
+    const signal = AbortSignal.timeout(answer);
+    const client = session.homeserver + "/_matrix/client/v3";
+    let who;
+    try {
+        const response = await ask(session, client + "/account/whoami", { signal, cache: "no-store" });
+        if (response.status === 401 || response.status === 403) return { state: "refused" };
+        if (!response.ok) return { state: "unreachable" };
+        who = await response.json();
+    } catch {
+        return { state: "unreachable" };
+    }
+    // The storage names one account and the token belongs to another
+    if (!isObject(who) || who.user_id !== session.userId) return { state: "refused" };
+
+    let profile = {};
+    try {
+        const response = await ask(session, client + "/profile/" + encodeURIComponent(session.userId),
+            { signal, cache: "no-store" });
+        const body = response.ok ? await response.json() : null;
+        if (isObject(body)) profile = body;
+    } catch {
+        // A member whose profile did not come is a member all the same
+    }
+    return {
+        state: "member",
+        userId: session.userId,
+        name: shownName(profile.displayname, session.userId),
+        avatar: picture(session, profile.avatar_url, pictureWait),
+    };
+}

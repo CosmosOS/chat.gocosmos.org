@@ -1,0 +1,7 @@
+# What build.py writes, and the checkout of Valour it reads
+dist/
+upstream/
+# The artwork is bought, and may not be handed on: never in this repository
+art/
+*.png
+*.vtex.bin

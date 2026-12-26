@@ -1,0 +1,554 @@
+#!/usr/bin/env python3
+"""Builds the scene the village engine draws, from a world and its tileset.
+
+    scene.py <world.json> <tileset.json> [name]         the scene, on stdout
+
+The engine (Valour's village runtime, see README.md) is given one "scene":
+every map with its ground, objects, buildings, plots and portals, and the
+local player. In Valour the server builds it from its database
+(VillageWorldService.BuildSceneAsync). This is that function and the parts of
+VillageCollisionService it needs, for a world kept as JSON in the shape of
+Valour's bundled default (Database/Seeds/Villages/default-world-v1.json).
+
+Kept apart from any server on purpose: the same functions answer "may this
+member step on this tile" once positions go through a server.
+
+Not ported: the build catalog (terrains, brushes, furniture), so the scene
+says the member may edit nothing, and map chunks, which the bundled world
+does not use (a world that has some is refused rather than walked through).
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+import json
+import sys
+from collections import deque
+
+TILESET = "exterior-tileset-0"     # the only tileset the collision rules know
+WALL_FRAMES = 47
+EMPTY, SOLID, DOOR = "empty", "solid", "door"
+OUTDOOR, INTERIOR = 0, 1           # VillageMapType
+AUTO_ROOM = 2                      # VillageVoiceMode: a room made on demand
+
+# VillageObjectGeometry: the ground an object stands on when its definition
+# does not say. A tree is drawn upward from a small footprint.
+FOOTPRINTS = {
+    **dict.fromkeys(("small-tree", "small-tree.with-grass", "small-tree-planter",
+                     "small-tree-planter.square"), (2, 1)),
+    **dict.fromkeys(("trees.large-tree", "trees.large-tree.with-grass",
+                     "trees.large-tree-planter", "large-tree-planter.square"), (3, 1)),
+    "furniture.park-bench": (2, 1),
+    "decor.stone-fountain": (2, 2),
+    **dict.fromkeys(("garden.flowers.white", "garden.flowers.pink", "garden.flowers.red",
+                     "garden.planter.white", "garden.planter.yellow", "garden.planter.pink"), (2, 1)),
+    "commerce.market-stall": (2, 1),
+    **dict.fromkeys(("buildings.house-medium", "buildings.house-medium.brown",
+                     "buildings.house-medium.blue"), (8, 5)),
+    "buildings.police-station.blue": (7, 5),
+    "buildings.apartment-medium-brown": (6, 4),
+    "buildings.apartment-small-brown": (6, 4),
+    "buildings.apartment-tall-brown": (7, 5),
+    "buildings.apartment-medium-grey": (6, 5),
+}
+
+
+def field(item, name, default=None):
+    """A field of the manifest, which is read in either capitalisation."""
+    if name in item:
+        return item[name]
+    return item.get(name[0].lower() + name[1:], default)
+
+
+def number(item, name, default=0):
+    value = field(item, name)
+    return value if isinstance(value, int) and not isinstance(value, bool) else default
+
+
+def state_of(cell):
+    """VillageCollisionState: a cell of a definition's mask, as a state name."""
+    if cell is True:
+        return SOLID
+    if cell is False or cell is None:
+        return EMPTY
+    if isinstance(cell, (int, float)):
+        return EMPTY if cell == 0 else SOLID
+    if not isinstance(cell, str):
+        return SOLID
+    name = cell.strip().lower()
+    if name in ("", "false", "0", "none"):
+        return EMPTY
+    if name in ("true", "1", "blocked"):
+        return SOLID
+    return name
+
+
+def blocks(state):
+    """A state nobody defined blocks, so a new one cannot be walked through."""
+    return state not in (EMPTY, DOOR)
+
+
+class Definition:
+    """What the manifest says of one sprite or tile."""
+
+    def __init__(self, item):
+        self.key = field(item, "Key")
+        self.name = field(item, "Name") or self.key
+        self.kind = field(item, "Kind") or "Tile"
+        self.width = max(1, number(item, "Width"))
+        self.height = max(1, number(item, "Height"))
+        self.states = [state_of(cell) for cell in field(item, "Collision")]
+        self.footprint_width = number(item, "FootprintWidth")
+        self.footprint_height = number(item, "FootprintHeight")
+
+    @property
+    def blocks_movement(self):
+        return any(blocks(state) for state in self.states)
+
+
+class Tileset:
+    def __init__(self, manifest):
+        if manifest.get("format") != "valour.tileset" or manifest.get("version") != 1:
+            raise ValueError("not a version 1 valour.tileset manifest")
+        self.definitions = {}
+        for item in manifest.get("definitions") or []:
+            usable = (isinstance(field(item, "Key"), str) and field(item, "Key")
+                      and isinstance(field(item, "Width"), int) and isinstance(field(item, "Height"), int)
+                      and isinstance(field(item, "Collision"), list))
+            if usable:
+                self.definitions[field(item, "Key")] = Definition(item)
+        self.wall_sets = [wall_set(item) for item in manifest.get("wallSets") or []
+                          if valid_wall_key(field(item, "Key"))]
+        self.wall_sets.sort(key=lambda w: w["name"])
+        # Whose artwork the picture is. Only when there is a picture: a
+        # village of plain shapes shows nobody's art
+        self.credits = [{"name": c.get("name") or "", "author": c.get("author") or "", "url": c.get("url") or ""}
+                        for c in manifest.get("credits") or [] if isinstance(c, dict)] if manifest.get("image") else []
+
+    def get(self, tileset_key, key):
+        """A definition, for a map that uses the tileset these rules are for."""
+        return self.definitions.get(key) if tileset_key == TILESET and key else None
+
+    def footprint(self, key):
+        return footprint(key, self.definitions.get(key))
+
+
+def footprint(key, definition):
+    """The ground an object occupies, which can be less than its drawing."""
+    if definition and definition.footprint_width > 0 and definition.footprint_height > 0:
+        return (min(max(definition.footprint_width, 1), definition.width),
+                min(max(definition.footprint_height, 1), definition.height))
+    return FOOTPRINTS.get(key, (1, 1))
+
+
+def valid_wall_key(key):
+    return (isinstance(key, str) and 0 < len(key) <= 64 and bool(key.strip())
+            and all(c.isascii() and (c.isalnum() or c in ".-_") for c in key))
+
+
+def wall_set(item):
+    preview = number(item, "PreviewFrame", -1)
+    return {
+        "layout": "RoomBuilder" if field(item, "Layout") == "RoomBuilder" else "Blob47",
+        "key": field(item, "Key"),
+        "name": field(item, "Name") or field(item, "Key"),
+        "imageUrl": field(item, "Image") or "",
+        "tileSize": max(1, number(item, "TileSize")),
+        "originX": max(0, number(item, "OriginX")),
+        "originY": max(0, number(item, "OriginY")),
+        "columns": max(1, number(item, "Columns")),
+        "rows": max(1, number(item, "Rows")),
+        "frameCount": WALL_FRAMES,
+        "previewFrame": preview if 0 <= preview < WALL_FRAMES else 46,
+        "topColor": field(item, "TopColor") or "#c9d5cf",
+        "faceColor": field(item, "FaceColor") or "#758782",
+    }
+
+
+def building_cells(definition, width, height):
+    """The cells of a building's footprint that block, from the bottom rows of
+    its sprite's mask. A building without a known sprite blocks all of it."""
+    cells = []
+    for y in range(height):
+        for x in range(width):
+            row = y + (definition.height if definition else height) - height
+            index = row * (definition.width if definition else width) + x
+            if (definition is None or x >= definition.width or row < 0
+                    or index >= len(definition.states) or blocks(definition.states[index])):
+                cells.append((x, y))
+    return cells
+
+
+def door_offsets(definition, width, height):
+    """Where the doors of a sprite fall inside a footprint of that size."""
+    if definition is None:
+        return []
+    origin_y = max(1, height) - definition.height
+    doors = []
+    for index in range(min(len(definition.states), definition.width * definition.height)):
+        if definition.states[index] != DOOR:
+            continue
+        x, y = index % definition.width, origin_y + index // definition.width
+        if 0 <= x < width and 0 <= y < height:
+            doors.append((x, y))
+    return doors
+
+
+def facade_cells(definition, width, height):
+    """The cells of a building's ground that its mask leaves free on the rows
+    of its doors, and above them. They block here.
+
+    Not Valour's, which lets a member walk there. A door is drawn on the
+    front wall, so its rows are that wall's: what the mask leaves free beside
+    it is inside the wall, where the building's picture hides whoever stands.
+    The medium house has ten such cells, around its door and under its
+    windows. The ground in front of the wall, a porch and its steps, starts
+    on the row below."""
+    doors = set(door_offsets(definition, width, height))
+    if not doors:
+        return []
+    blocked = set(building_cells(definition, width, height))
+    return [(x, y) for y in range(max(y for _, y in doors) + 1) for x in range(width)
+            if (x, y) not in blocked and (x, y) not in doors]
+
+
+def front_row(definition, width, height):
+    """The first row of a building's ground, counted from its top, that has a
+    cell to stand on: a porch, a step. A door is not one, it leads in.
+    `height` for a building whose ground all blocks.
+
+    Not Valour's. The engine draws whatever stands in the order of the bottom
+    of its ground, a building included, so a member on the porch of a house
+    was drawn before the house and hidden by it. A building is given this row
+    as its depth instead (build.py, "a building is drawn behind who stands on
+    its ground")."""
+    blocked = set(building_cells(definition, width, height)) | set(facade_cells(definition, width, height))
+    doors = set(door_offsets(definition, width, height))
+    for y in range(height):
+        if any((x, y) not in blocked and (x, y) not in doors for x in range(width)):
+            return y
+    return height
+
+
+def front_y(tileset, tileset_key, building):
+    """The row of the map from which whoever stands is in front of a building
+    (see front_row). Never its first row: a member on the row above the
+    building is behind it."""
+    sprite = tileset.get(tileset_key, building.get("SpriteKey") or "")
+    return building["Y"] + max(1, front_row(sprite, building["Width"], building["Height"]))
+
+
+class CollisionMap:
+    """Where a member can stand on one map (VillageCollisionMap.Build)."""
+
+    def __init__(self, tileset, world_map, objects, buildings):
+        self.width, self.height = world_map["Width"], world_map["Height"]
+        self.blocked = set()
+        self.facades = set()    # among them, the cells facade_cells adds to Valour's
+        own = world_map.get("TilesetKey")
+        # A map on another tileset has no masks: its objects block their footprint
+        definitions = tileset.definitions if own == TILESET else {}
+        for item in objects:
+            if not item.get("BlocksMovement"):
+                continue
+            key = item["DefinitionKey"]
+            definition = definitions.get(key)
+            width, height = footprint(key, definition)
+            if key.lower().startswith("buildings."):
+                for x, y in building_cells(definition, width, height):
+                    self.blocked.add((item["X"] + x, item["Y"] + y))
+                self.facades.update((item["X"] + x, item["Y"] + y) for x, y in facade_cells(definition, width, height))
+            elif definition and definition.blocks_movement:
+                origin_y = item["Y"] + max(1, height) - definition.height
+                for index in range(min(len(definition.states), definition.width * definition.height)):
+                    if blocks(definition.states[index]):
+                        self.blocked.add((item["X"] + index % definition.width,
+                                          origin_y + index // definition.width))
+            else:
+                for y in range(item["Y"], item["Y"] + max(0, height)):
+                    for x in range(item["X"], item["X"] + max(0, width)):
+                        self.blocked.add((x, y))
+        for building in buildings:
+            definition = definitions.get(building.get("SpriteKey") or "")
+            for x, y in building_cells(definition, building["Width"], building["Height"]):
+                self.blocked.add((building["X"] + x, building["Y"] + y))
+            self.facades.update((building["X"] + x, building["Y"] + y)
+                                for x, y in facade_cells(definition, building["Width"], building["Height"]))
+            for x, y in entrances(tileset, own, building)[0]:
+                self.blocked.discard((x, y))
+        # After the doors: a door of one building is never a wall of another
+        self.facades -= {door for b in buildings for door in entrances(tileset, own, b)[0]}
+        self.blocked |= self.facades
+
+    def walkable(self, x, y):
+        return 0 <= x < self.width and 0 <= y < self.height and (x, y) not in self.blocked
+
+
+def entrances(tileset, tileset_key, building):
+    """A building's door tiles on its map, and the one an exit leads back to:
+    the lowest, then the nearest to the middle."""
+    offsets = door_offsets(tileset.get(tileset_key, building.get("SpriteKey") or ""),
+                           building["Width"], building["Height"])
+    if not offsets:
+        legacy = (building["DoorX"], building["DoorY"])
+        return [legacy], legacy
+    doors = [(building["X"] + x, building["Y"] + y) for x, y in offsets]
+    primary = sorted(doors, key=lambda d: (-d[1], abs((d[0] - building["X"] + 0.5) - building["Width"] / 2)))[0]
+    return doors, primary
+
+
+def return_tile(tileset, world_map, collision, entrance, buildings):
+    """Where someone who leaves a building arrives: the nearest walkable tile
+    in front of its door that is not a door itself."""
+    doors = {door for b in buildings for door in entrances(tileset, world_map.get("TilesetKey"), b)[0]}
+    seen, queue = {entrance}, deque([entrance])
+    while queue:
+        x, y = queue.popleft()
+        for step in ((x, y + 1), (x - 1, y), (x + 1, y), (x, y - 1)):
+            if not collision.walkable(*step) or step in seen:
+                continue
+            seen.add(step)
+            if step not in doors:
+                return step
+            queue.append(step)
+    return world_map["SpawnX"], world_map["SpawnY"]
+
+
+def unreachable(world, tileset):
+    """What a member could not walk to, map by map, from the tile where the
+    map is entered: the door of each building, and for a map whose entry is
+    walled in, anything at all. Empty for a world that holds together."""
+    shut = []
+    for m in world["Maps"]:
+        objects = [o for o in world["Objects"] if o["MapId"] == m["Id"]]
+        buildings = [b for b in world["Buildings"] if b["MapId"] == m["Id"]]
+        collision = CollisionMap(tileset, m, objects, buildings)
+        spawn = (m["SpawnX"], m["SpawnY"])
+        seen, queue = {spawn}, deque([spawn])
+        while queue:
+            x, y = queue.popleft()
+            for step in ((x, y + 1), (x - 1, y), (x + 1, y), (x, y - 1)):
+                if collision.walkable(*step) and step not in seen:
+                    seen.add(step)
+                    queue.append(step)
+        if not collision.walkable(*spawn) or len(seen) < 2:
+            shut.append(f"{m['Name']}: nowhere to go from where it is entered")
+        for building in buildings:
+            if entrances(tileset, m.get("TilesetKey"), building)[1] not in seen:
+                shut.append(f"{m['Name']}: the door of {building['Name']}")
+    return shut
+
+
+def hidden_ground(world, tileset):
+    """Where a member could stand on the ground of a building and not be
+    seen: drawn behind it, or inside its front wall (on a row of its doors or
+    above). Empty when front_y and facade_cells are right: this asks the
+    collision map and the doors, which neither of them is given."""
+    hidden = []
+    for m in world["Maps"]:
+        buildings = [b for b in world["Buildings"] if b["MapId"] == m["Id"]]
+        if not buildings:
+            continue
+        collision = CollisionMap(tileset, m, [o for o in world["Objects"] if o["MapId"] == m["Id"]], buildings)
+        doors = {door for b in buildings for door in entrances(tileset, m.get("TilesetKey"), b)[0]}
+        for building in buildings:
+            front = front_y(tileset, m.get("TilesetKey"), building)
+            own = entrances(tileset, m.get("TilesetKey"), building)[0]
+            sprite = tileset.get(m.get("TilesetKey"), building.get("SpriteKey") or "")
+            # The rows of its wall: those of the doors its picture shows
+            wall = max(y for _, y in own) if door_offsets(sprite, building["Width"], building["Height"]) else -1
+            for y in range(building["Y"], building["Y"] + building["Height"]):
+                for x in range(building["X"], building["X"] + building["Width"]):
+                    if not collision.walkable(x, y) or (x, y) in doors:
+                        continue
+                    # The engine gives a member on row y the depth y + 1, and
+                    # draws them after a building of that same depth
+                    if y + 1 < front:
+                        hidden.append(f"{building['Name']} ({x}, {y}) behind it")
+                    elif y <= wall:
+                        hidden.append(f"{building['Name']} ({x}, {y}) in its wall")
+    return hidden
+
+
+def ident(value):
+    """Ids reach the engine as text: Valour's do not fit a JavaScript number."""
+    return None if value is None else str(value)
+
+
+def point(xy):
+    return {"x": xy[0], "y": xy[1]}
+
+
+def build_scene(world, tileset, member, title="Village", rooms=None):
+    """The scene for one member.
+
+    member: {"id", "name", "avatarUrl"}; the id is whatever names a person
+    (a Matrix user id), the engine only compares it.
+    rooms: world channel id -> {"id", "name", "type", "chatId", "chatName"},
+    the room a linked building opens. A building without one gets a room made
+    on demand, as upstream does.
+    """
+    if world.get("Chunks"):
+        raise NotImplementedError("this world has map chunks, which are not ported")
+    rooms = rooms or {}
+    maps = world["Maps"]
+    by_map = lambda items, m: [x for x in items if x["MapId"] == m["Id"]]
+    collisions = {m["Id"]: CollisionMap(tileset, m, by_map(world["Objects"], m), by_map(world["Buildings"], m))
+                  for m in maps}
+    outdoor = next((m for m in maps if m["MapType"] == OUTDOOR), maps[0])
+    scene = {
+        "planetId": "0",
+        "localMemberId": member["id"],
+        "canManageVillage": False,
+        "planetName": title,
+        "title": title,
+        "subtitle": "",
+        "currencySymbol": "",
+        "currencyShortCode": "",
+        "currencyDecimalPlaces": 0,
+        "defaultChatChannelId": None,
+        "defaultChatChannelName": None,
+        "startingMapId": ident(outdoor["Id"]),
+        "maps": [],
+        "characters": [{
+            "userId": member["id"],
+            "name": member.get("name") or "You",
+            "mapId": ident(outdoor["Id"]),
+            "x": outdoor["SpawnX"],
+            "y": outdoor["SpawnY"],
+            "isLocalPlayer": True,
+            "avatarUrl": member.get("avatarUrl") or "",
+            "accentColor": "#2d73d5",
+        }],
+        "buildCatalogImageUrl": "",
+        "buildCatalogTileSize": 16,
+        "buildCatalog": [],
+        "buildTerrains": [],
+        "buildBrushes": [],
+        "buildWallSets": tileset.wall_sets,
+        # Not the engine's: the page names the artist (web/host.js)
+        "artCredits": tileset.credits,
+    }
+    for m in maps:
+        is_outdoor = m["MapType"] == OUTDOOR
+        out = {
+            "id": ident(m["Id"]),
+            "name": m["Name"],
+            "mapKind": "Outdoor" if is_outdoor else "Interior",
+            "width": m["Width"],
+            "height": m["Height"],
+            "tileSize": m["TileSize"],
+            "backgroundColor": "#9fcf81" if is_outdoor else "#d8c9a8",
+            "accentColor": "#5d8f4c",
+            "baseTileTextureUrl": None,
+            "baseTileDefinitionKey": "grass.short-grass" if is_outdoor else "floor.oak",
+            "tilesetKey": m.get("TilesetKey"),
+            "canEdit": False,
+            "parentBuildingId": ident(m.get("ParentBuildingId")),
+            "spawnTile": {"x": m["SpawnX"], "y": m["SpawnY"]},
+            "plots": [],
+            "groundTiles": [],
+            "decorations": [],
+            "buildings": [],
+            # Not Valour's: the cells inside a front wall (facade_cells). The
+            # engine blocks what a map lists here
+            "blockedTiles": [{"x": x, "y": y, "width": 1, "height": 1}
+                             for x, y in sorted(collisions[m["Id"]].facades, key=lambda c: (c[1], c[0]))],
+            "portals": [],
+        }
+        for plot in by_map(world["Plots"], m):
+            out["plots"].append({
+                "id": ident(plot["Id"]),
+                "name": plot["Name"],
+                "ownerMemberId": None,
+                "ownerName": None,
+                "isOwnedByLocalMember": False,
+                "canEdit": False,
+                "editMode": plot.get("EditMode", 0),
+                "forSale": bool(plot.get("ForSale")),
+                "price": plot.get("Price", 0),
+                "x": plot["X"], "y": plot["Y"], "width": plot["Width"], "height": plot["Height"],
+                "borderColor": "#5d8f4c",
+                "fillColor": "#00000000",
+            })
+        for item in by_map(world["Objects"], m):
+            width, height = tileset.footprint(item["DefinitionKey"])
+            decoration = {
+                "id": ident(item["Id"]),
+                "kind": item["DefinitionKey"],
+                "definitionKey": item["DefinitionKey"],
+                "x": item["X"], "y": item["Y"], "width": width, "height": height,
+                "zIndex": item["ZIndex"],
+                "color": "#4e7a43",
+                "textureUrl": None,
+                "blocksMovement": bool(item.get("BlocksMovement")),
+                "rotation": item.get("Rotation", 0),
+                "ownerMemberId": None,
+                "isOwnedByLocalMember": False,
+            }
+            out["groundTiles" if item["ZIndex"] < 0 else "decorations"].append(decoration)
+        for building in by_map(world["Buildings"], m):
+            doors, primary = entrances(tileset, m.get("TilesetKey"), building)
+            room = rooms.get(building.get("ChannelId"))
+            sprite = tileset.get(m.get("TilesetKey"), building.get("SpriteKey") or "")
+            out["buildings"].append({
+                "id": ident(building["Id"]),
+                "name": building["Name"],
+                "x": building["X"], "y": building["Y"],
+                "width": building["Width"], "height": building["Height"],
+                # Not Valour's: from which row whoever stands is in front of it
+                "frontY": front_y(tileset, m.get("TilesetKey"), building),
+                "color": "#d7c29d",
+                "roofColor": "#8d6049",
+                "hint": building.get("Description") or "",
+                "spriteKey": building.get("SpriteKey"),
+                "interiorMapId": ident(building.get("InteriorMapId")),
+                "channelId": room["id"] if room else None,
+                "channelName": room.get("name") if room else None,
+                "chatChannelId": room.get("chatId") if room else None,
+                "chatChannelName": room.get("chatName") if room else None,
+                "channelType": room.get("type") if room else None,
+                "voiceMode": building.get("VoiceMode", 0) if room else AUTO_ROOM,
+                "ownerMemberId": None,
+                "ownerName": None,
+                "isOwnedByLocalMember": False,
+                "forSale": bool(building.get("ForSale")),
+                "price": building.get("Price", 0),
+                "entranceTile": point(primary),
+                "entranceTiles": [point(d) for d in doors],
+                "collisionRects": [{"x": building["X"] + x, "y": building["Y"] + y, "width": 1, "height": 1}
+                                   for x, y in building_cells(sprite, building["Width"], building["Height"])],
+            })
+        # The way out of an interior: its spawn tile leads back to the door
+        parent = next((b for b in world["Buildings"] if b["Id"] == m.get("ParentBuildingId")), None)
+        if not is_outdoor and parent:
+            parent_map = next((x for x in maps if x["Id"] == parent["MapId"]), None)
+            if parent_map:
+                door = entrances(tileset, parent_map.get("TilesetKey"), parent)[1]
+                back = return_tile(tileset, parent_map, collisions[parent_map["Id"]], door,
+                                   by_map(world["Buildings"], parent_map))
+            else:
+                back = (parent["DoorX"], parent["DoorY"] + 1)
+            out["portals"].append({
+                "kind": "Exit",
+                "x": m["SpawnX"], "y": m["SpawnY"],
+                "targetMapId": ident(parent["MapId"]),
+                "targetX": back[0], "targetY": back[1],
+                "buildingId": ident(parent["Id"]),
+                "color": "#c9f0ff",
+            })
+        scene["maps"].append(out)
+    return scene
+
+
+def main():
+    if len(sys.argv) not in (3, 4):
+        sys.exit(__doc__)
+    with open(sys.argv[1], encoding="utf-8") as f:
+        world = json.load(f)
+    with open(sys.argv[2], encoding="utf-8") as f:
+        tileset = Tileset(json.load(f))
+    member = {"id": "@guest:localhost", "name": sys.argv[3] if len(sys.argv) == 4 else "Guest"}
+    json.dump(build_scene(world, tileset, member), sys.stdout, separators=(",", ":"))
+
+
+if __name__ == "__main__":
+    main()

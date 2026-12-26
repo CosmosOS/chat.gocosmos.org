@@ -1,0 +1,38 @@
+# The village's own server, inside its container: the built page under
+# /village/, the path the site's Caddy (caddy/Caddyfile) sends here as it
+# is. TLS, compression and the headers of the whole site are that Caddy's.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	# The page reads the session the chat keeps in this browser, so it may
+	# load its own files and talk to the homeserver, and nothing else
+	# (README.md, "Who the player is"). blob: is how the atlas, once
+	# decoded, and the player's picture reach the canvas. The homeserver is
+	# the one whose accounts walk here: a session of another one makes a
+	# guest
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
+	# The atlas is asked for by the hash of its picture (?v=): kept for good.
+	# Everything else is asked again at each load, so a deploy reaches
+	# everyone at their next one; without the header a browser shows the
+	# copy it kept, for days, without asking
+	@atlas path /village/media/*
+	header @atlas Cache-Control "public, max-age=31536000, immutable"
+	@rest not path /village/media/*
+	header @rest Cache-Control no-cache
+	# The licence and the note the page links to have no extension to tell
+	# their type by, and the site forbids a browser to guess one
+	@text path /village/engine/LICENSE /village/engine/SOURCE
+	header @text Content-Type "text/plain; charset=utf-8"
+
+	handle_path /village/* {
+		root * /srv/village
+		file_server
+	}
+	handle {
+		respond 404
+	}
+}

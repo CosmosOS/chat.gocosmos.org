@@ -1,0 +1,16 @@
+#!/bin/sh
+# Names the files a village image is built from: the first 12 digits of a
+# sha256 over them, in a fixed order.
+#
+#     sh id.sh
+#
+# The Dockerfile keeps it in the image (/village.id), and the deploy's health
+# check compares it with the checkout's. A build that fails leaves the image
+# that was running, and that one is then not the build of the commit
+# deployed. The artwork is not counted: git does not carry it.
+set -eu
+cd "$(dirname "$0")"
+{
+    cat Dockerfile Caddyfile upstream.sh build.py scene.py id.sh
+    find web -type f | LC_ALL=C sort | xargs cat
+} | sha256sum | cut -c1-12

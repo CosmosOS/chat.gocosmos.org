@@ -1,0 +1,5 @@
+# The image fetches Valour itself and makes its own page: what a build on
+# this machine left here stays out. ./art is not listed, the build needs it
+dist
+upstream
+**/__pycache__

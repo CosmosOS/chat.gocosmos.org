@@ -1,0 +1,243 @@
+/*
+ * The page around the village canvas. The engine draws everything inside the
+ * canvas; this is only the frame and the few things shown over it.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+:root {
+    color-scheme: dark;
+    --hud: rgba(24, 27, 32, 0.92);
+    --hud-line: rgba(255, 255, 255, 0.12);
+    --text: #f2f3f5;
+    --text-dim: #b5bac1;
+    --accent: #5a8dee;
+}
+
+html, body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    font: 14px/1.4 system-ui, sans-serif;
+    color: var(--text);
+    background: #638c56;
+}
+
+.village-window {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    isolation: isolate;
+    background: linear-gradient(180deg, #8fbe78 0%, #638c56 100%);
+}
+
+.village-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    image-rendering: pixelated;
+    touch-action: none;
+    outline: none;
+}
+
+.village-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.village-topbar {
+    position: absolute;
+    z-index: 6;
+    inset: 12px 12px auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    pointer-events: none;
+}
+
+.village-brand, .village-account, .village-zoom, .village-place, .village-status, .village-movement-hint {
+    border: 1px solid var(--hud-line);
+    border-radius: 10px;
+    background: var(--hud);
+    pointer-events: auto;
+}
+
+.village-brand {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 8px 12px;
+}
+
+.village-brand span {
+    color: var(--text-dim);
+    font-size: 12px;
+}
+
+/* On a narrow screen a name is cut, never folded over two lines */
+.village-brand strong, .village-brand span, .village-account span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Who the player is, pushed to the right beside the zoom: a member's name,
+   or the way to the chat. Where room is short the name gives way first, the
+   few words of a guest never */
+.village-account {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    margin-left: auto;
+    padding: 9px 12px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+/* So much more willing to shrink than the place's name that it takes all of
+   it, down to its least width: only then does the place's name give way */
+.village-account[data-state="member"] {
+    flex-shrink: 100000;
+    min-width: 56px;
+}
+
+.village-account[data-state="unreachable"] {
+    color: var(--text-dim);
+}
+
+.village-account a {
+    color: #9dbcf7;
+}
+
+.village-zoom {
+    display: flex;
+    flex-shrink: 0;
+    gap: 2px;
+    margin-left: auto;
+    padding: 4px;
+}
+
+.village-account:not([hidden]) + .village-zoom {
+    margin-left: 0;
+}
+
+button {
+    font: inherit;
+    color: var(--text);
+    background: transparent;
+    border: 0;
+    border-radius: 7px;
+    padding: 6px 10px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+button:focus-visible, .village-canvas:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.village-place {
+    position: absolute;
+    z-index: 5;
+    top: 76px;
+    right: 12px;
+    width: min(300px, calc(100% - 24px));
+    box-sizing: border-box;
+    padding: 12px 14px;
+}
+
+.village-place p {
+    margin: 4px 0 0;
+    color: var(--text-dim);
+}
+
+.village-place button {
+    margin-top: 10px;
+    background: var(--accent);
+}
+
+.village-status {
+    position: absolute;
+    z-index: 7;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    max-width: min(420px, calc(100% - 32px));
+    margin: 0;
+    padding: 14px 18px;
+    text-align: center;
+}
+
+.village-movement-hint {
+    position: absolute;
+    z-index: 3;
+    left: 16px;
+    bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 10px;
+    color: var(--text-dim);
+    font-size: 12px;
+}
+
+.village-movement-hint span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.village-movement-hint a {
+    margin-left: 8px;
+    color: inherit;
+}
+
+/* A phone held upright: less air around the top bar, so its three parts fit */
+@media (max-width: 480px) {
+    .village-topbar {
+        inset: 8px 8px auto;
+        gap: 8px;
+    }
+
+    .village-account {
+        padding: 9px 8px;
+    }
+}
+
+/* A screen with no mouse is steered with a finger */
+.village-hint-touch {
+    display: none !important;
+}
+
+@media (hover: none) and (pointer: coarse) {
+    .village-hint-keys {
+        display: none !important;
+    }
+
+    .village-hint-touch {
+        display: flex !important;
+    }
+}
+
+kbd {
+    min-width: 1.2em;
+    padding: 1px 5px;
+    border: 1px solid var(--hud-line);
+    border-radius: 4px;
+    font: inherit;
+    text-align: center;
+}
+
+[hidden] {
+    display: none !important;
+}

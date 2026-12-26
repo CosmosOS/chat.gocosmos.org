@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Cosmos village</title>
+    <link rel="stylesheet" href="village.css">
+</head>
+<body>
+    <!-- The engine looks for the hint among the canvas's siblings, by its
+         class, to keep the player clear of it: both stay children of this
+         element -->
+    <div class="village-window">
+        <canvas id="village-canvas" class="village-canvas" tabindex="0" role="application"
+                aria-label="Interactive village map" aria-describedby="village-instructions"
+                aria-keyshortcuts="W A S D ArrowUp ArrowDown ArrowLeft ArrowRight"></canvas>
+        <span id="village-instructions" class="village-sr-only">
+            Use W A S D or the arrow keys to move. Walk onto a door to go in, and onto the mat to come out.
+        </span>
+
+        <header class="village-topbar">
+            <div class="village-brand">
+                <strong id="village-title">Village</strong>
+                <span id="village-map"></span>
+            </div>
+            <!-- Who the player is: host.js fills it once the chat has said -->
+            <div id="village-account" class="village-account" aria-label="Account" hidden></div>
+            <div class="village-zoom" role="group" aria-label="Zoom">
+                <button type="button" id="village-zoom-out" aria-label="Zoom out">&minus;</button>
+                <button type="button" id="village-zoom-reset" aria-label="Reset zoom">100%</button>
+                <button type="button" id="village-zoom-in" aria-label="Zoom in">+</button>
+            </div>
+        </header>
+
+        <aside id="village-place" class="village-place" hidden>
+            <strong id="village-place-name"></strong>
+            <p id="village-place-hint"></p>
+            <button type="button" id="village-place-enter" hidden>Go in</button>
+        </aside>
+
+        <p id="village-status" class="village-status" role="status" hidden></p>
+
+        <footer class="village-movement-hint">
+            <span class="village-hint-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys to move</span>
+            <span class="village-hint-touch">Drag anywhere to move</span>
+            <span id="village-art" class="village-art" hidden></span>
+            <a href="engine/SOURCE">Source</a>
+        </footer>
+    </div>
+    <script type="module" src="host.js"></script>
+</body>
+</html>

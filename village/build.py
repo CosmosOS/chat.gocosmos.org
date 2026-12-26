@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""Builds the village page from Valour's source and the files of this directory.
+
+    build.py <valour checkout> <out dir> [<art dir>]
+
+The village is Valour's (github.com/Valour-Software/Valour, AGPL-3.0): a 2D
+world drawn on a canvas by a script that knows nothing of Valour's servers.
+It is given a scene and an object to call back, and that object is the only
+thing that was Blazor. This build takes the script as published, at the commit
+named below, with three changes:
+
+  - its seven helper modules are TypeScript upstream: their types are taken
+    out (Node's own stripper, which only blanks them: same lines, same code)
+  - the places that name files of Valour's site
+  - two things it did that showed on the page: a member on the porch of a
+    house was drawn behind the house, and a browser that only claims touch
+    points got the joystick of a touch screen (all in RULES)
+
+and adds what replaces Valour around it: the page and its host script (web/),
+the scene of the bundled world (scene.py) and the tileset's definitions.
+
+The artwork is not in Valour's repository and is not Valour's to give: it
+draws with two packs bought from LimeZu (Modern Interiors and Modern
+Exteriors), which may be used in a project and not handed on. Without an art
+dir the manifest is written without its picture, and the engine draws every
+object as a plain shape, as it does while a picture loads.
+
+An art dir holds the atlas packed from packs bought for this site:
+
+    library-atlas.png     the atlas, laid out as this commit's manifest says
+    library-atlas.json    {"commit": the Valour commit it was packed for,
+                           "sha256": that of the png}
+
+It stays out of the repository. The build serves the atlas as Valour does, as
+a `.vtex.bin` the engine decodes, so the readable picture is not a file of the
+site.
+
+Each rule states how many places it must change. When a newer commit no longer
+matches, the build stops and nothing is written: read the place in the new
+source, then fix the rule.
+"""
+import hashlib
+import importlib.util
+import json
+import pathlib
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+COMMIT = "fe3d137dc421d69f2f718712e92340b6c0f0cbf5"   # 11 December 2026
+HERE = pathlib.Path(__file__).resolve().parent
+
+# scene.py, by its path: run with `python3 -I`, this directory is not searched
+_spec = importlib.util.spec_from_file_location("scene", HERE / "scene.py")
+scene = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(scene)
+
+ENGINE = "Valour/Client/Components/Windows/Villages/VillageWindowComponent.razor.js"
+MODULES = "Valour/Client/wwwroot/ts"
+MODULE_NAMES = ("AtlasProtection", "ChatBubbles", "HandheldControls", "SpatialAudio",
+                "TileRendering", "TilesetPacking", "WallRendering")
+TILESET = "Valour/Client/wwwroot/tilesets/exterior-tileset-0.json"
+WORLD = "Valour/Database/Seeds/Villages/default-world-v1.json"
+LICENSE = "LICENSE"
+# What the manifest calls its picture, on Valour's site
+ATLAS = re.compile(r"/_content/Valour\.Client/media/villages/library-atlas\.vtex\.bin\?v=[0-9a-f]+")
+# The atlas in the build, named from the build's root (see the third rule)
+PICTURE = "media/library-atlas.vtex.bin"
+PNG = bytes([137, 80, 78, 71, 13, 10, 26, 10])
+
+# name -> (pattern, replacement, places), each on the engine's script
+RULES = {
+    # The helper modules sit three directories up in Valour's tree, beside
+    # the engine here
+    "helper modules beside the engine": (
+        r'from "\.\./\.\./\.\./ts/(?P<file>Village\w+\.js)"',
+        r'from "./\g<file>"', 7),
+    # loadTilesetsForScene: the definitions of a tileset, asked from the root
+    # of Valour's site. From the engine's own address here, so the page works
+    # under any path
+    "address of a tileset's definitions": (
+        r"fetch\(`/_content/Valour\.Client/tilesets/\$\{encodeURIComponent\(key\)\}\.json`,",
+        r"fetch(new URL(`../tilesets/${encodeURIComponent(key)}.json`, import.meta.url),", 1),
+    # loadTilesetsForScene: the manifest names its picture, on Valour's site
+    # from the root. Here from the root of the build, one directory above the
+    # engine, whatever page shows the village. host.js does the same for the
+    # pictures the scene names, so both ask for one address
+    "address of a tileset's picture": (
+        r"(?P<parse>const parsed = await response\.json\(\);)",
+        r'\g<parse> if (parsed.image) parsed.image = new URL(parsed.image, new URL("../", import.meta.url)).href;', 1),
+    # drawWorldSorted: whatever stands is drawn in the order of the bottom of
+    # its ground, a building included. A house with a porch has ground one
+    # can stand on, and whoever stood there was drawn before the house, under
+    # it. The scene says from which row a building's ground is stood on
+    # (scene.py, front_row); a scene that does not is drawn as upstream
+    "a building is drawn behind who stands on its ground": (
+        r"sort: building\.y \+ building\.height,",
+        r"sort: building.frontY ?? (building.y + building.height),", 1),
+    # init and setTouchControlMode: the resting joystick is drawn on a phone,
+    # or when the browser says it has touch points. LibreWolf says five on a
+    # desktop, against fingerprinting, and got the joystick. The page decides
+    # instead (web/host.js) and says so through `isMobile`. A real touch still
+    # turns the joystick on, as upstream
+    "the page says what a touch screen is, not a count of touch points": (
+        r" \|\| \(navigator\.maxTouchPoints \?\? 0\) > 0", "", 2),
+}
+# What must not be left in any script of the build: a path of Valour's site
+FOREIGN = re.compile(r"/_content/|\.\./\.\./")
+
+STRIP = """
+const { stripTypeScriptTypes } = require("node:module");
+const fs = require("node:fs");
+const [source, target] = process.argv.slice(1);
+fs.writeFileSync(target, stripTypeScriptTypes(fs.readFileSync(source, "utf8"), { mode: "strip" }));
+"""
+DECODE = """
+const { pathToFileURL } = require("node:url");
+const fs = require("node:fs");
+const [module, encoded, decoded] = process.argv.slice(1);
+import(pathToFileURL(module).href).then(({ decodeVillageAtlas }) =>
+    fs.writeFileSync(decoded, decodeVillageAtlas(new Uint8Array(fs.readFileSync(encoded)))));
+"""
+
+problems = []
+
+
+def check(ok, what, detail=""):
+    print(f"  {'ok ' if ok else 'BAD'} {what}{': ' + str(detail) if detail != '' else ''}")
+    if not ok:
+        problems.append(f"{what}: {detail}" if detail != "" else what)
+
+
+def strip_types(source, work):
+    """A TypeScript module as the JavaScript it is once its types are gone."""
+    target = work / (source.stem + ".js")
+    done = subprocess.run(["node", "--no-warnings", "-e", STRIP, str(source), str(target)],
+                          cwd=work, capture_output=True, text=True)
+    if done.returncode != 0:
+        # Node says what it refused in the line that names the error
+        said = [line.strip() for line in done.stderr.splitlines() if "Error" in line]
+        return None, said[0] if said else "node failed"
+    return target.read_text(encoding="utf-8").replace("\r\n", "\n"), ""
+
+
+def envelope(png):
+    """The atlas as the engine's VillageAtlasProtection reads it (Valour's
+    AtlasEnvelope.Encode): a header, then the PNG under a running mask. It
+    keeps the picture from being a file anyone saves; it is not encryption."""
+    checksum = 2166136261
+    for value in png:
+        checksum = ((checksum ^ value) * 16777619) & 0xFFFFFFFF
+    seed = (checksum ^ 0x9E3779B9) or 1
+    out = bytearray(b"VLTEX001" + struct.pack("<III", len(png), checksum, seed))
+    for value in png:
+        seed ^= (seed << 13) & 0xFFFFFFFF
+        seed ^= seed >> 17
+        seed ^= (seed << 5) & 0xFFFFFFFF
+        out.append(value ^ (seed & 255))
+    return bytes(out)
+
+
+def decoded_by_engine(encoded, module):
+    """What the engine's own decoder makes of an envelope, or why it refused."""
+    with tempfile.TemporaryDirectory() as work:
+        work = pathlib.Path(work)
+        (work / "atlas.mjs").write_text(module, encoding="utf-8")
+        (work / "atlas.bin").write_bytes(encoded)
+        done = subprocess.run(["node", "--no-warnings", "-e", DECODE, str(work / "atlas.mjs"),
+                               str(work / "atlas.bin"), str(work / "atlas.png")],
+                              cwd=work, capture_output=True, text=True)
+        if done.returncode != 0 or not (work / "atlas.png").is_file():
+            said = [line.strip() for line in done.stderr.splitlines() if "Error" in line]
+            return None, said[0] if said else "node failed"
+        return (work / "atlas.png").read_bytes(), ""
+
+
+def main():
+    if len(sys.argv) not in (3, 4):
+        sys.exit(__doc__)
+    upstream, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
+    art = pathlib.Path(sys.argv[3]).resolve() if len(sys.argv) == 4 else None
+    if out.exists() and any(out.iterdir()):
+        sys.exit(f"{out} is not empty: the build writes a new directory")
+    needed = [ENGINE, TILESET, WORLD, LICENSE] + [f"{MODULES}/Village{n}.ts" for n in MODULE_NAMES]
+    missing = [path for path in needed if not (upstream / path).is_file()]
+    if missing:
+        sys.exit(f"{upstream} is not a Valour checkout, it has no {missing[0]}")
+    head = subprocess.run(["git", "-C", str(upstream), "rev-parse", "HEAD"], capture_output=True, text=True)
+    if head.stdout.strip() != COMMIT:
+        sys.exit(f"{upstream} is at {head.stdout.strip() or 'no commit'}, the rules are for {COMMIT}")
+    if art:
+        for name in ("library-atlas.png", "library-atlas.json"):
+            if not (art / name).is_file():
+                sys.exit(f"{art} is not an art dir, it has no {name}")
+
+    files = {}      # path in the build -> text
+    binaries = {}   # path in the build -> bytes
+
+    print("engine")
+    text = (upstream / ENGINE).read_text(encoding="utf-8").replace("\r\n", "\n")
+    for what, (pattern, replacement, places) in RULES.items():
+        text, count = re.subn(pattern, replacement, text)
+        check(count == places, what, count)
+    check("maxTouchPoints" not in text, "the engine asks for no count of touch points")
+    files["engine/village.js"] = text
+    with tempfile.TemporaryDirectory() as work:
+        for name in MODULE_NAMES:
+            module, error = strip_types(upstream / MODULES / f"Village{name}.ts", pathlib.Path(work))
+            check(module is not None, f"Village{name}.ts without its types", error)
+            files[f"engine/Village{name}.js"] = module or ""
+    for path, module in files.items():
+        left = sorted(set(FOREIGN.findall(module)))
+        check(not left, f"{path} names no path of Valour's site", ", ".join(left))
+    imported = set(re.findall(r'from "\./(Village\w+)\.js"', "".join(files.values())))
+    check(imported == {"Village" + n for n in MODULE_NAMES}, "every module asked for is in the build",
+          ", ".join(sorted(imported ^ {"Village" + n for n in MODULE_NAMES})))
+
+    print("tileset")
+    manifest = json.loads((upstream / TILESET).read_text(encoding="utf-8"))
+    pictures = [manifest.get("image")] + [w.get("Image") for w in manifest.get("wallSets", [])]
+    known = [p for p in pictures if isinstance(p, str) and ATLAS.fullmatch(p)]
+    check(len(known) == len(pictures) == 7, "pictures the manifest names, all Valour's atlas", len(known))
+    picture = None   # the address of the atlas in the build, when there is art
+    if art:
+        print("art")
+        png = (art / "library-atlas.png").read_bytes()
+        try:
+            note = json.loads((art / "library-atlas.json").read_text(encoding="utf-8"))
+        except ValueError:
+            note = None
+        note = note if isinstance(note, dict) else {}
+        check(note.get("commit") == COMMIT, "the atlas was packed for this commit", note.get("commit"))
+        sha = hashlib.sha256(png).hexdigest()
+        check(note.get("sha256") == sha, "the atlas is the file its note describes", sha[:16])
+        size = struct.unpack(">II", png[16:24]) if png[:8] == PNG and len(png) >= 24 else None
+        wanted = (manifest.get("atlas", {}).get("width"), manifest.get("atlas", {}).get("height"))
+        check(size == wanted, "a PNG of the size the manifest gives its atlas",
+              "x".join(map(str, size)) if size else "not a PNG")
+        # art.py notes the sheets it packed from, and which of them are the
+        # ones Valour packed. That claim is about the manifest of a checkout:
+        # it must hold for this one
+        recorded = {s.get("fileName"): s.get("sha256") for s in manifest.get("source", {}).get("sheets", [])}
+        claimed = [s for s in note.get("sheets", []) if isinstance(s, dict) and s.get("asValour")]
+        wrong = [s.get("fileName") for s in claimed if recorded.get(s.get("fileName")) != s.get("sha256")]
+        check(not wrong, "the sheets its note calls Valour's are those of this manifest", ", ".join(map(str, wrong)))
+        encoded = envelope(png)
+        back, error = decoded_by_engine(encoded, files["engine/VillageAtlasProtection.js"])
+        check(back == png, "the engine's own decoder gives the picture back", error)
+        binaries[PICTURE] = encoded
+        picture = f"{PICTURE}?v={sha[:16]}"
+        manifest["imageSha256"] = sha
+    manifest["image"] = picture
+    for wall_set in manifest.get("wallSets", []):
+        wall_set["Image"] = picture or ""
+    tileset = json.dumps(manifest, separators=(",", ":"))
+    check("_content" not in tileset, "the manifest names no path of Valour's site")
+    files["tilesets/exterior-tileset-0.json"] = tileset
+
+    print("world")
+    world = json.loads((upstream / WORLD).read_text(encoding="utf-8"))
+    try:
+        built = scene.build_scene(world, scene.Tileset(manifest),
+                                  {"id": "@guest:localhost", "name": "Guest"})
+    except Exception as error:   # the world is not in the shape scene.py knows
+        built, reason = None, f"{type(error).__name__}: {error}"
+    check(built is not None, "scene of the bundled world", "" if built else reason)
+    if built:
+        check(len(built["maps"]) == len(world["Maps"]), "maps", len(built["maps"]))
+        placed = sum(len(m["groundTiles"]) + len(m["decorations"]) for m in built["maps"])
+        check(placed == len(world["Objects"]), "objects placed", placed)
+        exits = sum(len(m["portals"]) for m in built["maps"])
+        inside = sum(1 for m in built["maps"] if m["mapKind"] == "Interior")
+        check(exits == inside, "an exit for each interior", exits)
+        shut = scene.unreachable(world, scene.Tileset(manifest))
+        check(not shut, "every door can be walked to, no map is walled in", ", ".join(shut))
+        hidden = scene.hidden_ground(world, scene.Tileset(manifest))
+        porches = sum(1 for m in built["maps"] for b in m["buildings"] if b["frontY"] < b["y"] + b["height"])
+        walls = sum(len(m["blockedTiles"]) for m in built["maps"])
+        check(not hidden, "who stands on a building's ground is seen, in front of it",
+              ", ".join(hidden) or f"{porches} buildings have some, {walls} cells inside their walls block")
+        # Art that is shown is credited, as its licence asks
+        check(bool(built["artCredits"]) == bool(art), "the artist is named when there is art, and only then",
+              len(built["artCredits"]))
+        files["scene.json"] = json.dumps(built, separators=(",", ":"))
+
+    if problems:
+        print(f"\nNO build: {len(problems)} problem(s)", file=sys.stderr)
+        for problem in problems:
+            print("  - " + problem, file=sys.stderr)
+        sys.exit(1)
+
+    # Only now: a source the rules do not fit leaves nothing behind
+    out.mkdir(parents=True, exist_ok=True)
+    for path, text in files.items():
+        target = out / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    for path, data in binaries.items():
+        target = out / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    shutil.copyfile(upstream / LICENSE, out / "engine" / "LICENSE")
+    (out / "engine" / "SOURCE").write_text(
+        "The scripts of this directory are the village runtime of Valour\n"
+        f"(https://github.com/Valour-Software/Valour, commit {COMMIT}),\n"
+        "under the GNU Affero General Public License version 3 (LICENSE), as\n"
+        "changed by village/build.py of https://github.com/CosmosOS/chat.gocosmos.org.\n", encoding="utf-8")
+    for page in sorted((HERE / "web").iterdir()):
+        shutil.copyfile(page, out / page.name)
+    print(f"{len(files) + 2} files from Valour and {len(list((HERE / 'web').iterdir()))} of web/ in {out}, "
+          + ("with the atlas of " + str(art) if art else "without artwork"))
+
+
+if __name__ == "__main__":
+    main()
