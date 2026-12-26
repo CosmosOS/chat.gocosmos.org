@@ -14,7 +14,9 @@ named below, with three changes:
   - the places that name files of Valour's site
   - two things it did that showed on the page: a member on the porch of a
     house was drawn behind the house, and a browser that only claims touch
-    points got the joystick of a touch screen (all in RULES)
+    points got the joystick of a touch screen
+  - one thing it does not do: a picture the atlas has frames of is drawn
+    from the frame of the moment, so the fountain's water moves (all in RULES)
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py), the tileset's definitions, and the
@@ -30,7 +32,11 @@ An art dir holds the atlas packed from packs bought for this site:
 
     library-atlas.png     the atlas, laid out as this commit's manifest says
     library-atlas.json    {"commit": the Valour commit it was packed for,
-                           "sha256": that of the png}
+                           "sha256": that of the png,
+                           "frames": the pictures that move, when art.py
+                           put their frames in the atlas: for each, where
+                           the first is, how many, how far apart (in
+                           tiles) and how long each is shown (ms)}
 
 It stays out of the repository. The build serves the atlas as Valour does, as
 a `.vtex.bin` the engine decodes, so the readable picture is not a file of the
@@ -117,7 +123,29 @@ RULES = {
     # turns the joystick on, as upstream
     "the page says what a touch screen is, not a count of touch points": (
         r" \|\| \(navigator\.maxTouchPoints \?\? 0\) > 0", "", 2),
+    # loadTilesetsForScene: what the engine keeps of a manifest. Ours may say
+    # which pictures have frames in the atlas (`frames`, written below from
+    # the art dir). Valour's has none: nothing of its village moves
+    "a tileset keeps the frames its manifest gives a picture": (
+        r"imageUrl: parsed\.image \?\? null,",
+        "imageUrl: parsed.image ?? null, frames: parsed.frames ?? null,", 1),
+    # drawDecoration: an object is drawn from the rectangle of its
+    # definition. One that has frames is drawn from the frame of the moment
+    # instead: they lie in a row, `step` tiles apart, each shown `ms`
+    "an object that has frames is drawn from the one of the moment": (
+        r"(?P<bounds>const bounds = getDecorationSpriteBounds\(item, sprite, map\);\n)"
+        r"(?P<draw> +ctx\.drawImage\(sprite\.image, sprite\.sx, sprite\.sy,)",
+        r"\g<bounds>"
+        "        const frames = state.tilesets.get(map.tilesetKey)?.frames?.[item.definitionKey];\n"
+        "        if (frames) {\n"
+        "            const tile = sprite.sw / sprite.tilesWide;\n"
+        "            sprite.sx = (frames.x + Math.floor(performance.now() / frames.ms) % frames.count * frames.step) * tile;\n"
+        "            sprite.sy = frames.y * tile;\n"
+        "        }\n"
+        r"\g<draw>", 1),
 }
+# What the note of an art dir says of a picture that moves, all whole numbers
+FRAME = ("x", "y", "count", "step", "ms")
 # What must not be left in any script of the build: a path of Valour's site
 FOREIGN = re.compile(r"/_content/|\.\./\.\./")
 
@@ -142,6 +170,54 @@ def check(ok, what, detail=""):
     print(f"  {'ok ' if ok else 'BAD'} {what}{': ' + str(detail) if detail != '' else ''}")
     if not ok:
         problems.append(f"{what}: {detail}" if detail != "" else what)
+
+
+def drawn_from(manifest):
+    """The cells of the atlas a manifest draws from, as (x, y) in tiles: the
+    rectangle of each definition and the block of each wall set."""
+    tile = manifest["tileSize"]
+    cells = set()
+    for d in manifest["definitions"]:
+        cells.update((x, y) for y in range(d["Y"], d["Y"] + max(1, d["Height"]))
+                     for x in range(d["X"], d["X"] + max(1, d["Width"])))
+    for w in manifest["wallSets"]:
+        right, bottom = w["OriginX"] + w["Columns"] * w["TileSize"], w["OriginY"] + w["Rows"] * w["TileSize"]
+        cells.update((x, y) for y in range(w["OriginY"] // tile, -(-bottom // tile))
+                     for x in range(w["OriginX"] // tile, -(-right // tile)))
+    return cells
+
+
+def frame_cells(frames, width, height):
+    """The cells the frames of one picture take: `count` rectangles of
+    `width` x `height` tiles in a row, each `step` tiles after the one before."""
+    return {(frames["x"] + n * frames["step"] + dx, frames["y"] + dy)
+            for n in range(frames["count"]) for dx in range(width) for dy in range(height)}
+
+
+def frames_refused(manifest, key, frames, taken):
+    """Why the frames an art dir gives a picture cannot be drawn from, or
+    nothing. `taken` is the cells of the atlas something else is drawn from."""
+    definition = next((d for d in manifest["definitions"] if d.get("Key") == key), None)
+    if definition is None or definition.get("Kind") != "Sprite":
+        return "not an object of this manifest"
+    if not (isinstance(frames, dict) and all(type(frames.get(name)) is int for name in FRAME)):
+        return "not five whole numbers (" + ", ".join(FRAME) + ")"
+    width, height = max(1, definition["Width"]), max(1, definition["Height"])
+    if frames["count"] < 2:
+        return f"{frames['count']} frame: nothing moves"
+    if frames["step"] < width:
+        return f"frames {frames['step']} tiles apart, of a picture {width} wide: one over the other"
+    if not 20 <= frames["ms"] <= 60000:
+        return f"each shown {frames['ms']} ms: not between 20 ms and a minute"
+    cells = frame_cells(frames, width, height)
+    tile = manifest["tileSize"]
+    across, down = manifest["atlas"]["width"] // tile, manifest["atlas"]["height"] // tile
+    if any(not (0 <= x < across and 0 <= y < down) for x, y in cells):
+        return f"outside the atlas of {across} x {down} tiles"
+    if cells & taken:
+        x, y = min(cells & taken)
+        return f"over what the atlas is already drawn from, at ({x}, {y})"
+    return ""
 
 
 def strip_types(source, work):
@@ -269,6 +345,23 @@ def main():
         claimed = [s for s in note.get("sheets", []) if isinstance(s, dict) and s.get("asValour")]
         wrong = [s.get("fileName") for s in claimed if recorded.get(s.get("fileName")) != s.get("sha256")]
         check(not wrong, "the sheets its note calls Valour's are those of this manifest", ", ".join(map(str, wrong)))
+        # Pictures that move: art.py puts their frames in cells of the atlas
+        # nothing else is drawn from, and its note says where. An art dir
+        # packed before art.py did so has none, and nothing moves
+        given = note.get("frames", {})
+        check(isinstance(given, dict), "what its note says of pictures that move is a table",
+              "" if isinstance(given, dict) else type(given).__name__)
+        taken, moving = drawn_from(manifest), {}
+        for key, frames in sorted(given.items()) if isinstance(given, dict) else []:
+            reason = frames_refused(manifest, key, frames, taken)
+            check(not reason, f"the frames of {key} are in the atlas, where nothing else is drawn from",
+                  reason or f"{frames['count']} at ({frames['x']}, {frames['y']}), {frames['ms']} ms each")
+            if not reason:
+                moving[key] = {name: frames[name] for name in FRAME}
+                definition = next(d for d in manifest["definitions"] if d["Key"] == key)
+                taken |= frame_cells(frames, max(1, definition["Width"]), max(1, definition["Height"]))
+        if moving:
+            manifest["frames"] = moving
         encoded = envelope(png)
         back, error = decoded_by_engine(encoded, files["engine/VillageAtlasProtection.js"])
         check(back == png, "the engine's own decoder gives the picture back", error)
@@ -390,6 +483,8 @@ def main():
         shutil.copyfile(page, out / page.name)
     print(f"{len(files) + len(binaries) + 2} files made and {len(list((HERE / 'web').iterdir()))} of web/ in {out}, "
           + ("with the atlas of " + str(art) if art else "without artwork")
+          + (f" ({len(manifest['frames'])} picture{'s' if len(manifest['frames']) > 1 else ''} that move"
+             f"{'' if len(manifest['frames']) > 1 else 's'})" if manifest.get("frames") else "")
           + (f", with LiveKit's client {LIVEKIT}" if client else ", without voice"))
 
 

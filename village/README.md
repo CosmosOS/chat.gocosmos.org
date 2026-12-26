@@ -32,7 +32,8 @@ in to, and members meet there.
   stand, louder as one walks up to them (see [Voice](#voice)).
 - A guest walks alone: nobody is shown to them and they are shown to nobody.
 - Drawn with LimeZu's artwork when the build is given an atlas, and as plain
-  shapes without one (see [Artwork](#artwork)).
+  shapes without one (see [Artwork](#artwork)). The water of the fountain
+  moves.
 
 Not there, and not written: owning a parcel, building and furnishing, rooms
 made for a building by its owner, and any moderation of its own. Whoever has
@@ -53,7 +54,7 @@ the only part replaced here.
 | --- | --- |
 | `upstream.sh` | Fetches the fifteen files used from Valour's repository, at the commit `build.py` names |
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
-| `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer: see [Artwork](#artwork) |
+| `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
 | `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `voice.js` (its call) |
 | `live.py` | The live server: tells each member's page where the others stand, and hands out the token of a map's call. Valour's `VillagePresenceService`, for Matrix accounts: see [The others](#the-others) |
@@ -63,18 +64,19 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): twelve
-  lines, by five rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): fourteen
+  places, by seven rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
-  any page. Three change what it does: see
+  any page. Three change what it does and two add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
   numbers as they are. Valour compiles them with `tsc`.
 - **The tileset's manifest** names our atlas in place of Valour's, or no
-  picture when there is none.
+  picture when there is none. When the atlas has the frames of a picture
+  that moves, it says where they are (`frames`).
 
 Each rule states how many places it must change, and the build ends with a
 pass that refuses any path of Valour's site left in a script. When a newer
@@ -122,10 +124,25 @@ where one differs. Around it, `art.py` checks two things the packer does not:
 - **After**, the layout the packer arrived at against the manifest of the
   checkout, which is the one `build.py` serves.
 
+Then it adds what Valour's village does not have: the frames of the pictures
+that move (`ANIMATED` in `art.py`, the fountain so far). *Modern Exteriors*
+sells them as sheets of their own, the frames side by side, with a GIF that
+shows each for a tenth of a second. `art.py` takes a sheet only when it is
+the picture Valour packed, moving: where its frames do not differ from each
+other, they must be that picture (LimeZu drew the fountain's again, and 3 of
+those 1,298 pixels are not the still one's; one in a hundred is let through).
+The frames go into the first cells of the atlas that nothing is drawn from,
+a free cell around and between them, each with its edge repeated one pixel
+out as the packer does. Around them the atlas stays the packer's, pixel for
+pixel.
+
 It writes an art dir: `library-atlas.png` and `library-atlas.json`, a note
-with the commit it was packed for, the sha256 of the picture and the sheets
-it came from. `build.py` refuses a picture that is not the one of its note,
-was packed for another commit or another manifest, or has another size. It
+with the commit it was packed for, the sha256 of the picture, the sheets it
+came from and where the frames are. `build.py` refuses a picture that is not
+the one of its note, was packed for another commit or another manifest, or
+has another size, and frames that lie outside the atlas or over anything the
+manifest draws from. An art dir packed before `art.py` added frames is taken
+as it is, and nothing moves. It
 then serves the atlas the way Valour does, as `media/library-atlas.vtex.bin`,
 which the engine decodes in the browser: the readable picture is not a file
 of the site. That keeps it from being saved with a click; it is not
@@ -140,11 +157,12 @@ which is public (`.gitignore` refuses `art/`, `*.png` and `*.vtex.bin` here).
 ones Valour packed (same sha256), the lock accepted every object, and the
 manifest the packer wrote is the one of the checkout. The PNG is not byte for
 byte Valour's, which another version of the encoder explains; its pixels were
-not compared with Valour's atlas, which is not ours to fetch.
+not compared with Valour's atlas, which is not ours to fetch. The fountain's
+eight frames went to the cells (65, 10) and after.
 
 ## Where it differs from Valour
 
-Two things this village does not do as Valour's does. Both are to be looked
+Three things this village does not do as Valour's does. All are to be looked
 at again with each newer commit: once Valour changes them, ours go.
 
 - **The porch of a house.** Valour's engine draws a building at the depth of
@@ -164,6 +182,16 @@ at again with each newer commit: once Valour changes them, ours go.
   touch screen (`host.js`): a phone by its name, or a finger for main
   pointer, the test its own hint uses. A real touch turns the joystick on in
   any case, as in Valour.
+- **The fountain's water moves.** Nothing of Valour's village moves but its
+  members: every object is one still picture. Here an object the atlas has
+  frames of is drawn from the frame of the moment (two rules: the engine
+  keeps what the manifest says of frames, and `drawDecoration` reads it).
+  The frames are LimeZu's own, from the pack, at the pace of its GIF; which
+  frame shows is worked out from the page's clock, so two members do not see
+  the same one at the same instant. It is drawn at every picture of the
+  screen like everything that stands, and asks nothing more of the network
+  than a slightly larger atlas. Only objects move so: the ground is painted
+  once and kept.
 
 ## Who the player is
 
@@ -503,6 +531,28 @@ With the commit `build.py` names, in the browser of the test harness
   asked for once, the credit shows and nothing is logged. Each map was looked
   at, the commons in front of its four buildings and the four rooms: no
   object missing or out of place.
+- **The fountain**, on 26 December 2026, on a build served on this machine.
+  - With the stand-in atlas, where each of the eight frames is a colour of
+    its own: over 2.4 seconds, each of the 145 pictures the screen was given
+    showed the frame of its moment and no other, in order, and never the
+    still rectangle; no colour comes from a rectangle the map does not use,
+    outdoors and in the four rooms. Three engines with the rule written
+    wrong (frames taken side by side, another pace, no return to the first)
+    are caught by the same count.
+  - With the real atlas: eight pictures of the fountain follow each other, a
+    tenth of a second each, and a tree beside it does not change. Against a
+    build of the commit before, the canvas differs inside the fountain's
+    rectangle only, and the four rooms are the same pixel for pixel. The
+    walk gives its 305 results.
+  - In LibreWolf 162, without a window: of twelve pictures taken in a row,
+    seven differ, and only where the water is.
+  - `build.py` refuses each of sixteen wrong notes (frames over a picture,
+    over a wall set, outside the atlas, one over the other, a time of zero,
+    a number that is a text...) and says why, and `art.py` each of six wrong
+    sheets (missing, another size, one frame, frames all alike, another
+    picture). Fourteen copies of the two scripts with one check taken out
+    each fail those cases.
+  - Not tried: a phone, and a slow machine.
 - **In LibreWolf 162** (Firefox's engine), without a window and with a new
   profile: the page loads with the artwork, a key press moves the player one
   tile, nothing is logged, and the picture it takes shows the commons as

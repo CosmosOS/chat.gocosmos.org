@@ -23,12 +23,18 @@ lays them out in one atlas. What is added here:
   - after: the layout the packer arrived at must be the one of the manifest
     in the checkout, which is the one build.py serves. Otherwise the atlas
     and the manifest would disagree on where each picture is
+  - then: the frames of the pictures that move (ANIMATED), which Valour's
+    village does not have. Modern Exteriors sells them as sheets of their
+    own. Each sheet must be the picture Valour packed, moving, and its
+    frames go into cells of the atlas nothing is drawn from. The note says
+    where, and the engine is given a rule to draw from them (build.py)
 
 The art dir it writes (library-atlas.png and its note) is what build.py takes
 as its third argument. Needs Pillow and Node.
 """
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -49,6 +55,17 @@ TOOL_FILES = ("pack-library.py", "library_art.py", "curation.json", "curation.lo
 PACKING = f"{build.MODULES}/VillageTilesetPacking"
 ATLAS = "Valour/Client/wwwroot/media/villages/library-atlas.png"      # where the packer writes it
 EXTERIOR_SHEET = "Modern_Exteriors_16x16/Modern_Exteriors_Complete_Tileset.png"
+# Pictures that move: an object of the manifest -> the sheet of Modern
+# Exteriors that holds its frames, side by side, and how long each is shown.
+# The pack's own GIF of the same sheet shows each for a tenth of a second
+ANIMATED_SHEETS = "Modern_Exteriors_16x16/Animated_16x16/Animated_sheets_16x16"
+ANIMATED = {
+    "decor.stone-fountain": (f"{ANIMATED_SHEETS}/Fountain_16x16.png", 100),
+}
+# Of the pixels of such a sheet that stay as they are from frame to frame, the
+# share that may differ from the still picture Valour packed. LimeZu drew the
+# fountain's frames again: 3 of those 1,298 pixels are not the still one's
+REDRAWN = 0.01
 
 # Runs the packer with its own directory on the path and nothing else added:
 # under -I neither the current directory nor the script's is searched
@@ -109,6 +126,120 @@ def pack(checkout, interiors, exteriors):
             raise Refused("Valour's packer refused: " + (said[-1] if said else "no word of why"))
         print("  " + done.stdout.strip())
         return json.loads(manifest.read_text(encoding="utf-8")), (work / ATLAS).read_bytes()
+
+
+def pixels(picture):
+    """A picture as a list of its pixels, each four bytes. One that cannot be
+    seen is the same whatever colour it would have had."""
+    raw = picture.tobytes()
+    return [raw[i:i + 4] if raw[i + 3] else bytes(4) for i in range(0, len(raw), 4)]
+
+
+def place(busy, across, down, width, height):
+    """The first place, row by row, where `width` x `height` cells of the
+    atlas are free with a free cell all around, as the packer leaves around
+    each picture. `busy` is the cells that are not free."""
+    for y in range(1, down - height):
+        for x in range(1, across - width):
+            if not any((cx, cy) in busy for cy in range(y - 1, y + height + 1)
+                       for cx in range(x - 1, x + width + 1)):
+                return x, y
+    return None
+
+
+def paste(atlas, picture, x, y):
+    """A picture into the atlas the way Valour's packer puts one: with its
+    edge repeated one pixel out, into the empty cells around it."""
+    w, h = picture.size
+    atlas.paste(picture, (x, y))
+    atlas.paste(picture.crop((0, 0, w, 1)), (x, y - 1))
+    atlas.paste(picture.crop((0, h - 1, w, h)), (x, y + h))
+    atlas.paste(picture.crop((0, 0, 1, h)), (x - 1, y))
+    atlas.paste(picture.crop((w - 1, 0, w, h)), (x + w, y))
+    for dx, sx in ((-1, 0), (w, w - 1)):
+        for dy, sy in ((-1, 0), (h, h - 1)):
+            atlas.putpixel((x + dx, y + dy), picture.getpixel((sx, sy)))
+
+
+def animate(manifest, png, exteriors):
+    """Adds the frames of the pictures that move to the packed atlas.
+    Returns what the note says of them and the atlas, as PNG bytes."""
+    from PIL import Image
+    packed = Image.open(io.BytesIO(png))
+    if packed.mode != "RGBA":
+        raise Refused(f"the packer's atlas is {packed.mode}, not RGBA")
+    atlas = packed.copy()
+    tile = manifest["tileSize"]
+    across, down = atlas.width // tile, atlas.height // tile
+    alpha = atlas.getchannel("A")
+    # Free: a cell the manifest draws nothing from and the packer left empty
+    # (it paints one pixel around each picture, in the cell beside it)
+    busy = build.drawn_from(manifest) | {
+        (x, y) for y in range(down) for x in range(across)
+        if alpha.crop((x * tile, y * tile, (x + 1) * tile, (y + 1) * tile)).getbbox()}
+    noted, blocks = {}, []
+    for key, (path, ms) in ANIMATED.items():
+        definition = next((d for d in manifest["definitions"] if d["Key"] == key), None)
+        if definition is None:
+            raise Refused(f"the manifest has no {key}, whose frames {path} holds")
+        if not (exteriors / path).is_file():
+            raise Refused(f"Modern Exteriors has no {path}: the frames of {key}")
+        sheet = Image.open(exteriors / path).convert("RGBA")
+        wide, high = definition["Width"], definition["Height"]
+        width, height = wide * tile, high * tile
+        count = sheet.width // width
+        if sheet.height != height or sheet.width % width or count < 2:
+            raise Refused(f"{path} is {sheet.width}x{sheet.height}: not frames of {width}x{height}, "
+                          f"the size of {key}, side by side")
+        frames = [sheet.crop((n * width, 0, (n + 1) * width, height)) for n in range(count)]
+        # The sheet must be the picture Valour packed, moving: where its
+        # frames do not differ from each other, they are that picture
+        shown = [pixels(frame) for frame in frames]
+        stay = [i for i in range(width * height) if len({one[i] for one in shown}) == 1]
+        if len(stay) == width * height:
+            raise Refused(f"the {count} frames of {path} are one picture: nothing moves")
+        still = pixels(atlas.crop((definition["X"] * tile, definition["Y"] * tile,
+                                   definition["X"] * tile + width, definition["Y"] * tile + height)))
+        redrawn = sum(1 for i in stay if shown[0][i] != still[i])
+        if redrawn > REDRAWN * len(stay):
+            raise Refused(f"{path} is not {key} moving: of the {len(stay)} pixels that stay from frame "
+                          f"to frame, {redrawn} are not those of the picture Valour packed")
+        print(f"  ok  {key}: {count} frames in {pathlib.PurePosixPath(path).name}, the picture Valour packed "
+              f"but for {redrawn} of the {len(stay)} pixels that stay")
+        # One free cell between two frames, as between two pictures
+        step = wide + 1
+        spot = place(busy, across, down, (count - 1) * step + wide, high)
+        if spot is None:
+            raise Refused(f"the atlas has no free place for the {count} frames of {key}")
+        for n, frame in enumerate(frames):
+            paste(atlas, frame, (spot[0] + n * step) * tile, spot[1] * tile)
+        block = (spot[0] - 1, spot[1] - 1, spot[0] + (count - 1) * step + wide + 1, spot[1] + high + 1)
+        busy |= {(x, y) for y in range(block[1], block[3]) for x in range(block[0], block[2])}
+        blocks.append(block)
+        noted[key] = {"x": spot[0], "y": spot[1], "count": count, "step": step, "ms": ms,
+                      "sheet": {"fileName": pathlib.PurePosixPath(path).name,
+                                "sha256": hashlib.sha256((exteriors / path).read_bytes()).hexdigest()}}
+        print(f"  ok  put at ({spot[0]}, {spot[1]}) of the atlas, {step} tiles apart, where nothing is drawn from")
+    out = io.BytesIO()
+    atlas.save(out, "PNG", optimize=True)
+    # Read back as a browser will: around the frames it is the packer's atlas
+    # still, and what build.py asks of the frames holds
+    written = Image.open(io.BytesIO(out.getvalue())).convert("RGBA")
+    before = packed.copy()
+    for block in blocks:
+        area = tuple(v * tile for v in block)
+        for picture in (written, before):
+            picture.paste((0, 0, 0, 0), area)
+    same = written.tobytes() == before.tobytes()
+    print(f"  {'ok ' if same else 'BAD'} around the frames, the atlas is the packer's pixel for pixel")
+    if not same:
+        raise Refused("adding the frames changed the atlas elsewhere")
+    taken = build.drawn_from(manifest)
+    for key, frames in noted.items():
+        reason = build.frames_refused(manifest, key, frames, taken)
+        if reason:
+            raise Refused(f"the frames of {key} are {reason}")
+    return noted, out.getvalue()
 
 
 def without_pictures(manifest, hashes=True):
@@ -188,6 +319,9 @@ def main():
               f"{'pixel for pixel those Valour packed' if exact else 'not all those Valour packed'}")
         if not exact and not other_sheets:
             raise Refused("the boards of single pictures differ from Valour's although its lock accepted them")
+
+        print("frames")
+        frames, png = animate(packed, png, exteriors)
     except Refused as refused:
         print(f"\nNO art: {refused}", file=sys.stderr)
         sys.exit(1)
@@ -200,6 +334,7 @@ def main():
         "packedBy": f"{TOOLS}/pack-library.py of Valour",
         "asValour": exact,
         "sheets": listed,
+        "frames": frames,
         "credits": packed.get("credits", []),
     }, indent=2) + "\n", encoding="utf-8")
     print(f"atlas of {len(png):,} bytes in {art}"
