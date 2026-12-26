@@ -978,6 +978,22 @@ With the commit `build.py` names, in the browser of the test harness
     LibreWolf 162, as a guest: drawn, and a key press moves the guest. A
     member's page there was not tried: the keys after a line sent, and the
     room's card with lines in it, are a member's to say.
+- **The room see-through, and smaller**, the same day, in the local copy of
+  the stack. The card was one dark block over the map. It is gone: the name's
+  bar, each line said and the line to write have a ground of their own, which
+  the map shows through, and between them there is only the map.
+  - In a window of 1280 by 800 with the log full, 60,700 square pixels are
+    covered with the hint, where the card and its hint covered 134,200.
+    What a line covers depends on its words.
+  - In Chromium, as a member: a click on a line said goes to the map, and
+    the keys with it. A line sent leaves the keys in the line's box, whose
+    ground is darker while one writes.
+  - The same states, windows and phones as the card's: one right edge, six
+    pixels between the room and the hint, nothing out of its place, and the
+    policy refuses nothing. In the windows of 360 and 320 steered with a
+    mouse, the words on how to move are still cut short.
+  - In LibreWolf 162, as a member: drawn as in Chromium. The walk gives its
+    305 results.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer

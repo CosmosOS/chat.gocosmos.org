@@ -7,6 +7,7 @@
 :root {
     color-scheme: dark;
     --hud: rgba(24, 27, 32, 0.92);
+    --hud-soft: rgba(24, 27, 32, 0.72);
     --hud-line: rgba(255, 255, 255, 0.12);
     --hud-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
     --field: rgba(255, 255, 255, 0.06);
@@ -66,12 +67,19 @@ html, body {
 }
 
 .village-brand, .village-account, .village-zoom, .village-place, .village-status, .village-movement-hint,
-.village-chat-composer {
+.village-chat-head, .village-chat-form, .village-chat-join {
     border: 1px solid var(--hud-line);
     border-radius: 10px;
     background: var(--hud);
     box-shadow: var(--hud-shadow);
     pointer-events: auto;
+}
+
+/* The room and the hint stand over the middle of the map, where one walks:
+   the map shows through them, and they cast no shadow on it */
+.village-movement-hint, .village-chat-head, .village-chat-form {
+    background: var(--hud-soft);
+    box-shadow: none;
 }
 
 .village-brand {
@@ -192,25 +200,30 @@ button:focus-visible, .village-canvas:focus-visible {
     left: 16px;
     bottom: 16px;
     box-sizing: border-box;
-    width: min(440px, calc(100% - 32px));
+    width: min(380px, calc(100% - 32px));
     display: flex;
     align-items: center;
     gap: 5px;
-    height: 36px;
-    padding: 0 12px;
+    height: 30px;
+    padding: 0 10px;
     color: var(--text-dim);
     font-size: 12px;
     white-space: nowrap;
 }
 
-/* One line whatever the width: the card of the room stands right above. In
-   a window too narrow for all of it, how to move is what gets cut */
+/* One line whatever the width: the room stands right above. In a window
+   too narrow for all of it, how to move is what gets cut */
 .village-movement-hint span {
     display: flex;
     align-items: center;
     gap: 5px;
     min-width: 0;
     overflow: hidden;
+}
+
+/* The key keeps its size: the words after it are what a narrow window cuts */
+.village-movement-hint kbd {
+    flex: none;
 }
 
 .village-movement-hint a {
@@ -228,33 +241,32 @@ button:focus-visible, .village-canvas:focus-visible {
     margin-left: 10px;
 }
 
-/* The room of the map, above the hint, in one card: its name and the call,
-   what was just said, a line to write */
+/* The room of the map, above the hint: its name and the call, what was just
+   said, a line to write. Not a card: the map shows between its parts and
+   beside each line, and is clicked through them. Only the name's bar, the
+   line to write and the button to join take a click */
 .village-chat-composer {
     position: absolute;
     z-index: 4;
     left: 16px;
-    bottom: 58px;
+    bottom: 52px;
     box-sizing: border-box;
-    width: min(440px, calc(100% - 32px));
+    width: min(380px, calc(100% - 32px));
     display: flex;
     flex-direction: column;
-    border-radius: 14px;
+    gap: 6px;
+    pointer-events: none;
 }
 
 .village-chat-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 8px;
-    min-height: 26px;
-    padding: 8px 10px 8px 14px;
+    gap: 4px 8px;
+    box-sizing: border-box;
+    min-height: 32px;
+    padding: 2px 3px 2px 12px;
     font-size: 12px;
-}
-
-/* A line closes the head when the room's lines stand under it */
-.village-chat-composer[data-state="open"] .village-chat-head {
-    border-bottom: 1px solid var(--hud-line);
 }
 
 .village-chat-room {
@@ -358,34 +370,42 @@ button:focus-visible, .village-canvas:focus-visible {
     background: #b94747;
 }
 
-/* The last lines, the newest at the bottom: older ones leave by the top,
-   where they fade out instead of being cut */
+/* The last lines, the newest at the bottom, each on a ground of its own
+   that ends with its words. Older ones leave by the top, where they fade
+   out instead of being cut. The log starts where the bar above ends: the
+   air above the first line is the fade's own */
 .village-chat-log {
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
+    align-items: flex-start;
     gap: 3px;
     box-sizing: border-box;
-    max-height: 170px;
-    margin: 0;
-    padding: 0 14px 2px;
+    max-height: 150px;
+    margin: -6px 0 0;
+    padding: 0;
     overflow: hidden;
     list-style: none;
-    mask-image: linear-gradient(to bottom, transparent, #000 12px);
+    mask-image: linear-gradient(to bottom, transparent, #000 10px);
 }
 
 .village-chat-log li {
     flex: none;
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: 2px 9px;
+    border-radius: 9px;
+    background: var(--hud-soft);
     font-size: 13px;
-    line-height: 1.45;
+    line-height: 1.4;
     overflow-wrap: anywhere;
 }
 
 /* Air above the first line while they are few, as tall as the fade: it
-   then dims nothing. Once the lines fill the card, that one has left by
+   then dims nothing. Once the lines fill the log, that one has left by
    the top */
 .village-chat-log li:first-child {
-    margin-top: 12px;
+    margin-top: 10px;
 }
 
 .village-chat-log b {
@@ -397,26 +417,25 @@ button:focus-visible, .village-canvas:focus-visible {
     color: #b7e3a0;
 }
 
-/* The line to write: a field inside the card, with its arrow. The field
-   lights up while one writes in it, which is all the focus shows */
+/* The line to write, with its arrow. While one writes in it the field is
+   as dark as the rest of the page's boxes, to be read, and ringed: that is
+   all the focus shows */
 .village-chat-form {
     display: flex;
     align-items: center;
-    margin: 8px;
-    border: 1px solid var(--hud-line);
-    border-radius: 10px;
-    background: var(--field);
+    box-sizing: border-box;
 }
 
 .village-chat-form:focus-within {
     border-color: var(--accent);
+    background: var(--hud);
     box-shadow: 0 0 0 1px var(--accent);
 }
 
 .village-chat-form input {
     flex: 1;
     min-width: 0;
-    height: 36px;
+    height: 32px;
     padding: 0 6px 0 12px;
     border: 0;
     outline: 0;
@@ -433,9 +452,9 @@ button:focus-visible, .village-canvas:focus-visible {
     display: grid;
     flex: none;
     place-items: center;
-    width: 28px;
-    height: 28px;
-    margin-right: 4px;
+    width: 26px;
+    height: 26px;
+    margin-right: 3px;
     padding: 0;
     border-radius: 8px;
     color: var(--accent-text);
@@ -453,10 +472,12 @@ button:focus-visible, .village-canvas:focus-visible {
     pointer-events: none;
 }
 
+/* As wide as its words, like a line of the log: it stands where they would */
 .village-chat-join {
-    margin: 0 8px 8px;
-    padding: 9px 12px;
-    border-radius: 10px;
+    align-self: flex-start;
+    max-width: 100%;
+    padding: 7px 14px;
+    border-color: transparent;
     background: var(--accent);
     font-weight: 600;
 }
