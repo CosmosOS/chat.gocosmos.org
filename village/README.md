@@ -1051,6 +1051,13 @@ With the commit `build.py` names, in the browser of the test harness
     nothing.
   - In LibreWolf 162, as a member: drawn as in Chromium, flying, nothing
     refused, with the picture of the one it is of.
+  - On chat.gocosmos.org, after the deploy: the 27 files served are byte
+    for byte those of a build here. The chat site answered 502 for some 9
+    seconds, Matrix never failed. As a guest, in Chromium, two ghosts called
+    up in the page alone, one with a picture: drawn as here, gone after
+    their stay, the walk's 305 results, and the policy refuses nothing. A
+    guest reads no room, so a ghost brought by a real line, and one of
+    someone on Discord, were not seen there.
 - **The room's bar at the very bottom**, the same day, in the local copy of
   the stack: the last lines, the line to write, the hint, then the room's
   name with **Read aloud** and the call.
