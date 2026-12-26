@@ -1,5 +1,5 @@
 diff --git a/formatter.go b/formatter.go
-index 2112b04..edb145a 100644
+index 2112b04..cae99c9 100644
 --- a/formatter.go
 +++ b/formatter.go
 @@ -213,7 +213,7 @@ var matrixHTMLParser = &format.HTMLParser{
@@ -11,9 +11,12 @@ index 2112b04..edb145a 100644
  	},
  	SpoilerConverter: func(text, reason string, ctx format.Context) string {
  		if reason != "" {
-@@ -255,6 +255,6 @@ func (portal *Portal) parseMatrixHTML(content *event.MessageEventContent, allowe
+@@ -253,8 +253,8 @@ func (portal *Portal) parseMatrixHTML(content *event.MessageEventContent, allowe
+ 		if content.Mentions != nil {
+ 			ctx.ReturnData[formatterContextInputAllowedMentionsKey] = content.Mentions.UserIDs
  		}
- 		return variationselector.FullyQualify(matrixHTMLParser.Parse(content.FormattedBody, ctx)), allowedMentions
+-		return variationselector.FullyQualify(matrixHTMLParser.Parse(content.FormattedBody, ctx)), allowedMentions
++		return variationselector.FullyQualify(parseMatrixHTMLForDiscord(content.FormattedBody, ctx)), allowedMentions
  	} else {
 -		return variationselector.FullyQualify(escapeDiscordMarkdown(content.Body)), allowedMentions
 +		return variationselector.FullyQualify(escapeForDiscord(content.Body, false)), allowedMentions

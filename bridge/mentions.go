@@ -35,9 +35,16 @@
 // account's display name, becomes a mention of the member of the guild who
 // has that username, when Discord says there is one now.
 //
-// The same name is not proof of the same person, and nothing here needs it
-// to be: a mention only notifies. Whoever can mention the account can
-// already mention the Discord user through their ghost, and the reverse.
+// The same name is not proof of the same person. What the matching can do to
+// someone who is not that person is a notification, for a message of a room
+// they are in:
+//
+//   - Matrix to Discord gives nobody a new power. Whoever writes on Matrix
+//     could already notify any Discord user with the pill of their ghost.
+//   - Discord to Matrix does. Nobody writing on Discord could notify a Matrix
+//     account before. Now a mention of a Discord user notifies the account
+//     named like that user, whoever owns it: an account whose name someone
+//     else carries on Discord gets the notifications meant for them.
 //
 // All of this runs while a message is being passed on, in a loop that has
 // no recover of its own. Whatever fails leaves the mention as upstream
@@ -55,9 +62,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/rs/zerolog"
+	"go.mau.fi/util/variationselector"
 	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
 )
@@ -95,13 +104,16 @@ func (br *DiscordBridge) installNamesakeMentions() {
 		reserved: func(userID id.UserID) bool {
 			return userID == br.Bot.UserID || br.IsGhost(userID)
 		},
-		members: &guildMembers{search: br.searchGuildMember, timeout: memberTimeout, budget: memberBudget, log: log},
+		members: &guildMembers{search: br.searchGuildMember, budget: memberBudget, log: log},
 		pill:    matrixHTMLParser.PillConverter,
 		log:     log,
 	}
 	if n.pill == nil {
 		n.pill = br.pillConverter
 	}
+	// Upstream compiles its pattern for ghosts at first use, without a lock.
+	// Asking once here, before any message loop runs, compiles it now.
+	br.IsGhost(br.Bot.UserID)
 	cosmosNamesakes = n
 	matrixHTMLParser.PillConverter = n.convertPill
 	log.Info().Str("domain", n.domain).Msg("A mention of someone who has the same name on both sides reaches both")
@@ -169,16 +181,33 @@ func (n *namesakes) convertPill(displayname, mxid, eventID string, ctx format.Co
 	return converted
 }
 
+// Keys of a conversion's context: whether a namesake was mentioned in the
+// message, whether namesakes are left alone for it, and when it stops
+// waiting for Discord.
+const (
+	namesakeMentionedKey = "org.gocosmos.namesakes.mentioned"
+	namesakesOffKey      = "org.gocosmos.namesakes.off"
+	namesakeDeadlineKey  = "org.gocosmos.namesakes.deadline"
+)
+
 // discordMention is the Discord mention for a pill of a Matrix account, and
 // the permission to notify that goes with it.
 func (n *namesakes) discordMention(account id.UserID, ctx format.Context) (string, bool) {
-	// Upstream's own rule for ghosts: a pill that the message's m.mentions
-	// does not name is text, not a mention
-	if named, _ := ctx.ReturnData[formatterContextInputAllowedMentionsKey].([]id.UserID); named != nil && !slices.Contains(named, account) {
+	if ctx.ReturnData[namesakesOffKey] != nil {
 		return "", false
 	}
-	// The quoted message some clients repeat above a reply is not a mention
-	if ctx.TagStack.Has("mx-reply") {
+	// A message that has m.mentions notifies who its list names and nobody
+	// else. Upstream asks whether the list is nil, and an m.mentions without
+	// a list, which clients send with every message that mentions nobody,
+	// is read as a nil list: upstream takes it for a message without
+	// m.mentions. Here the list has to name the account.
+	if named, listed := ctx.ReturnData[formatterContextInputAllowedMentionsKey].([]id.UserID); listed && !slices.Contains(named, account) {
+		return "", false
+	}
+	// The quoted message some clients repeat above a reply is not a mention,
+	// and Discord reads none inside code: an id would show there in place of
+	// the name and notify nobody
+	if ctx.TagStack.Has("mx-reply") || ctx.TagStack.Has("pre") || ctx.TagStack.Has("code") {
 		return "", false
 	}
 	notified, _ := ctx.ReturnData[formatterContextAllowedMentionsKey].(*discordgo.MessageAllowedMentions)
@@ -193,45 +222,99 @@ func (n *namesakes) discordMention(account id.UserID, ctx format.Context) (strin
 	if n.reserved(account) || !n.joined(portal.MXID, account) {
 		return "", false
 	}
-	discordID, ok := n.members.find(portal.GuildID, localpart)
+	// One message waits for Discord no longer than the budget, all its
+	// mentions together
+	deadline, started := ctx.ReturnData[namesakeDeadlineKey].(time.Time)
+	if !started {
+		deadline = time.Now().Add(n.members.budget)
+		ctx.ReturnData[namesakeDeadlineKey] = deadline
+	}
+	discordID, ok := n.members.findBefore(portal.GuildID, localpart, deadline)
 	// What is written raw into a Discord message is digits and nothing else
 	if !ok || !isSnowflake(discordID) {
 		return "", false
 	}
 	notified.Users = appendIfNotContains(notified.Users, discordID)
+	ctx.ReturnData[namesakeMentionedKey] = true
 	return "<@" + discordID + ">", true
+}
+
+// discordMessageLimit is the length beyond which Discord refuses a message,
+// whole.
+const discordMessageLimit = 2000
+
+// fitsDiscord tells whether a text is short enough for Discord once upstream
+// has finished it. Two characters are kept for the underscores upstream puts
+// around an emote. Characters are counted as UTF-16 units, the larger of the
+// ways Discord may count them.
+func fitsDiscord(text string) bool {
+	units := 0
+	for _, r := range variationselector.FullyQualify(text) {
+		units += max(utf16.RuneLen(r), 1)
+	}
+	return units <= discordMessageLimit-2
+}
+
+// parseMatrixHTMLForDiscord is the conversion of a formatted Matrix message,
+// which parseMatrixHTML calls in place of the parser.
+//
+// A mention is longer than most display names, so a long message that fits
+// Discord as upstream writes it could stop fitting once its namesakes are
+// mentioned, and Discord would refuse all of it. Such a message is converted
+// again with the namesakes left alone: it goes as upstream writes it.
+func parseMatrixHTMLForDiscord(html string, ctx format.Context) (text string) {
+	n := cosmosNamesakes
+	notified, _ := ctx.ReturnData[formatterContextAllowedMentionsKey].(*discordgo.MessageAllowedMentions)
+	if n == nil || notified == nil {
+		return matrixHTMLParser.Parse(html, ctx)
+	}
+	before := slices.Clone(notified.Users)
+	text = matrixHTMLParser.Parse(html, ctx)
+	if ctx.ReturnData[namesakeMentionedKey] == nil || fitsDiscord(text) {
+		return text
+	}
+	long, longNotified := text, notified.Users
+	defer n.recovered(func() { text, notified.Users = long, longNotified })
+	n.log.Info().Int("bytes", len(text)).Msg("A message would be too long for Discord with its namesakes mentioned, it goes as upstream writes it")
+	notified.Users = before
+	ctx.ReturnData[namesakesOffKey] = true
+	return matrixHTMLParser.Parse(html, ctx)
 }
 
 // --- Who has a username on Discord -----------------------------------------
 
 // guildMembers asks Discord which member of a guild has a username.
 //
-// The messages of a channel, in both directions, wait for each lookup. What
-// Discord can cost them is therefore bounded: an answer is remembered for
-// memberMemory, a lookup makes a message wait memberTimeout at most, and
-// once the lookups of memberRetryAfter have waited more than memberBudget
-// together, or one has failed, Discord is not asked for memberRetryAfter.
-// Mentions are upstream's meanwhile.
+// The messages of a channel, in both directions, wait for each question, and
+// Discord allows this search 10 times in 10 seconds. Both are bounded by one
+// rule. An answer is remembered for memberMemory. In a window of
+// memberWindow that opens with a question, Discord is asked memberQuestions
+// times at most, and a channel's messages wait memberBudget at most for its
+// answers: each question waits for what is left of that time, or of its
+// message's own, and no longer. Once either is used up, or a question has
+// failed, Discord is not asked for memberWindow. Mentions are upstream's
+// meanwhile.
 type guildMembers struct {
-	search  func(guildID, username string) (discordID string, err error) // "" when nobody has the name
-	timeout time.Duration
-	budget  time.Duration
-	log     zerolog.Logger
+	search func(guildID, username string) (discordID string, err error) // "" when nobody has the name
+	budget time.Duration
+	log    zerolog.Logger
 
 	lock       sync.Mutex
 	answers    map[string]memberMemo
 	quietUntil time.Time     // Discord is not asked before
-	windowEnd  time.Time     // when the time waited is counted from zero again
-	waited     time.Duration // time spent in lookups since the window started
+	windowEnd  time.Time     // when a new window may open
+	waited     time.Duration // time spent waiting since the window opened
+	asked      int           // questions since the window opened
 }
 
 const (
-	memberTimeout     = 2 * time.Second
-	memberBudget      = time.Second
-	memberRetryAfter  = 30 * time.Second
+	memberBudget = 2 * time.Second
+	// Two windows that follow each other closely stay within Discord's 10
+	memberQuestions   = 5
+	memberWindow      = 30 * time.Second
 	memberMemory      = 5 * time.Minute
 	memberMemoryMax   = 512
-	memberSearchLimit = 100
+	memberSearchLimit = 1000 // the most Discord gives
 )
 
 // memberMemo is an answer of Discord, kept for memberMemory.
@@ -245,27 +328,54 @@ type memberAnswer struct {
 	err       error
 }
 
-var errMemberSlow = errors.New("the lookups took too long")
+var (
+	errMemberSlow = errors.New("the answers took too long")
+	errMemberMany = errors.New("enough questions for now")
+)
 
 // find returns the id of the member who has the username. It finds nobody
 // when Discord says so, when Discord does not answer in time, and while it
 // is not asked.
 func (g *guildMembers) find(guildID, username string) (string, bool) {
+	return g.findBefore(guildID, username, time.Time{})
+}
+
+// findBefore is find for a message that waits no longer than until a time.
+func (g *guildMembers) findBefore(guildID, username string, deadline time.Time) (string, bool) {
 	key := guildID + "/" + username
 	start := time.Now()
 	g.lock.Lock()
-	memo, remembered := g.answers[key]
-	quiet := start.Before(g.quietUntil)
-	g.lock.Unlock()
-	if remembered && start.Before(memo.until) {
+	if memo, remembered := g.answers[key]; remembered && start.Before(memo.until) {
+		g.lock.Unlock()
 		return memo.discordID, memo.discordID != ""
 	}
-	if quiet {
+	if start.Before(g.quietUntil) {
+		g.lock.Unlock()
 		return "", false
 	}
+	if !start.Before(g.windowEnd) {
+		g.windowEnd, g.waited, g.asked = start.Add(memberWindow), 0, 0
+	}
+	left := g.budget - g.waited
+	if !deadline.IsZero() {
+		left = min(left, deadline.Sub(start))
+	}
+	if left <= 0 {
+		g.pause(start, errMemberSlow, 0)
+		g.lock.Unlock()
+		return "", false
+	}
+	if g.asked >= memberQuestions {
+		g.pause(start, errMemberMany, 0)
+		g.lock.Unlock()
+		return "", false
+	}
+	g.asked++
+	g.lock.Unlock()
+
 	// Discord's client sleeps on a rate limit before it sends anything, and
 	// no context shortens that: the search runs beside the message, which
-	// waits for it no longer than the timeout
+	// waits for it no longer than what is left of the window's time
 	answered := make(chan memberAnswer, 1)
 	go func() {
 		var answer memberAnswer
@@ -277,7 +387,7 @@ func (g *guildMembers) find(guildID, username string) (string, bool) {
 		}()
 		answer.discordID, answer.err = g.search(guildID, username)
 	}()
-	timer := time.NewTimer(g.timeout)
+	timer := time.NewTimer(left)
 	defer timer.Stop()
 	select {
 	case answer := <-answered:
@@ -305,60 +415,70 @@ func (g *guildMembers) remember(key, discordID string, now time.Time) {
 	g.answers[key] = memberMemo{discordID: discordID, until: now.Add(memberMemory)}
 }
 
-// settle remembers an answer, counts the time the lookup took and starts
-// the pause when Discord failed or has cost too much time.
+// pause stops the questions for memberWindow. The lock is held.
+func (g *guildMembers) pause(now time.Time, why error, took time.Duration) {
+	g.quietUntil = now.Add(memberWindow)
+	g.log.Warn().Err(why).Dur("took", took).Dur("retry_after", memberWindow).
+		Msg("Discord is not asked who has a username for a while, mentions are upstream's meanwhile")
+}
+
+// settle remembers an answer, counts the time its message waited and stops
+// the questions when Discord failed or the window's time is used up.
 func (g *guildMembers) settle(key string, answer memberAnswer, took time.Duration) {
 	g.lock.Lock()
 	defer g.lock.Unlock()
 	now := time.Now()
-	if now.After(g.windowEnd) {
-		g.windowEnd = now.Add(memberRetryAfter)
-		g.waited = 0
-	}
 	g.waited += took
 	err := answer.err
 	if err == nil {
 		g.remember(key, answer.discordID, now)
-		if g.waited <= g.budget {
+		if g.waited < g.budget {
 			return
 		}
 		err = errMemberSlow
 	}
-	g.quietUntil = now.Add(memberRetryAfter)
-	g.waited = 0
-	g.log.Warn().Err(err).Dur("took", took).Dur("retry_after", memberRetryAfter).
-		Msg("Discord is not asked who has a username for a while, mentions are upstream's meanwhile")
+	g.pause(now, err, took)
 }
 
 var errNoBot = errors.New("the bridge is not connected to Discord as a bot")
 
 // searchGuildMember is the search the running bridge makes.
 func (br *DiscordBridge) searchGuildMember(guildID, username string) (string, error) {
-	session := br.botSession()
+	session := br.botSession(guildID)
 	if session == nil {
 		return "", errNoBot
 	}
-	return memberWithUsername(session, guildID, username)
+	return memberWithUsername(session, guildID, username, memberBudget)
 }
 
-// botSession is the connection of a bot the bridge is logged in as. A
-// person's own Discord account, logged in to the bridge, is never used to
-// look anyone up.
-func (br *DiscordBridge) botSession() *discordgo.Session {
+// botSession is the connection of a bot the bridge is logged in as: one
+// that is in the guild when several are, since any account allowed to use
+// the bridge may log a bot of its own in. A person's own Discord account,
+// logged in to the bridge, is never used to look anyone up.
+func (br *DiscordBridge) botSession(guildID string) *discordgo.Session {
+	var first *discordgo.Session
 	for _, user := range br.getAllUsersWithToken() {
-		if session := user.Session; session != nil && !session.IsUser {
+		session := user.Session
+		if session == nil || session.IsUser {
+			continue
+		}
+		if guild, err := session.State.Guild(guildID); err == nil && guild != nil {
 			return session
 		}
+		if first == nil {
+			first = session
+		}
 	}
-	return nil
+	return first
 }
 
 // memberWithUsername asks Discord for the members of a guild whose username
 // or nickname starts with the name, and returns the id of the one whose
-// username is that name exactly, or "". One request: an answer that says
-// "too many requests" is a failure here, not something to wait out.
-func memberWithUsername(session *discordgo.Session, guildID, username string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), memberTimeout)
+// username is that name exactly, or "". One request, given up after
+// patience: an answer that says "too many requests" is a failure here, not
+// something to wait out.
+func memberWithUsername(session *discordgo.Session, guildID, username string, patience time.Duration) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
 	members, err := session.GuildMembersSearch(guildID, username, memberSearchLimit,
 		discordgo.WithContext(ctx), discordgo.WithRetryOnRatelimit(false), discordgo.WithRestRetries(0))
@@ -366,6 +486,9 @@ func memberWithUsername(session *discordgo.Session, guildID, username string) (s
 		return "", err
 	}
 	for _, member := range members {
+		if member == nil {
+			continue
+		}
 		if user := member.User; user != nil && user.Username == username && !user.Bot && uniqueUsername(user) {
 			return user.ID, nil
 		}

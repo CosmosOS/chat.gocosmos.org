@@ -20,6 +20,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand"
@@ -30,16 +31,19 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mau.fi/util/dbutil"
+	"go.mau.fi/util/variationselector"
 	"maunium.net/go/maulogger/v2"
 	"maunium.net/go/mautrix/appservice"
 	"maunium.net/go/mautrix/bridge/bridgeconfig"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
 	"maunium.net/go/mautrix/sqlstatestore"
 
@@ -162,7 +166,7 @@ func newTestNamesakes(t *testing.T) (*namesakes, *DiscordBridge, *fakeDiscord) {
 		reserved: func(userID id.UserID) bool {
 			return userID == br.Bot.UserID || br.IsGhost(userID)
 		},
-		members: &guildMembers{search: discord.search, timeout: time.Second, budget: memberBudget, log: zerolog.Nop()},
+		members: &guildMembers{search: discord.search, budget: memberBudget, log: zerolog.Nop()},
 		pill:    br.pillConverter,
 		log:     zerolog.Nop(),
 	}
@@ -177,18 +181,29 @@ func newTestNamesakes(t *testing.T) (*namesakes, *DiscordBridge, *fakeDiscord) {
 }
 
 // forgetMembers makes Discord be asked again: no answer remembered, no
-// pause, no time counted.
+// pause, a new window.
 func forgetMembers(n *namesakes) {
-	g := n.members
+	n.members.forget(true)
+}
+
+// forget ends the pause and the window, and drops the answers when asked to.
+func (g *guildMembers) forget(answers bool) {
 	g.lock.Lock()
 	defer g.lock.Unlock()
-	g.answers, g.quietUntil, g.windowEnd, g.waited = nil, time.Time{}, time.Time{}, 0
+	if answers {
+		g.answers = nil
+	}
+	g.quietUntil, g.windowEnd, g.waited, g.asked = time.Time{}, time.Time{}, 0, 0
+}
+
+func (g *guildMembers) paused() bool {
+	g.lock.Lock()
+	defer g.lock.Unlock()
+	return time.Now().Before(g.quietUntil)
 }
 
 func membersPaused(n *namesakes) bool {
-	n.members.lock.Lock()
-	defer n.members.lock.Unlock()
-	return time.Now().Before(n.members.quietUntil)
+	return n.members.paused()
 }
 
 func testPortal(br *DiscordBridge, guild string, room id.RoomID) *Portal {
@@ -210,6 +225,9 @@ func TestDiscordMentionNamesTheNamesake(t *testing.T) {
 	}
 	ghost := func(userID string) id.UserID { return br.FormatPuppetMXID(userID) }
 	require.Equal(t, id.UserID("@discord_7001:example.org"), ghost("7001"))
+	for _, name := range []string{strings.Repeat("b", 32), strings.Repeat("a", 33)} {
+		br.StateStore.SetMembership(testGeneral, id.NewUserID(name, "example.org"), event.MembershipJoin)
+	}
 
 	tests := []struct {
 		name     string
@@ -240,6 +258,9 @@ func TestDiscordMentionNamesTheNamesake(t *testing.T) {
 		{"A name that is the bridge's bot", general, discordUser("9004", "discordbot"), []id.UserID{ghost("9004")}},
 		{"A name in capitals, which Discord no longer gives", general, discordUser("9005", "Zarlo"), []id.UserID{ghost("9005")}},
 		{"A name of one character", general, discordUser("9006", "a"), []id.UserID{ghost("9006")}},
+		{"A name of 32 characters", general, discordUser("9009", strings.Repeat("b", 32)),
+			[]id.UserID{id.UserID("@" + strings.Repeat("b", 32) + ":example.org"), ghost("9009")}},
+		{"A name of 33 characters", general, discordUser("9010", strings.Repeat("a", 33)), []id.UserID{ghost("9010")}},
 		{"A name with a character Discord does not allow", general, discordUser("9007", "with-dash"), []id.UserID{ghost("9007")}},
 		{"A name that would end the server's name", general, discordUser("9008", "zarlo:other.org"), []id.UserID{ghost("9008")}},
 		{"A direct message", testPortal(br, "", testGeneral), discordUser("7001", "zarlo"), []id.UserID{ghost("7001")}},
@@ -303,11 +324,14 @@ func toDiscord(portal *Portal, html string, mentions []id.UserID) (string, []str
 func TestMatrixMentionOfANamesake(t *testing.T) {
 	n, br, discord := newTestNamesakes(t)
 	general := testPortal(br, "100", testGeneral)
+	long33 := id.UserID("@" + strings.Repeat("a", 33) + ":example.org")
+	br.StateStore.SetMembership(testGeneral, long33, event.MembershipJoin)
+	discord.set(func(d *fakeDiscord) { d.members[strings.Repeat("a", 33)] = "7033" })
 	everyone := []id.UserID{
 		"@zarlo:example.org", "@soultron17:example.org", "@lurker:example.org", "@matrix.only:example.org",
 		"@gone.away:example.org", "@elsewhere:example.org", "@zarlo:other.org", "@discordbot:example.org",
 		"@discord_8001:example.org", "@a:example.org", "@with-dash:example.org", "@Zarlo:example.org",
-		"@invited:example.org", "@left:example.org", "@banned:example.org",
+		"@invited:example.org", "@left:example.org", "@banned:example.org", long33,
 	}
 	tests := []struct {
 		name     string
@@ -364,6 +388,8 @@ func TestMatrixMentionOfANamesake(t *testing.T) {
 			"> Zarlo saidyes", []string{}, nil},
 		{"A direct message", testPortal(br, "", testGeneral), pillOf("@zarlo:example.org", "Zarlo"), everyone, "Zarlo", []string{}, nil},
 		{"A channel without a room", testPortal(br, "100", ""), pillOf("@zarlo:example.org", "Zarlo"), everyone, "Zarlo", []string{}, nil},
+		{"A name of 33 characters, one more than Discord allows", general,
+			pillOf("@"+strings.Repeat("a", 33)+":example.org", "Long"), everyone, "Long", []string{}, nil},
 		{"Several people and the text between them", general,
 			"a " + pillOf("@zarlo:example.org", "Zarlo") + " b " + pillOf("@discord_8001:example.org", "Someone") + " c " +
 				pillOf("@matrix.only:example.org", "Matrix Only") + " d " + pillOf("@soultron17:example.org", "Soul") + " e " +
@@ -572,6 +598,218 @@ func TestOnlyMentionsOfNamesakesChange(t *testing.T) {
 	assert.False(t, membersPaused(n), "Discord answered throughout")
 }
 
+// --- What a review found ---------------------------------------------------
+
+// wireToDiscord is toDiscord for an event content as it comes over the wire.
+func wireToDiscord(t *testing.T, portal *Portal, html, mentions string) (string, []string) {
+	body, err := json.Marshal(html)
+	require.NoError(t, err)
+	raw := `{"msgtype":"m.text","body":"x","format":"org.matrix.custom.html","formatted_body":` + string(body)
+	if mentions != "" {
+		raw += `,"m.mentions":` + mentions
+	}
+	var content event.MessageEventContent
+	require.NoError(t, json.Unmarshal([]byte(raw+"}"), &content))
+	text, allowed := portal.parseMatrixHTML(&content, nil)
+	return text, allowed.Users
+}
+
+// A message that has m.mentions notifies who its list names and nobody else.
+// Clients send an m.mentions without a list with every message that mentions
+// nobody, and Go reads that as a nil list, which upstream takes for a message
+// without m.mentions: a ghost's pill in it is a mention upstream. A namesake's
+// is not.
+func TestMatrixMentionsAsTheyComeOverTheWire(t *testing.T) {
+	n, br, discord := newTestNamesakes(t)
+	general := testPortal(br, "100", testGeneral)
+	html := "hi " + pillOf("@zarlo:example.org", "Zarlo") + " and " + pillOf("@discord_8001:example.org", "Ghost")
+	tests := []struct {
+		name, mentions, text string
+		notified             []string
+	}{
+		{"No m.mentions, as upstream treats a ghost", "", "hi <@7001> and <@8001>", []string{"7001", "8001"}},
+		{"A null m.mentions", "null", "hi <@7001> and <@8001>", []string{"7001", "8001"}},
+		{"An m.mentions without a list", "{}", "hi Zarlo and <@8001>", []string{"8001"}},
+		{"The room and no list", `{"room":true}`, "hi Zarlo and <@8001>", []string{"8001"}},
+		{"A null list", `{"user_ids":null}`, "hi Zarlo and <@8001>", []string{"8001"}},
+		{"An empty list", `{"user_ids":[]}`, "hi Zarlo and Ghost", []string{}},
+		{"A list that names the account", `{"user_ids":["@zarlo:example.org"]}`, "hi <@7001> and Ghost", []string{"7001"}},
+		{"A list that names someone else", `{"user_ids":["@soultron17:example.org"]}`, "hi Zarlo and Ghost", []string{}},
+		{"A list that names it in capitals", `{"user_ids":["@Zarlo:example.org","@zarlo:Example.org"," @zarlo:example.org"]}`,
+			"hi Zarlo and Ghost", []string{}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			forgetMembers(n)
+			discord.questions()
+			text, notified := wireToDiscord(t, general, html, test.mentions)
+			assert.Equal(t, test.text, text)
+			assert.Equal(t, test.notified, notified)
+			// What upstream does with the ghost's pill is upstream's
+			matrixHTMLParser.PillConverter = br.pillConverter
+			upstream, upstreamNotified := wireToDiscord(t, general, html, test.mentions)
+			matrixHTMLParser.PillConverter = n.convertPill
+			assert.Equal(t, upstream, strings.ReplaceAll(text, "<@7001>", "Zarlo"))
+			for _, userID := range upstreamNotified {
+				assert.Contains(t, notified, userID)
+			}
+		})
+	}
+}
+
+// Discord reads no mention inside code: a pill there stays the name it was,
+// where a mention would show as a raw id and notify nobody.
+func TestMatrixMentionInsideCode(t *testing.T) {
+	n, br, discord := newTestNamesakes(t)
+	general := testPortal(br, "100", testGeneral)
+	pill := pillOf("@zarlo:example.org", "Zarlo")
+	for _, html := range []string{
+		"<code>" + pill + "</code>",
+		"see <code>ping " + pill + " now</code> and " + pillOf("@soultron17:example.org", "Soul"),
+		"<pre><code>" + pill + "</code></pre>",
+		"<pre>" + pill + "</pre>",
+		"<pre><code class=\"language-go\">a\n" + pill + "\nb</code></pre>after " + pillOf("@soultron17:example.org", "Soul"),
+		"<b><code><i>" + pill + "</i></code></b>",
+	} {
+		forgetMembers(n)
+		discord.questions()
+		text, notified := toDiscord(general, html, []id.UserID{"@zarlo:example.org", "@soultron17:example.org"})
+		matrixHTMLParser.PillConverter = br.pillConverter
+		upstream, _ := toDiscord(general, html, []id.UserID{"@zarlo:example.org", "@soultron17:example.org"})
+		matrixHTMLParser.PillConverter = n.convertPill
+		assert.NotContains(t, text, "7001", "%q", html)
+		assert.NotContains(t, notified, "7001", "%q", html)
+		assert.Equal(t, upstream, strings.ReplaceAll(text, "<@7002>", "Soul"), "%q", html)
+		assert.NotContains(t, discord.questions(), "100/zarlo", "%q", html)
+		// The pill outside the code is still a mention
+		if strings.Contains(html, "soultron17") {
+			assert.Contains(t, text, "<@7002>", "%q", html)
+			assert.Equal(t, []string{"7002"}, notified, "%q", html)
+		}
+	}
+}
+
+// Discord refuses a message of more than 2000 characters, whole. A mention
+// is longer than most display names, so a message that fits as upstream
+// writes it must still fit, or go as upstream writes it.
+func TestALongMessageStillFits(t *testing.T) {
+	n, br, discord := newTestNamesakes(t)
+	general := testPortal(br, "100", testGeneral)
+	// Ids as Discord gives them today: 19 digits
+	discord.set(func(d *fakeDiscord) {
+		d.members["zarlo"], d.members["soultron17"] = "1234567890123456789", "1234567890123456780"
+	})
+	mentions := []id.UserID{"@zarlo:example.org", "@soultron17:example.org", "@discord_8001:example.org"}
+	units := func(text string) int { return len(utf16.Encode([]rune(text))) }
+	both := func(html string) (text string, notified []string, upstream string, upstreamNotified []string) {
+		forgetMembers(n)
+		text, notified = toDiscord(general, html, mentions)
+		matrixHTMLParser.PillConverter = br.pillConverter
+		upstream, upstreamNotified = toDiscord(general, html, mentions)
+		matrixHTMLParser.PillConverter = n.convertPill
+		return
+	}
+	pills := pillOf("@zarlo:example.org", "Zarlo") + " and " + pillOf("@soultron17:example.org", "Soul") +
+		" and " + pillOf("@discord_8001:example.org", "Ghost")
+
+	// The message the review made: 1994 characters as upstream writes it
+	text, notified, upstream, upstreamNotified := both(strings.Repeat("word ", 394) + pills)
+	require.LessOrEqual(t, units(upstream), 2000, "the message fits as upstream writes it")
+	assert.Equal(t, upstream, text, "it goes as upstream writes it")
+	assert.Equal(t, upstreamNotified, notified)
+	assert.Equal(t, []string{"8001"}, notified)
+
+	// Around the limit, one character at a time, with characters that count
+	// for two and one that gets a variation selector added. The two mentions
+	// are 35 characters longer than the names they replace.
+	const tail = " Zarlo and Soul and <@8001>"
+	const growth = len("<@1234567890123456789>")*2 - len("Zarlo") - len("Soul")
+	converted, kept := 0, 0
+	for _, filler := range []string{"x", "é", "😀", "❤"} {
+		each := units(variationselector.FullyQualify(filler))
+		for length := 1900; length <= 2040; length++ {
+			pad := length - len(tail)
+			html := strings.Repeat(filler, pad/each) + strings.Repeat("y", pad%each) + " " + pills
+			text, notified, upstream, upstreamNotified = both(html)
+			if !assert.Equal(t, length, units(upstream), "what upstream writes for %q", filler) {
+				return
+			}
+			if text == upstream {
+				kept++
+				if !assert.Greater(t, length+growth, 1998, "%d of %q fits with its mentions", length, filler) ||
+					!assert.Equal(t, upstreamNotified, notified, "%d of %q", length, filler) {
+					return
+				}
+				continue
+			}
+			converted++
+			// Two characters are kept for the underscores of an emote
+			if !assert.Equal(t, length+growth, units(text), "%d of %q", length, filler) ||
+				!assert.LessOrEqual(t, units(text), 1998, "%d of %q", length, filler) ||
+				!assert.Equal(t, []string{"1234567890123456789", "1234567890123456780", "8001"}, notified) {
+				return
+			}
+		}
+	}
+	// 1963 characters as upstream writes them are the last that fit
+	assert.Equal(t, 4*(1963-1900+1), converted, "short enough, the mentions are made")
+	assert.Equal(t, 4*(2040-1963), kept, "too long with them, the message is upstream's")
+}
+
+// One message waits for Discord no longer than the budget, all its mentions
+// together, even when a new window of questions opens while it is converted.
+func TestOneMessageWaitsOnce(t *testing.T) {
+	n, br, discord := newTestNamesakes(t)
+	general := testPortal(br, "100", testGeneral)
+	n.members.budget = 300 * time.Millisecond
+	var html strings.Builder
+	var mentions []id.UserID
+	for i := range 8 {
+		account := id.UserID(fmt.Sprintf("@member%02d:example.org", i))
+		br.StateStore.SetMembership(testGeneral, account, event.MembershipJoin)
+		discord.set(func(d *fakeDiscord) { d.members[fmt.Sprintf("member%02d", i)] = fmt.Sprintf("60%02d", i) })
+		mentions = append(mentions, account)
+		html.WriteString(pillOf(string(account), fmt.Sprintf("M%02d", i)) + " ")
+	}
+	// Each question takes 200 ms, and a new window opens after each: the
+	// window's own count of time and of questions starts again every time
+	var asked atomic.Int32
+	n.members.search = func(guildID, username string) (string, error) {
+		asked.Add(1)
+		time.Sleep(200 * time.Millisecond)
+		n.members.lock.Lock()
+		n.members.windowEnd = time.Time{}
+		n.members.lock.Unlock()
+		return discord.search(guildID, username)
+	}
+	start := time.Now()
+	text, notified := toDiscord(general, html.String(), mentions)
+	// 300 ms: one answer, then a question that finds 100 ms left. Eight
+	// questions of 200 ms would be 1.6 s.
+	assert.LessOrEqual(t, asked.Load(), int32(2))
+	assert.LessOrEqual(t, len(notified), 1)
+	assert.Less(t, time.Since(start), 1400*time.Millisecond)
+	assert.True(t, membersPaused(n))
+	assert.Equal(t, 8-len(notified), strings.Count(text, "M"))
+
+	// A deadline that has passed asks nothing. Another Discord than the one
+	// above, whose last answer is still on its way.
+	other := &fakeDiscord{members: map[string]string{"zarlo": "7001"}}
+	g := &guildMembers{search: other.search, budget: time.Hour, log: zerolog.Nop()}
+	found, ok := g.findBefore("100", "zarlo", time.Now().Add(-time.Millisecond))
+	assert.False(t, ok)
+	assert.Empty(t, found)
+	time.Sleep(150 * time.Millisecond)
+	assert.Empty(t, other.questions())
+	assert.True(t, g.paused())
+	// What is remembered needs no time
+	g = &guildMembers{search: other.search, budget: time.Hour, log: zerolog.Nop()}
+	g.find("100", "zarlo")
+	found, ok = g.findBefore("100", "zarlo", time.Now().Add(-time.Millisecond))
+	assert.True(t, ok)
+	assert.Equal(t, "7001", found)
+}
+
 // --- Asking Discord --------------------------------------------------------
 
 func TestDiscordIsNotAskedAfterAFailure(t *testing.T) {
@@ -596,38 +834,81 @@ func TestDiscordIsNotAskedAfterAFailure(t *testing.T) {
 	assert.Equal(t, "<@8001>", text)
 	assert.Equal(t, []string{"8001"}, notified)
 
-	forgetMembers(n)
-	text, _ = toDiscord(general, pillOf("@lurker:example.org", "Lurker"), everyone)
-	assert.Equal(t, "<@7003>", text)
+	// A failure is not remembered as "nobody has that name": once the pause
+	// is over, the same name is asked again
+	n.members.forget(false)
+	text, _ = toDiscord(general, pillOf("@zarlo:example.org", "Zarlo"), everyone)
+	assert.Equal(t, "<@7001>", text)
+	assert.Equal(t, []string{"100/zarlo"}, discord.questions())
 }
 
-// The message waits for Discord no longer than the timeout, whatever keeps
-// the search: Discord's client sleeps on a rate limit before it sends.
+// The message waits for Discord no longer than the window's time, whatever
+// keeps the search: Discord's client sleeps on a rate limit before it sends.
+// The margins are wide: these tests run in the image's build, beside a
+// running stack.
 func TestDiscordThatDoesNotAnswerInTime(t *testing.T) {
 	n, br, discord := newTestNamesakes(t)
 	general := testPortal(br, "100", testGeneral)
-	n.members.timeout = 100 * time.Millisecond
-	discord.set(func(d *fakeDiscord) { d.delay = 400 * time.Millisecond })
+	n.members.budget = 100 * time.Millisecond
+	discord.set(func(d *fakeDiscord) { d.delay = 1500 * time.Millisecond })
 
 	start := time.Now()
 	text, notified := toDiscord(general, "a "+pillOf("@zarlo:example.org", "Zarlo")+" b "+pillOf("@lurker:example.org", "Lurker"),
 		[]id.UserID{"@zarlo:example.org", "@lurker:example.org"})
-	assert.Less(t, time.Since(start), 300*time.Millisecond)
+	assert.Less(t, time.Since(start), 1200*time.Millisecond, "the message did not wait for the answer")
 	assert.Equal(t, "a Zarlo b Lurker", text)
 	assert.Empty(t, notified)
 	assert.Equal(t, []string{"100/zarlo"}, discord.questions())
 	assert.True(t, membersPaused(n))
 
 	// The answer came after the message left: it is kept for the next one
-	time.Sleep(500 * time.Millisecond)
+	require.Eventually(t, func() bool {
+		n.members.lock.Lock()
+		defer n.members.lock.Unlock()
+		return n.members.answers["100/zarlo"].discordID == "7001"
+	}, 10*time.Second, 20*time.Millisecond)
 	discord.set(func(d *fakeDiscord) { d.delay = 0 })
 	text, _ = toDiscord(general, pillOf("@zarlo:example.org", "Zarlo"), []id.UserID{"@zarlo:example.org"})
 	assert.Equal(t, "<@7001>", text)
 	assert.Empty(t, discord.questions(), "remembered, and Discord is still left alone")
 }
 
-// A Discord that answers, but slowly, fails no lookup. The time its answers
-// take is counted, and it is left alone once they have cost too much.
+// A late failure is not kept as an answer.
+func TestALateFailureIsNotRemembered(t *testing.T) {
+	n, br, discord := newTestNamesakes(t)
+	general := testPortal(br, "100", testGeneral)
+	n.members.budget = 50 * time.Millisecond
+	released := make(chan struct{})
+	var failing atomic.Bool
+	failing.Store(true)
+	n.members.search = func(guildID, username string) (string, error) {
+		if !failing.Load() {
+			return discord.search(guildID, username)
+		}
+		select {
+		case <-released:
+		case <-time.After(8 * time.Second):
+		}
+		return "", errors.New("HTTP 500")
+	}
+	text, _ := toDiscord(general, pillOf("@zarlo:example.org", "Zarlo"), []id.UserID{"@zarlo:example.org"})
+	assert.Equal(t, "Zarlo", text)
+	close(released)
+	time.Sleep(100 * time.Millisecond)
+	n.members.lock.Lock()
+	_, remembered := n.members.answers["100/zarlo"]
+	n.members.lock.Unlock()
+	assert.False(t, remembered)
+	failing.Store(false)
+	n.members.forget(false)
+	text, _ = toDiscord(general, pillOf("@zarlo:example.org", "Zarlo"), []id.UserID{"@zarlo:example.org"})
+	assert.Equal(t, "<@7001>", text)
+}
+
+// A Discord that answers, but slowly, fails no question. The time its
+// answers take is counted, and it is not asked once they have cost the
+// window's time. How many answers that takes depends on the machine: the
+// counts are bounds, and the exact rule is tested without a clock below.
 func TestDiscordThatAnswersSlowly(t *testing.T) {
 	n, br, discord := newTestNamesakes(t)
 	general := testPortal(br, "100", testGeneral)
@@ -648,19 +929,161 @@ func TestDiscordThatAnswersSlowly(t *testing.T) {
 	}
 	start := time.Now()
 	text, notified := toDiscord(general, html.String(), mentions)
-	assert.Less(t, time.Since(start), time.Second)
-	assert.Equal(t, 3, len(discord.questions()), "three answers pass the budget")
+	// 250 ms of waiting, whatever the machine adds around it
+	assert.Less(t, time.Since(start), 2*time.Second)
+	asked := len(discord.questions())
+	assert.GreaterOrEqual(t, asked, 1)
+	assert.LessOrEqual(t, asked, 3, "the third question finds 50 ms left at most")
 	assert.True(t, membersPaused(n))
-	// The three that were answered are mentions, the others the names upstream writes
-	assert.True(t, strings.HasPrefix(text, "<@6000> <@6001> <@6002> M03 M04 "), text)
-	assert.Equal(t, []string{"6000", "6001", "6002"}, notified)
-	assert.Equal(t, 37, strings.Count(text, "M"))
+	// The first answers are mentions, in order, and every other pill is the
+	// name upstream writes
+	assert.LessOrEqual(t, len(notified), asked)
+	text += " "
+	for i := range 40 {
+		mention, label := fmt.Sprintf("<@60%02d>", i), fmt.Sprintf("M%02d", i)
+		if i < len(notified) {
+			assert.Equal(t, fmt.Sprintf("60%02d", i), notified[i])
+			assert.Contains(t, text, mention+" ")
+		} else {
+			assert.Contains(t, text, label+" ")
+			assert.NotContains(t, text, mention)
+		}
+	}
+}
+
+// The rule of guildMembers without a clock: what a window allows.
+func TestAWindowOfQuestions(t *testing.T) {
+	discord := &fakeDiscord{members: map[string]string{}}
+	for i := range 20 {
+		discord.members[fmt.Sprintf("name%02d", i)] = fmt.Sprintf("70%02d", i)
+	}
+	members := func(budget time.Duration) *guildMembers {
+		return &guildMembers{search: discord.search, budget: budget, log: zerolog.Nop()}
+	}
+	ok := memberAnswer{discordID: "7001"}
+	t.Run("Five questions, then none", func(t *testing.T) {
+		g := members(time.Hour)
+		discord.questions()
+		for i := range 12 {
+			found, has := g.find("100", fmt.Sprintf("name%02d", i))
+			assert.Equal(t, i < memberQuestions, has, i)
+			if has {
+				assert.Equal(t, fmt.Sprintf("70%02d", i), found)
+			}
+		}
+		assert.Len(t, discord.questions(), memberQuestions)
+		assert.Equal(t, 5, memberQuestions, "two windows in a row stay within Discord's 10 in 10 seconds")
+		assert.True(t, g.paused())
+		// What was answered is still known, without a question
+		found, has := g.find("100", "name03")
+		assert.True(t, has)
+		assert.Equal(t, "7003", found)
+		assert.Empty(t, discord.questions())
+	})
+	t.Run("The time of the answers adds up to the budget and no further", func(t *testing.T) {
+		g := members(time.Second)
+		g.windowEnd = time.Now().Add(memberWindow)
+		g.settle("100/a", ok, 400*time.Millisecond)
+		g.settle("100/b", ok, 400*time.Millisecond)
+		assert.False(t, g.paused(), "0.8 s of a second")
+		g.settle("100/c", ok, 200*time.Millisecond)
+		assert.True(t, g.paused(), "a second of a second")
+		// The answer that used up the time is kept all the same
+		assert.Equal(t, "7001", g.answers["100/c"].discordID)
+	})
+	t.Run("A question waits for what is left of the budget", func(t *testing.T) {
+		g := members(10 * time.Second)
+		g.windowEnd, g.waited = time.Now().Add(memberWindow), 10*time.Second-100*time.Millisecond
+		block := make(chan struct{})
+		defer close(block)
+		g.search = func(string, string) (string, error) {
+			select {
+			case <-block:
+			case <-time.After(8 * time.Second):
+			}
+			return "7001", nil
+		}
+		start := time.Now()
+		_, has := g.find("100", "name00")
+		assert.False(t, has)
+		assert.GreaterOrEqual(t, time.Since(start), 90*time.Millisecond)
+		assert.Less(t, time.Since(start), 5*time.Second, "100 ms were left, not the 10 seconds of the budget")
+		assert.True(t, g.paused())
+	})
+	t.Run("No time left, no question", func(t *testing.T) {
+		g := members(time.Second)
+		g.windowEnd, g.waited = time.Now().Add(memberWindow), time.Second
+		discord.questions()
+		_, has := g.find("100", "name00")
+		assert.False(t, has)
+		// A question nobody waits for would still go out, a moment later
+		time.Sleep(150 * time.Millisecond)
+		assert.Empty(t, discord.questions())
+		assert.True(t, g.paused())
+	})
+	t.Run("The pause lasts a window and ends", func(t *testing.T) {
+		g := members(time.Second)
+		g.settle("100/a", memberAnswer{err: errors.New("HTTP 500")}, time.Millisecond)
+		g.lock.Lock()
+		left := time.Until(g.quietUntil)
+		g.lock.Unlock()
+		assert.Greater(t, left, memberWindow-5*time.Second)
+		assert.LessOrEqual(t, left, memberWindow)
+		assert.Equal(t, 30*time.Second, memberWindow)
+		discord.questions()
+		_, has := g.find("100", "name00")
+		assert.False(t, has)
+		// 30 seconds later
+		g.lock.Lock()
+		g.quietUntil, g.windowEnd = time.Now().Add(-time.Millisecond), time.Now().Add(-time.Millisecond)
+		g.lock.Unlock()
+		found, has := g.find("100", "name00")
+		assert.True(t, has)
+		assert.Equal(t, "7000", found)
+		assert.Equal(t, []string{"100/name00"}, discord.questions())
+	})
+	t.Run("A new window starts from nothing", func(t *testing.T) {
+		g := members(time.Second)
+		g.windowEnd, g.waited, g.asked = time.Now().Add(-time.Millisecond), 900*time.Millisecond, memberQuestions-1
+		for i := range memberQuestions {
+			_, has := g.find("100", fmt.Sprintf("name%02d", i))
+			assert.True(t, has, i)
+		}
+		assert.False(t, g.paused())
+		g.lock.Lock()
+		assert.Equal(t, memberQuestions, g.asked)
+		assert.Less(t, g.waited, 900*time.Millisecond)
+		g.lock.Unlock()
+	})
+	t.Run("An answer is used for five minutes and no longer", func(t *testing.T) {
+		g := members(time.Hour)
+		discord.questions()
+		g.find("100", "name00")
+		g.lock.Lock()
+		kept := time.Until(g.answers["100/name00"].until)
+		g.lock.Unlock()
+		assert.Greater(t, kept, memberMemory-5*time.Second)
+		assert.LessOrEqual(t, kept, memberMemory)
+		assert.Equal(t, 5*time.Minute, memberMemory)
+		g.find("100", "name00")
+		assert.Len(t, discord.questions(), 1)
+		// Five minutes later Discord says someone else has the name
+		g.lock.Lock()
+		g.answers["100/name00"] = memberMemo{discordID: "7000", until: time.Now().Add(-time.Millisecond)}
+		g.lock.Unlock()
+		discord.set(func(d *fakeDiscord) { d.members["name00"] = "7999" })
+		defer discord.set(func(d *fakeDiscord) { d.members["name00"] = "7000" })
+		found, has := g.find("100", "name00")
+		assert.True(t, has)
+		assert.Equal(t, "7999", found)
+		assert.Len(t, discord.questions(), 1)
+	})
 }
 
 func TestMemberLookups(t *testing.T) {
 	discord := &fakeDiscord{members: map[string]string{"zarlo": "7001"}}
 	members := func() *guildMembers {
-		return &guildMembers{search: discord.search, timeout: time.Second, budget: time.Second, log: zerolog.Nop()}
+		return &guildMembers{search: discord.search, budget: time.Hour, log: zerolog.Nop()}
 	}
 	t.Run("A search that panics is a failure", func(t *testing.T) {
 		g := members()
@@ -669,7 +1092,7 @@ func TestMemberLookups(t *testing.T) {
 		found, ok := g.find("100", "zarlo")
 		assert.False(t, ok)
 		assert.Empty(t, found)
-		assert.True(t, time.Now().Before(g.quietUntil))
+		assert.True(t, g.paused())
 	})
 	t.Run("Guilds are kept apart", func(t *testing.T) {
 		g := members()
@@ -683,28 +1106,50 @@ func TestMemberLookups(t *testing.T) {
 	})
 	t.Run("The answers kept are bounded", func(t *testing.T) {
 		g := members()
-		g.budget = time.Hour
 		for i := range memberMemoryMax + 200 {
-			g.find("100", fmt.Sprintf("nobody%04d", i))
+			g.settle(fmt.Sprintf("100/nobody%04d", i), memberAnswer{}, 0)
 			require.LessOrEqual(t, len(g.answers), memberMemoryMax)
 		}
+		assert.Greater(t, len(g.answers), 100)
 	})
 	t.Run("Many messages at once", func(t *testing.T) {
+		// A name nobody was asked about yet, from 40 messages at the same
+		// time: no more questions than a window allows, and no wrong answer
 		g := members()
-		g.budget = time.Hour
+		discord.questions()
 		var wait sync.WaitGroup
-		var found atomic.Int32
+		var found, wrong atomic.Int32
 		for range 40 {
 			wait.Add(1)
 			go func() {
 				defer wait.Done()
-				if got, ok := g.find("100", "zarlo"); ok && got == "7001" {
+				got, ok := g.find("100", "zarlo")
+				switch {
+				case ok && got == "7001":
 					found.Add(1)
+				case ok || got != "":
+					wrong.Add(1)
 				}
 			}()
 		}
 		wait.Wait()
-		assert.Equal(t, int32(40), found.Load())
+		assert.Zero(t, wrong.Load())
+		assert.GreaterOrEqual(t, found.Load(), int32(1))
+		assert.LessOrEqual(t, len(discord.questions()), memberQuestions)
+		// Once it is known, everyone gets it
+		g.forget(false)
+		for range 40 {
+			wait.Add(1)
+			go func() {
+				defer wait.Done()
+				if got, ok := g.find("100", "zarlo"); !ok || got != "7001" {
+					wrong.Add(1)
+				}
+			}()
+		}
+		wait.Wait()
+		assert.Zero(t, wrong.Load())
+		assert.Empty(t, discord.questions())
 	})
 }
 
@@ -734,7 +1179,7 @@ func TestMemberWithUsername(t *testing.T) {
 		requests.Store(0)
 		status.Store(int32(code))
 		answer.Store(body)
-		return memberWithUsername(session, "100", username)
+		return memberWithUsername(session, "100", username, 2*time.Second)
 	}
 	member := func(userID, username, more string) string {
 		return `{"user": {"id": "` + userID + `", "username": "` + username + `"` + more + `}, "nick": "zarlo"}`
@@ -747,7 +1192,7 @@ func TestMemberWithUsername(t *testing.T) {
 	query, _ := seen.Load("query")
 	authorization, _ := seen.Load("authorization")
 	assert.Equal(t, "/guilds/100/members/search", path)
-	assert.Equal(t, "limit=100&query=zarlo", query)
+	assert.Equal(t, "limit=1000&query=zarlo", query)
 	assert.Equal(t, "Bot made-up-token", authorization)
 
 	for name, body := range map[string]string{
@@ -757,6 +1202,7 @@ func TestMemberWithUsername(t *testing.T) {
 		"A bot of that name":            "[" + member("7011", "zarlo", `, "discriminator": "0", "bot": true`) + "]",
 		"An old name with four digits":  "[" + member("7012", "zarlo", `, "discriminator": "4321"`) + "]",
 		"A member without a user":       `[{"nick": "zarlo"}]`,
+		"A member that is null":         `[null]`,
 		"The name in capitals":          "[" + member("7013", "Zarlo", `, "discriminator": "0"`) + "]",
 	} {
 		found, err = ask(200, body, "zarlo")
@@ -770,7 +1216,7 @@ func TestMemberWithUsername(t *testing.T) {
 	assert.Error(t, err)
 	assert.Empty(t, found)
 	assert.Equal(t, int32(1), requests.Load())
-	assert.Less(t, time.Since(start), time.Second)
+	assert.Less(t, time.Since(start), 2500*time.Millisecond, "Discord said to wait 3 seconds")
 	// The same for an error of Discord's servers, which its client would retry
 	for _, code := range []int{500, 502, 503, 403, 404} {
 		found, err = ask(code, `{"message": "no"}`, "zarlo")
@@ -781,13 +1227,42 @@ func TestMemberWithUsername(t *testing.T) {
 	found, err = ask(200, "not json", "zarlo")
 	assert.Error(t, err)
 	assert.Empty(t, found)
+	// A member that is null beside the one looked for
+	found, err = ask(200, "[null,"+member("7001", "zarlo", `, "discriminator": "0"`)+"]", "zarlo")
+	assert.NoError(t, err)
+	assert.Equal(t, "7001", found)
+}
+
+// The request is given up after the patience it was given.
+func TestMemberWithUsernameGivesUp(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		case <-time.After(8 * time.Second):
+		}
+		_, _ = w.Write([]byte("[]"))
+	}))
+	defer server.Close()
+	defer close(release)
+	previous := discordgo.EndpointGuilds
+	discordgo.EndpointGuilds = server.URL + "/guilds/"
+	defer func() { discordgo.EndpointGuilds = previous }()
+	session, err := discordgo.New("Bot made-up-token")
+	require.NoError(t, err)
+	start := time.Now()
+	found, err := memberWithUsername(session, "100", "zarlo", 100*time.Millisecond)
+	assert.Error(t, err)
+	assert.Empty(t, found)
+	assert.Less(t, time.Since(start), 5*time.Second, "100 ms of patience, and the server never answers")
 }
 
 // Who the running bridge searches as: a bot it is connected as, never a
 // person's own Discord account.
 func TestBotSession(t *testing.T) {
 	br := newTestBridge(t)
-	assert.Nil(t, br.botSession(), "nobody is logged in")
+	assert.Nil(t, br.botSession("100"), "nobody is logged in")
 	login := func(account id.UserID, token string, session *discordgo.Session) {
 		user := br.DB.User.New()
 		user.MXID = account
@@ -795,13 +1270,27 @@ func TestBotSession(t *testing.T) {
 		user.Insert()
 		br.GetUserByMXID(account).Session = session
 	}
-	login("@person:example.org", "a-person", &discordgo.Session{IsUser: true})
-	assert.Nil(t, br.botSession(), "a person's own account is not used")
+	// A person, in the guild: never used
+	person := &discordgo.Session{IsUser: true, State: discordgo.NewState()}
+	require.NoError(t, person.State.GuildAdd(&discordgo.Guild{ID: "100"}))
+	login("@person:example.org", "a-person", person)
+	assert.Nil(t, br.botSession("100"), "a person's own account is not used")
 	login("@offline:example.org", "Bot offline", nil)
-	assert.Nil(t, br.botSession(), "a bot that is not connected")
-	bot := &discordgo.Session{}
-	login("@cosmosbridge:example.org", "Bot online", bot)
-	assert.Same(t, bot, br.botSession())
+	assert.Nil(t, br.botSession("100"), "a bot that is not connected")
+	// A bot someone logged in for a server of their own, without any state
+	elsewhere := &discordgo.Session{}
+	login("@a.member:example.org", "Bot elsewhere", elsewhere)
+	assert.Same(t, elsewhere, br.botSession("100"), "the only bot there is")
+	// The bot that is in the guild wins, whichever row comes first
+	bot := &discordgo.Session{State: discordgo.NewState()}
+	require.NoError(t, bot.State.GuildAdd(&discordgo.Guild{ID: "100"}))
+	login("@z.cosmosbridge:example.org", "Bot online", bot)
+	other := &discordgo.Session{State: discordgo.NewState()}
+	require.NoError(t, other.State.GuildAdd(&discordgo.Guild{ID: "999"}))
+	login("@b.member:example.org", "Bot other", other)
+	assert.Same(t, bot, br.botSession("100"))
+	assert.Same(t, other, br.botSession("999"))
+	assert.Same(t, elsewhere, br.botSession("555"), "no bot is in that guild: the first one, as before")
 }
 
 // What Init installs, on a bridge that is not connected to Discord.
@@ -812,20 +1301,35 @@ func TestInstallNamesakeMentions(t *testing.T) {
 		matrixHTMLParser.PillConverter = previousPill
 	})
 	br := newTestBridge(t)
-	matrixHTMLParser.PillConverter = br.pillConverter
+	// The converter installed before this one, as links.go installs its own:
+	// it is the one the matching goes around
+	var wrapped []string
+	before := func(displayname, mxid, eventID string, ctx format.Context) string {
+		wrapped = append(wrapped, mxid)
+		return br.pillConverter(displayname, mxid, eventID, ctx)
+	}
+	matrixHTMLParser.PillConverter = before
 	general := testPortal(br, "100", testGeneral)
 	br.StateStore.SetMembership(testGeneral, "@zarlo:example.org", event.MembershipJoin)
 
-	t.Setenv(namesakeMentionsEnv, "")
 	cosmosNamesakes = nil
-	br.installNamesakeMentions()
-	assert.Nil(t, cosmosNamesakes, "off unless the variable says on")
+	for _, value := range []string{"", "off", "ON", "On", "1", "true", "yes", " on", "on "} {
+		t.Setenv(namesakeMentionsEnv, value)
+		br.installNamesakeMentions()
+		assert.Nil(t, cosmosNamesakes, "off unless the variable says on: %q", value)
+	}
 	assert.Nil(t, general.namesakeAccounts(discordUser("7001", "zarlo")))
 
+	// Upstream's pattern for ghosts, compiled at first use without a lock:
+	// the install is that first use, before any message loop
+	userIDRegex = nil
 	t.Setenv(namesakeMentionsEnv, "on")
 	br.installNamesakeMentions()
 	require.NotNil(t, cosmosNamesakes)
+	assert.NotNil(t, userIDRegex)
 	assert.Equal(t, "example.org", cosmosNamesakes.domain)
+	assert.Equal(t, 2*time.Second, cosmosNamesakes.members.budget)
+	assert.Equal(t, memberBudget, cosmosNamesakes.members.budget)
 	// The bridge's own state store and its own idea of a ghost
 	assert.Equal(t, []id.UserID{"@zarlo:example.org"}, general.namesakeAccounts(discordUser("7001", "zarlo")))
 	assert.Nil(t, general.namesakeAccounts(discordUser("7002", "discordbot")))
@@ -836,6 +1340,7 @@ func TestInstallNamesakeMentions(t *testing.T) {
 	assert.Equal(t, "Zarlo <@8001>", text)
 	assert.Equal(t, []string{"8001"}, notified)
 	assert.True(t, membersPaused(cosmosNamesakes))
+	assert.Equal(t, []string{"@zarlo:example.org", "@discord_8001:example.org"}, wrapped, "through the converter that was installed")
 	_, err := br.searchGuildMember("100", "zarlo")
 	assert.ErrorIs(t, err, errNoBot)
 }

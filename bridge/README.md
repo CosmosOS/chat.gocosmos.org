@@ -94,9 +94,18 @@ What stays as it was:
 - Matrix to Discord, the member has to be in the Discord server now, under
   that username now: Discord is asked. Someone who left, or who changed their
   Discord username, is written by display name again.
-- A pill that the message does not list in `m.mentions` is text, not a
-  mention. That is upstream's rule for ghosts, kept here. So is the quote some
-  clients repeat above a reply.
+- A pill that the message's `m.mentions` does not name is text, not a
+  mention. So is every pill of a message whose `m.mentions` has no list of
+  users, which is what clients send with a message that mentions nobody
+  (upstream reads that as a message without `m.mentions` and makes a mention
+  of a ghost's pill there; a namesake's stays text). A message without any
+  `m.mentions`, from a client that does not know the field, mentions who its
+  pills name, as upstream has it for ghosts.
+- The quote some clients repeat above a reply, and a pill inside code, where
+  Discord reads no mention and would show the member's number.
+- A message that would pass 2000 characters with its mentions put in. Discord
+  refuses a longer one, whole, and a mention is 22 characters where the
+  display name is often shorter: such a message goes as upstream writes it.
 - A reply notifies as it did. Only a mention is matched.
 - Forum posts: the forum mirror writes mentions as text in both directions
   and notifies nobody (`forum/forum.py`).
@@ -104,17 +113,25 @@ What stays as it was:
 Two things to know:
 
 - The same name is not proof of the same person, and `onboard.py` says so
-  too: a name that is free can be taken at `/join` by anyone. Nothing here
-  needs the proof. A mention only notifies, and whoever can mention an
-  account could already mention the Discord user through their ghost.
+  too: a name that is free can be taken at `/join` by anyone, and a Discord
+  username can be changed to the name of an account. What that costs is a
+  notification, for a message of a room the account is in. Matrix to
+  Discord it gives nobody a new power: whoever writes on Matrix could
+  already notify any Discord user through their ghost. Discord to Matrix it
+  does: nobody writing on Discord could notify a Matrix account before, and
+  a mention of a Discord user now notifies the account that carries their
+  username, whoever owns it. An account named like someone else on Discord
+  gets the notifications meant for them.
 - Someone on both sides is now notified on both for one mention. Each side's
   own notification settings decide what that means for them.
 
 How it is built:
 
 - `mentions.go` is the whole feature, and `mentions_test.go` its tests.
-  `upstream.patch` adds its two calls: one in `main.go`, one in
-  `portal_convert.go`, where upstream lists who a Discord message mentions.
+  `upstream.patch` adds its three calls: one in `main.go`, one in
+  `portal_convert.go`, where upstream lists who a Discord message mentions,
+  and one in `formatter.go`, around the conversion of a formatted Matrix
+  message.
 - `COSMOS_NAMESAKE_MENTIONS: "on"` in `compose.yml` turns it on. Any other
   value leaves mentions as upstream handles them, and the bridge's log says
   which at each start, under the component `cosmos mentions`.
@@ -127,12 +144,14 @@ How it is built:
   username (`GET /guilds/{id}/members/search`, as the bot) and takes an exact
   match only, never a bot. The account has to be in the room as well.
 - A channel's messages, in both directions, wait for that question, so what
-  it can cost is bounded. An answer is remembered for 5 minutes. A message
-  waits 2 seconds at most, whatever keeps Discord's client. Once a question
-  has failed, or the questions of 30 seconds have waited more than 1 second
-  together, Discord is not asked for 30 seconds and mentions are upstream's
-  meanwhile. That keeps the bridge far below Discord's limit for this
-  search, 10 in 10 seconds.
+  it can cost is bounded. An answer is remembered for 5 minutes. One message
+  waits 2 seconds at most for all its mentions together, whatever keeps
+  Discord's client. In a window of 30 seconds Discord is asked 5 times at
+  most, and its answers are waited for 2 seconds at most together. Once
+  either is used up, or a question has failed, Discord is not asked for 30
+  seconds and mentions are upstream's meanwhile. Two windows in a row make
+  10 questions at most, which is Discord's limit for this search in 10
+  seconds.
 - A lookup never costs a message. One that fails leaves the mention as
   upstream writes it and logs a line.
 

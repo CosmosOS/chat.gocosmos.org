@@ -31,7 +31,9 @@ RUN go test -p 2 -count=1 .
 # without a tag: the bridge reports itself as 0.7.8+dev.<commit>, it is not
 # upstream's release. In place of the build time it names the files of this
 # directory it was built from (id.sh), so that --version tells which of this
-# directory's commits a container runs
+# directory's commits a container runs. A build that id.sh could not name
+# stops here: the deploy's health check would have nothing to compare.
+RUN test "$(sh /cosmos/id.sh | grep -Ec "^[0-9a-f]{12}$")" = 1
 RUN go build -p 2 -o /usr/bin/mautrix-discord -ldflags "-s -w \
     -X main.Commit=${COMMIT} \
     -X 'main.BuildTime=Cosmos build $(sh /cosmos/id.sh)' \

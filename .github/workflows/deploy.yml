@@ -86,8 +86,17 @@ jobs:
             cd ~/cosmos-chat
             docker compose ps --format "table {{.Name}}\t{{.Status}}"
             # The bridge must run, and be the build of this commit: its
-            # version names the files it was built from (bridge/id.sh)
-            want="Cosmos build $(sh bridge/id.sh)"
+            # version names the files it was built from (bridge/id.sh).
+            # Without the 12 digits of this checkout there is nothing to
+            # compare it with, and any build would pass.
+            build="$(sh bridge/id.sh || true)"
+            case "$build" in
+              *[!0-9a-f]*) build="" ;;
+            esac
+            if [ "${#build}" -ne 12 ]; then
+              echo "::error::bridge: bridge/id.sh did not name the build of this commit"; failed=1
+            fi
+            want="Cosmos build $build"
             got="$(docker compose exec -T bridge /usr/bin/mautrix-discord --version || true)"
             echo "bridge: $got"
             case "$got" in
