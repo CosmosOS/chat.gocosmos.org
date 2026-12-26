@@ -74,6 +74,37 @@
             <button type="button" id="village-hand-cancel" hidden>Cancel</button>
         </div>
 
+        <!-- The music of the club, where one hears it: music.js fills it. The
+             player stands outside of what folds away: YouTube wants it seen -->
+        <aside id="village-music" class="village-music" aria-label="Music" hidden>
+            <button type="button" id="village-music-fold" class="village-music-fold" aria-controls="village-music-body" aria-expanded="true">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false">
+                    <path fill="currentColor" d="M9 3.5 20 1.5v14.2a3.3 3.3 0 1 1-2-3V6.4l-7 1.3v10.5a3.3 3.3 0 1 1-2-3z"/>
+                </svg>
+                <strong>Music</strong>
+                <span id="village-music-brief"></span>
+                <svg class="village-music-arrow" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false">
+                    <path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M5 9l7 7 7-7"/>
+                </svg>
+            </button>
+            <div id="village-music-player" class="village-music-player" hidden></div>
+            <div id="village-music-body" class="village-music-body">
+                <p class="village-music-now"><strong id="village-music-title"></strong><small id="village-music-who"></small></p>
+                <div class="village-music-do">
+                    <button type="button" id="village-music-listen" class="village-music-listen">Listen</button>
+                    <button type="button" id="village-music-skip" title="Go on to the next one, for everyone">Skip</button>
+                    <input id="village-music-volume" type="range" min="0" max="100" step="5" aria-label="Volume, here only" title="Volume, here only">
+                </div>
+                <ol id="village-music-next" class="village-music-next" aria-label="What comes next" hidden></ol>
+                <form id="village-music-form" class="village-music-form" hidden>
+                    <input id="village-music-link" type="text" inputmode="url" maxlength="400" autocomplete="off" placeholder="YouTube link" aria-label="The link of a YouTube video to add">
+                    <button type="submit" id="village-music-add">Add</button>
+                </form>
+                <p id="village-music-note" class="village-music-note" role="status" hidden></p>
+                <button type="button" id="village-music-lights" class="village-music-lights" aria-pressed="true" title="The lights of the club, here only">Lights</button>
+            </div>
+        </aside>
+
         <aside id="village-place" class="village-place" hidden>
             <strong id="village-place-name"></strong>
             <p id="village-place-hint"></p>

@@ -222,6 +222,20 @@ RULES = {
     "what a ghost says is shown above it": (
         r"(?P<others>        return \{ x: remote\.renderX, y: remote\.renderY \};\n    \}\n\n)    return null;\n",
         r"\g<others>    return ghostAt(userId, state.currentMapId, performance.now());\n", 1),
+    # The lights of the club are the page's too (web/club.js)
+    "the engine asks the page's script for the lights of the club": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { drawClubFloor, drawClubLights } from "../club.js";\n', 1),
+    # draw: the floor that lights up goes over the ground and under whatever
+    # stands, and the light over all of it, under what is said. On a map
+    # where no music plays, both draw nothing
+    "the club is lit where music plays": (
+        r"(?P<world>    drawWorldSorted\(ctx, map, state, px\);\n)",
+        r"    drawClubFloor(ctx, map, px, state.renderCameraX, state.renderCameraY, performance.now());\n"
+        r"\g<world>"
+        r"    drawClubLights(ctx, map, px, state.renderCameraX, state.renderCameraY,\n"
+        r"        state.viewportWidth, state.viewportHeight,\n"
+        r"        [ensureLocalPlayerPosition(state, state.currentMapId), ...state.remotes.values()].filter(Boolean), performance.now());\n", 1),
     # The pictures in the bubbles are the page's too (web/bubbles.js)
     "the engine asks the page's script for the pictures in bubbles": (
         r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
@@ -565,6 +579,7 @@ def main():
     # What these rules call is the engine's own: a name changed upstream
     # would fit the rule and fail on the page, at the first ghost or picture
     for whose, names in (("ghosts'", ("loadTexture(state, url", "getBottomHudInset(state)")),
+                         ("club's", ("ensureLocalPlayerPosition(state, mapId)",)),
                          ("pictures'", ("wrapBubbleText(ctx, text, maxWidth)",)),
                          ("seats'", ("drawCharacter(ctx, state, px, x, y, character, isLocalPlayer)",
                                      "drawCharacterName(ctx, state, px, centerX, bottomY, character)",
@@ -576,7 +591,7 @@ def main():
         check(not called, f"the engine has what the {whose} rule calls", ", ".join(called))
     files["engine/village.js"] = text
     # The names the rules above make the engine ask of the page's scripts
-    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
+    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("club.js", {"drawClubFloor", "drawClubLights"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
                           ("bubbles.js", {"drawPictured"}), ("seats.js", {"drawSeated", "seatedAt"}),
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
                           ("paint.js", {"paintAreas", "paintFits"})):

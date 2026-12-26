@@ -38,7 +38,7 @@ const whole = (value) => Number.isInteger(value);
  *   address   the server's, ws: or wss:
  *   start     { map, x, y, f }: where the player stands now
  *   on        what the page is told, each optional:
- *               welcome({ you, rooms, voice, speech, furniture, parcels, houses, paint })   the server knows the member
+ *               welcome({ you, rooms, voice, speech, furniture, parcels, houses, paint, music })   the server knows the member
  *               people([{ userId, name, avatarUrl, x, y, facing, seat }])   who else is on the map, at each
  *                                  change. seat: [piece, place] for one who sits, else null
  *               here(mapId)        the server has the member on that map
@@ -51,11 +51,12 @@ const whole = (value) => Number.isInteger(value);
  *               painted(change)    somebody painted the ground or built walls: { map, ground, walls }
  *               stand()            the player is on no seat any more: it was taken away
  *               used(userId, piece)   someone on the map does something with that piece of furniture
+ *               music(music)       what plays in the club changed: { map, now, next }
  *               voice(answer)      the answer to askVoice
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
  * Returns { at(map, x, y, f), said(), askVoice(), speak(who, text), choices(), link(map, room), furnish(question),
- * claim(parcel), free(parcel), build(house), raze(parcel), paint(stroke), sit(map, piece, place), use(map, piece), video(id), stop(), has(id), face(id), called(id),
+ * claim(parcel), free(parcel), build(house), raze(parcel), paint(stroke), sit(map, piece, place), use(map, piece), video(id), music(change), lasts(k, seconds), stop(), has(id), face(id), called(id),
  * name(id), state, info }.
  */
 export function goLive(session, { address, start, on = {} }) {
@@ -253,6 +254,8 @@ export function goLive(session, { address, start, on = {} }) {
                 houses: message.houses && typeof message.houses === "object" ? message.houses : null,
                 // What was painted so far, by map. Null where nobody may paint
                 paint: message.paint && typeof message.paint === "object" ? message.paint : null,
+                // What plays in the club, and since when. Null where there is none
+                music: message.music && typeof message.music === "object" ? message.music : null,
             };
             on.welcome?.(info);
             break;
@@ -319,6 +322,11 @@ export function goLive(session, { address, start, on = {} }) {
             break;
         case "painted":
             on.painted?.(message);
+            break;
+        case "music":
+            // The answer to a change asked for, or what everyone is told
+            if (whole(message.n)) answered(message.n, message);
+            else if (info && message.music && typeof message.music === "object") on.music?.(info.music = message.music);
             break;
         case "claim":
         case "free":
@@ -474,6 +482,10 @@ export function goLive(session, { address, start, on = {} }) {
         use: (map, piece) => send({ t: "use", map, id: piece }),
         /** What YouTube says of a video: a promise of { title, picture } or of { error }. The picture may be missing. */
         video: (id) => question({ t: "video", id }),
+        /** Changes the music of the club: { do, ... } as live.py takes it, a promise of {} or of { error }. */
+        music: (change) => question({ t: "music", ...change }),
+        /** How long what plays there is, in whole seconds, 0 for a live one: the server cannot know. */
+        lasts: (k, seconds) => send({ t: "music", do: "length", k, seconds }),
         stop() {
             over = true;
             clearTimeout(timer);

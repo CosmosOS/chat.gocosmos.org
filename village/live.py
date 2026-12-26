@@ -55,6 +55,10 @@ Then, in JSON, one object per message:
     {t: use, map, id}                ->   others on the map: {t: used, id, piece}
     {t: video, n, id}                ->
                                      <-   {t: video, n, title, picture} or {t: video, n, error}
+    {t: music, n, do, ...}           ->   everyone: {t: music, music: {map, now, next}}
+      do: add, id                    <-   {t: music, n} or {t: music, n, error}
+      do: skip, k  /  do: drop, k         (now: {k, id, title, by, into, seconds} or null, next: [{k, id, title, by}],
+    {t: music, do: length, k, seconds} ->  as in the welcome, where null stands for a village without music)
                                      <-   {t: lost}      a move was not taken
                                      <-   {t: bye, why}  then the connection closes
 
@@ -153,6 +157,20 @@ asks YouTube, so that YouTube learns that a video is shown here and not to
 whom, and keeps the answer for a while. The two addresses it asks are those
 of the settings, with nothing of a member's in them but that id.
 
+Music: one map is a club (VILLAGE_MUSIC), where the same YouTube video plays
+for everyone. This server plays nothing: it keeps which video it is, when it
+began, and those that come after, and each page plays it from where it is by
+now, `into` milliseconds. Any member who stands there adds one, goes on to
+the next or takes one off, whoever added it; who is banned from the space
+does not. How long a video is, YouTube tells whoever plays it and not this
+server: the first page that hears says so (`length`, 0 for a live one), and
+the next one begins when it is over. What a page says there could end a
+video early, which anyone may do by going on to the next. When nobody says,
+nobody listens, and it is given ten minutes. The list is kept in a file, so
+that a restart does not stop the music, and losing it is no harm: a file that
+cannot be read or written is said in the log and stops nothing. A guest
+reads it with a plain GET of this address and ?music, without who added what.
+
 One member, one connection: a second one takes the place of the first.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -216,6 +234,10 @@ SETTINGS = {
     # One of them empty: nothing is asked, and a video shows without either
     "VILLAGE_YOUTUBE": "https://www.youtube.com",
     "VILLAGE_YOUTUBE_PICTURES": "https://i.ytimg.com",
+    # The map where music plays, the inside of the Studio, and the file its
+    # list is kept in. No map: there is no music
+    "VILLAGE_MUSIC": "5",
+    "VILLAGE_MUSIC_KEPT": "/data/music.json",
 }
 
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"     # RFC 6455
@@ -254,6 +276,10 @@ VIDEOS = 128                # videos kept, the oldest dropped first
 VIDEO_SECONDS = 6 * 3600    # how long what YouTube said of one is good for
 NO_VIDEO_SECONDS = 600      # that there is none to show
 RETRY_SECONDS = 60          # and that it did not answer
+TRACKS = 30                 # videos waiting for their turn in the club
+UNSAID_SECONDS = 600        # how long one plays when no page said how long it is
+TRACK_SECONDS = 6 * 3600    # and the longest, a live one too
+TRACK_REST = 1.5            # after its end: the pages are a little behind
 RUG, FLOOR, SURFACE = -10, 0, 5     # the depth of a piece: under all, standing, on a desk
 
 TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{1,512}")
@@ -1159,6 +1185,84 @@ class Videos:
         return await asyncio.shield(self.asking[video])
 
 
+class Music:
+    """What plays in the club since when, and what comes after it."""
+
+    def __init__(self, map_id, kept_in):
+        self.map, self.path = map_id, kept_in
+        self.now = None         # {"k", "id", "title", "by", "at", "seconds"}: when it began, how long it is once known, 0 for a live one
+        self.next = []          # the same without the two last ones, in their order
+        self.last = 0           # each one added has a number of its own, `k`: a page names one and not a place in the list
+        if self.map:
+            self.load()
+
+    def load(self):
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                kept = json.load(f)
+            now, waiting = kept["now"], kept["next"][:TRACKS]
+            for entry in [*([now] if now else []), *waiting]:
+                if not (VIDEO_ID.fullmatch(entry["id"]) and USER_ID.fullmatch(entry["by"]) and type(entry["k"]) is int
+                        and (entry["title"] is None or isinstance(entry["title"], str))):
+                    raise ValueError("an entry that is none")
+            if now and not (type(now["at"]) in (int, float) and (now["seconds"] is None or type(now["seconds"]) is int)):
+                raise ValueError("a beginning that is none")
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            return print(f"music: the list kept is not read: {type(error).__name__}: {error}", flush=True)
+        self.now, self.next = now, waiting
+        self.last = max([entry["k"] for entry in [*([now] if now else []), *waiting]], default=0)
+
+    def kept(self):
+        return {"about": "What plays in the club of the village (live.py)", "now": self.now, "next": self.next}
+
+    def until(self):
+        """When what plays is over, on time.time(), or None when nothing does."""
+        if not self.now:
+            return None
+        seconds = self.now["seconds"]
+        long = UNSAID_SECONDS if seconds is None else seconds + TRACK_REST if seconds else TRACK_SECONDS
+        return self.now["at"] + min(long, TRACK_SECONDS)
+
+    def add(self, video, title, user):
+        self.last += 1
+        self.next.append({"k": self.last, "id": video, "title": title, "by": user})
+        if not self.now:
+            self.go_on()
+
+    def go_on(self):
+        """The next one plays, from its beginning, or nothing when there is none."""
+        self.now = {**self.next.pop(0), "at": time.time(), "seconds": None} if self.next else None
+
+    def drop(self, k):
+        """Takes one that waits off the list. False when it does not wait."""
+        left = [entry for entry in self.next if entry["k"] != k]
+        if len(left) == len(self.next):
+            return False
+        self.next = left
+        return True
+
+    def lasts(self, k, seconds):
+        """How long what plays is, as a page heard it. A longer one is taken
+        over what was said before, since no video plays past its end: what a
+        page heard first may have been of something else, an advertisement.
+        True when it changed."""
+        if not self.now or self.now["k"] != k:
+            return False
+        said = self.now["seconds"]
+        if said is not None and (said == 0 or 0 < seconds <= said or seconds == 0):
+            return False
+        self.now["seconds"] = seconds
+        return True
+
+    def told(self, names=True):
+        def one(entry):
+            return {"k": entry["k"], "id": entry["id"], "title": entry["title"], **({"by": entry["by"]} if names else {})}
+        now = self.now and {**one(self.now), "into": max(0, round((time.time() - self.now["at"]) * 1000)), "seconds": self.now["seconds"]}
+        return {"map": self.map, "now": now, "next": [one(entry) for entry in self.next]}
+
+
 def signed(key, secret, claims, seconds):
     """A LiveKit token: a JWT signed with the key LiveKit and this server share."""
     now = int(time.time())
@@ -1320,6 +1424,8 @@ class Connection:
         self.sits = Budget(8, 1)
         self.uses = Budget(4, 0.5)
         self.videos = Budget(12, 0.5)
+        self.tracks = Budget(12, 0.5)
+        self.tracking = False           # a change of the music they asked for is being made
 
     def send(self, message):
         if self.closed:
@@ -1410,6 +1516,13 @@ class Village:
         self.livekit = LiveKit()
         self.speech = setting("VILLAGE_SPEECH").rstrip("/")
         self.videos = Videos()
+        music = setting("VILLAGE_MUSIC")
+        if music and music not in self.world:
+            print(f"music: this world has no map {music!r}: there is none", flush=True)
+            music = ""
+        self.music = Music(music, setting("VILLAGE_MUSIC_KEPT"))
+        self.music_timer = None                             # goes on to the next one
+        self.music_writing = asyncio.Lock()
         try:
             self.id = pathlib.Path(setting("VILLAGE_ID")).read_text(encoding="utf-8").strip()
         except OSError:
@@ -1426,8 +1539,9 @@ class Village:
         self.saying = asyncio.Semaphore(SAYING)
         self.handing = asyncio.Semaphore(HANDING)
         self.counts = {"hello": 0, "refused": 0, "lost": 0, "calls": 0, "spoken": 0, "made": 0, "links": 0,
-                       "furnished": 0, "claimed": 0, "built": 0, "strokes": 0}
+                       "furnished": 0, "claimed": 0, "built": 0, "strokes": 0, "tracks": 0}
         self.started = time.time()
+        self.wind_music()
 
     # --- the rooms, and who may link them ---
 
@@ -2058,6 +2172,109 @@ class Village:
     async def tell_video(self, connection, n, video):
         connection.send({"t": "video", "n": n, **await self.videos.about(video)})
 
+    # --- the music of the club ---
+
+    def about_music(self, connection, message):
+        if message.get("do") == "length":
+            return self.music_lasts(connection, message)
+        n = message.get("n")
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < 1 << 31:
+            return
+        why = None
+        if not self.music.map:
+            why = "off"
+        elif connection.tracking or not connection.tracks.take():
+            why = "slow down"
+        if why:
+            return connection.send({"t": "music", "n": n, "error": why})
+        connection.tracking = True
+        self.own(asyncio.ensure_future(self.answer_music(connection, n, message)))
+
+    async def answer_music(self, connection, n, message):
+        try:
+            error = await self.change_music(connection, message)
+            connection.send({"t": "music", "n": n, **({"error": error} if error else {})})
+        finally:
+            connection.tracking = False
+
+    async def change_music(self, connection, message):
+        """Makes the change a member asks for, and tells everyone. What went
+        wrong, or None."""
+        do, video, k = message.get("do"), message.get("id"), message.get("k")
+        away = lambda: connection.closed or connection.map != self.music.map
+        if away():
+            return "lost"
+        why = await self.kept_out(connection)
+        if why:
+            return why
+        if do == "add":
+            if not isinstance(video, str) or not VIDEO_ID.fullmatch(video):
+                return "unknown"
+            if len(self.music.next) >= TRACKS:
+                return "full"
+            about = await self.videos.about(video) if self.videos.on else {}
+            # None, or one YouTube plays on no other site. When it does not
+            # answer, the pages will see for themselves
+            if about.get("error") == "unknown":
+                return "unknown"
+            # Both may have changed while YouTube was asked
+            if len(self.music.next) >= TRACKS:
+                return "full"
+            if away():
+                return "lost"
+            self.music.add(video, about.get("title"), connection.user)
+            self.counts["tracks"] += 1
+        elif away():
+            return "lost"
+        elif do == "skip":
+            # Two who press at once go on by one, not by two
+            if not self.music.now or self.music.now["k"] != k:
+                return "gone"
+            video = self.music.now["id"]
+            self.music.go_on()
+        elif do == "drop":
+            video = next((entry["id"] for entry in self.music.next if entry["k"] == k), None)
+            if not self.music.drop(k):
+                return "gone"
+        else:
+            return "unknown"
+        print(f"music: {do} {video} by {connection.user}", flush=True)
+        self.music_changed()
+        return None
+
+    def music_lasts(self, connection, message):
+        """A page there heard how long the video is."""
+        k, seconds = message.get("k"), message.get("seconds")
+        if connection.map is None or connection.map != self.music.map or type(k) is not int or type(seconds) is not int:
+            return
+        if 0 <= seconds <= 1 << 20 and self.music.lasts(k, seconds):
+            self.wind_music()
+            self.own(asyncio.ensure_future(self.keep_music()))
+
+    def music_changed(self):
+        self.wind_music()
+        for other in list(self.members.values()):
+            other.send({"t": "music", "music": self.music.told()})
+        self.own(asyncio.ensure_future(self.keep_music()))
+
+    def wind_music(self):
+        """Sets the clock to the end of what plays."""
+        if self.music_timer:
+            self.music_timer.cancel()
+        until = self.music.until()
+        self.music_timer = None if until is None else asyncio.get_running_loop().call_later(max(0, until - time.time()), self.music_over)
+
+    def music_over(self):
+        self.music.go_on()
+        self.music_changed()
+
+    async def keep_music(self):
+        async with self.music_writing:
+            try:
+                await asyncio.to_thread(save, self.music.path, json.loads(json.dumps(self.music.kept())))
+            except OSError as error:
+                print(f"music: not kept: {type(error).__name__}: {error}", flush=True)
+
     # --- one connection ---
 
     async def hello(self, connection):
@@ -2088,7 +2305,8 @@ class Village:
                          "speech": bool(self.speech), "furniture": self.furniture.told() if self.furniture.on else None,
                          "parcels": self.parcels.told() if self.parcels.known else None,
                          "houses": self.houses.told() if self.houses.parcels else None,
-                         "paint": self.paint.told() if self.paint.on else None})
+                         "paint": self.paint.told() if self.paint.on else None,
+                         "music": self.music.told() if self.music.map else None})
         self.arrive(connection, message)
         if self.space.on:
             self.own(asyncio.ensure_future(self.tell_manager(connection)))
@@ -2146,6 +2364,8 @@ class Village:
                 self.use(connection, message)
             elif kind == "video":
                 self.about_video(connection, message)
+            elif kind == "music":
+                self.about_music(connection, message)
             # Anything else is from a page newer than this server: let be
 
     async def serve(self, reader, writer):
@@ -2223,6 +2443,9 @@ class Village:
             return plain("200 OK", json.dumps({"maps": self.furniture.told(), "taken": sorted(self.parcels.whose),
                                                "houses": self.houses.told(), "paint": self.paint.told()},
                                               separators=(",", ":")).encode(), "application/json")
+        # What plays in the club, for a guest who walks in there
+        if query == "music" and self.music.map and "upgrade" not in headers:
+            return plain("200 OK", json.dumps(self.music.told(names=False), separators=(",", ":")).encode(), "application/json")
         key = headers.get("sec-websocket-key", "")
         if (headers.get("upgrade", "").lower() != "websocket" or headers.get("sec-websocket-version") != "13"
                 or not re.fullmatch(r"[A-Za-z0-9+/]{22}==", key)):
@@ -2243,6 +2466,7 @@ class Village:
                 "rooms": len(self.rooms), "voice": self.livekit.on, "speech": bool(self.speech),
                 "sounds": len(self.kept), "videos": len(self.videos.kept), "changed": sum(len(changes) for changes in self.furniture.changes.values()),
                 "parcels": len(self.parcels.known), "owned": len(self.parcels.whose), "houses": len(self.houses.built),
+                "music": len(self.music.next) + bool(self.music.now),
                 "painted": self.paint.count, **self.counts}
 
     async def watch(self):
@@ -2275,6 +2499,7 @@ async def main():
           f"({sum(len(changes) for changes in village.furniture.changes.values())} changes kept), "
           f"parcels {len(village.parcels.known)} ({len(village.parcels.whose)} claimed), houses {len(village.houses.built)}, "
           f"paint {'on' if village.paint.on else 'off'} ({village.paint.count} tiles), "
+          f"music {'on map ' + village.music.map if village.music.map else 'off'}, "
           f"for {sorted(village.origins)}, on {host}:{port}", flush=True)
     if village.space.on:
         village.own(asyncio.ensure_future(village.first_look()))

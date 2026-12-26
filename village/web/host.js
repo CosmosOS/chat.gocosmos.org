@@ -12,6 +12,7 @@
  *   rooms.js     the Matrix room said on each map, read and written as the member
  *   clipboard.js the picture in what is pasted on the page, to send there
  *   video.js     the YouTube video a line links to, played for whoever asks
+ *   music.js     what plays in the club, its panel, and the lights (club.js)
  *   links.js     the addresses in what is said there, to click
  *   voice.js     the call of the map, which the engine plays from where each one stands
  *   speech.js    the lines of the room, said aloud
@@ -44,6 +45,7 @@ import { makePalette } from "./palette.js";
 import { makeObjects } from "./objects.js";
 import { makeParcels } from "./parcels.js";
 import { makeHouses } from "./houses.js";
+import { makeMusic } from "./music.js";
 import { makePaint, paintAreas } from "./paint.js";
 import * as seats from "./seats.js";
 import * as tileRules from "./engine/VillageTileRendering.js";
@@ -65,7 +67,7 @@ const view = {
     live: null, people: 0, room: null, manager: false, voice: { state: "off", people: 0, mic: null, why: "", speaking: [] },
     speech: { offered: false, on: false, ready: false, saying: false },
     build: { offered: false, open: false, tool: null, item: null },
-    object: null, parcels: null, houses: 0, painted: 0,
+    object: null, parcels: null, houses: 0, painted: 0, music: null,
 };
 
 function show(message) {
@@ -223,6 +225,19 @@ async function start() {
     let palette = null;         // the panel one furnishes from, once the engine runs
     let objects = null;         // what a click on a piece of furniture opens, as well
     let uses = 0;               // counted, to tell their bubbles apart
+    const music = makeMusic({
+        where: () => view.mapId,
+        me: () => member?.userId ?? null,
+        may: () => view.live === "live",
+        ask: (change) => live?.music(change) ?? Promise.resolve({ error: "unreachable" }),
+        lasts: (k, seconds) => live?.lasts(k, seconds),
+        look: () => fetch(new URL("live?music", import.meta.url), { cache: "no-store" }).then((answer) => (answer.ok ? answer.json() : null)).catch(() => null),
+        called: (id) => live?.called(id),
+        back: () => canvas.focus({ preventScroll: true }),
+        change() {
+            view.music = music?.state ?? null;
+        },
+    });
 
     function drawPlace() {
         const building = find(view.mapId, "buildings", view.building);
@@ -1166,6 +1181,7 @@ async function start() {
                     tellParcels(info.parcels);
                     tellHouses(info.houses);
                     tellPaint(info.paint);
+                    music.tell(info.music);
                     openRoom();
                     drawPlace();
                 },
@@ -1181,6 +1197,7 @@ async function start() {
                     const mapId = paint.change(change);
                     if (mapId) layPaint([mapId]);
                 },
+                music: music.tell,
                 stand: () => objects.stood(),
                 used(userId, id) {
                     const piece = furniture.piece(view.mapId, id);
@@ -1221,13 +1238,16 @@ async function start() {
                     // The village moved to another tab, or the server does
                     // not know the member: the call ends. A connection that
                     // dropped comes back, and the call with it
-                    if (name === "elsewhere" || name === "refused") voice?.leave();
-                    else if (name !== "live") voice?.offline();
+                    if (name === "elsewhere" || name === "refused") {
+                        voice?.leave();
+                        music.leave();
+                    } else if (name !== "live") voice?.offline();
                     if (name !== "live") view.manager = false;
                     // A parcel is claimed from its card, while there is
                     // somebody to ask
                     drawPlace();
                     offerPalette();
+                    music.draw();
                     openRoom();
                     drawMap();
                 },
@@ -1257,6 +1277,7 @@ async function start() {
             drawMap();
             live?.at(mapId, x, y, view.facing);
             openRoom();
+            music.moved();
             return true;
         },
         OnLocalMoved(x, y, facing, buildingId, mapId) {
@@ -1310,7 +1331,7 @@ async function start() {
     Object.assign(view, { mapId: scene.startingMapId, x: me?.x ?? null, y: me?.y ?? null });
     drawMap();
     // What a test reads; the engine joins it once it runs
-    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts };
+    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts, music };
 
     // The scene as built has a guest for player. A member takes their own
     // id, name and picture: the engine reads all three from `me` each time
@@ -1319,7 +1340,7 @@ async function start() {
         view.account = { state: who.state, userId: who.userId ?? null, name: who.name ?? null, avatar: false };
         showAccount(who);
         drawChat();
-        if (who.state !== "member" || !me) return;
+        if (who.state !== "member" || !me) return music.begin();
         Object.assign(me, { userId: who.userId, name: who.name });
         scene.localMemberId = who.userId;
         who.avatar.then((address) => {

@@ -46,6 +46,9 @@ in to, and members meet there.
 - What is written in the room of a map is read aloud, each writer in a
   voice of their own, as on loult-ng (see
   [Lines said aloud](#lines-said-aloud)).
+- The Studio is a club: any member puts a YouTube video on, everyone there
+  hears it from the same moment, and the room is lit while it plays (see
+  [Music](#music)).
 - A guest walks alone: nobody is shown to them and they are shown to nobody.
 - Drawn with LimeZu's artwork when the build is given an atlas, and as plain
   shapes without one (see [Artwork](#artwork)). The water of the fountain
@@ -74,8 +77,8 @@ the only part replaced here.
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
 | `quarter.py` | Adds the quarter of parcels to Valour's world, and says why a world so made could not be used: see [Parcels](#parcels) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens. And seven the engine asks: `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
-| `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them and what is painted. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And eight the engine asks: `club.js`, the lights there, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
+| `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted and what plays in the club. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -84,12 +87,12 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 42
-  places, by thirty-five rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 44
+  places, by thirty-seven rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
-  any page. Four change what it does and twenty-nine add what it does not do: see
+  any page. Four change what it does and thirty-one add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
@@ -215,6 +218,9 @@ at again with each newer commit: once Valour changes them, ours go.
   may put a piece in hand and make the player step, and whoever sits is drawn
   on the seat with what they say above it (`web/seats.js`). See
   [What one does with a piece](#what-one-does-with-a-piece).
+- **The Studio is a club.** Two rules: the engine asks `web/club.js` for a
+  floor under whatever stands and for the light over all of it. On a map
+  where no music plays it draws nothing. See [Music](#music).
 - **A parcel says whose it is.** Valour's engine draws a parcel as a dashed
   line and names nobody. Four rules: the engine asks `web/parcels.js` for the
   sign before each, and takes no piece on the parcel of another, nor on one
@@ -783,6 +789,61 @@ the key LiveKit and its token service share (`LIVEKIT_API_SECRET`): without
 it, or where the `voice` profile is off, the village has no voice and shows
 no button.
 
+## Music
+
+Not Valour's. The Studio is a club (`VILLAGE_MUSIC`, the map's id, empty for
+none). Its panel is there while one stands in it:
+
+- **A link pasted** plays, or waits behind what plays: thirty at most. It is
+  a YouTube video's, a live one's or a short's; of a playlist's, the video it
+  names. **Skip** goes on to the next for everyone, and a cross takes one off
+  that waits. Any member does all three, whoever added it: only who is banned
+  from the space does not. Who added each is written under it.
+- **Listen** plays it here, **Stop** stops it here. The volume and the
+  **Lights** are one's own too, and kept in the browser.
+- A guest hears and sees the same, and changes nothing.
+
+**The same for everyone.** The live server plays nothing. It keeps which
+video it is and when it began, and each page plays it from where it is by
+then: a second and a half from the others at most. A page further than that
+(it was paused, an advertisement was shown) is sent after them, once every
+eight seconds at most. YouTube does not tell the server how long a video is,
+but tells whoever plays it: the first page that hears says so, and the next
+one begins at its end. When nobody listens nobody says, and it is given ten
+minutes. A live one plays until somebody goes on. What plays and what waits
+is in `/data/music.json`, so a deploy does not stop the music. Losing that
+file is no harm, and one that cannot be read does not stop the server. Its
+log says who added, skipped and took off what.
+
+**YouTube** learns that a member is there once they press Listen or add a
+video, not before: their page then shows its player, with the address of the
+site. **In some browsers YouTube stops after a minute.** Since 2 December
+2026 it sends them the first sixty seconds and no more, on any site that
+shows its player: error 5, about 45 seconds in. Those that hide their time
+zone and the size of their screen are cut off (LibreWolf as it comes, Firefox
+with `privacy.resistFingerprinting`: Mozilla's bug 2101361), and so are
+browsers without a window, a test's. Google calls it unexpected (issue
+594831880 of its tracker). A page can do nothing about it: ours tries three
+times, then says so. The others go on listening. The player stays in sight
+and 200 pixels high, as YouTube asks, and goes away with the panel. The page
+speaks to it with the messages YouTube's own script sends (`web/music.js`);
+that script is not loaded, and the page's policy is as it was. When the
+player stumbles (YouTube's servers leave it without an answer), a new one is
+tried, three times.
+
+**The lights** (`web/club.js`): the room goes dark, the floor before the back
+wall lights up under the furniture, five lamps sweep it, a mirror ball sends
+its spots around, speakers breathe wherever members put them, and each person
+keeps a light of their own so that their name can be read. They are worked
+out from the time since the video began, so everyone sees the same. They keep
+a beat of their own, 120 to the minute: a page cannot hear what YouTube's
+player plays. **No place flashes more than three times a second**, the limit
+of WCAG 2.3.1 for people with epilepsy: the test counts them on every tile
+through the whole loop, and a change of the lights must pass it. Whoever asked
+their system for less movement finds them off. The floor and the lamps are
+drawn for the Studio as Valour made it, at the places `club.js` names: they
+do not follow the furniture, nor fit another map.
+
 ## Lines said aloud
 
 What is written in the room of a map is read aloud to whoever stands there,
@@ -861,7 +922,8 @@ as WizardChat's and the bridge's are:
   site's Caddy sends `/village/live` to it. It runs as nobody, on a file
   system it cannot write but for its volume, which holds the rooms managers
   chose, what members changed of the furniture, whose the parcels are, the
-  houses on them and what is painted, and reaches Synapse and LiveKit inside the stack.
+  houses on them, what is painted and what plays in the club, and reaches
+  Synapse and LiveKit inside the stack.
   Outside it, it asks YouTube alone (`VILLAGE_YOUTUBE`,
   `VILLAGE_YOUTUBE_PICTURES`, empty for nothing asked), with a video's id.
 - `village-speech`, the speech server: `speech.py`, voxpopuli as
@@ -1174,6 +1236,28 @@ With the commit `build.py` names, in the browser of the test harness
     stopped. Nobody had painted there yet: painting was seen on the copy of the
     stack only.
   - Not tried: a real phone.
+- **The music**, on 26 December 2026, on a copy of the stack with a real
+  Synapse and YouTube's real player. Not on the site.
+  - The live server alone: 83 checks (who changes the list, two who skip at
+    once, a video YouTube does not have, a full list, the next one at the end
+    of the one before, a file that cannot be read or written, what a guest
+    reads). `music.js` and `club.js` alone: 71, the flashes counted among
+    them. Copies with one rule taken out each fail them, 33 of `live.py` and
+    37 of the two scripts. The build refuses an engine that draws the world
+    another way.
+  - Two members and a guest: a link pasted, one more behind it, skipped, the
+    next one by itself at the end, a live radio, a pause and back, the live
+    server made again while it plays. YouTube is asked nothing before Listen,
+    and nothing once outside. The pages were 0.1 to 1.4 seconds late.
+  - **Few videos were heard for longer than 45 seconds**: YouTube cuts the
+    test's browsers off, which have no window. In LibreWolf one song played
+    for over two minutes, and eight other videos of eight stopped, in a page
+    that holds YouTube's player and nothing else too. A song heard whole in
+    an ordinary browser with a window was not seen.
+  - On a phone-sized touch screen the panel folds and fits. The video put on
+    there was one YouTube cut off: none was heard.
+  - The walk through the world, 481 actions, without a failure.
+  - Not tried: a real phone, an advertisement, listeners on several machines.
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145
   members each; Synapse answers the OpenID question from inside the stack
