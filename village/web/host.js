@@ -355,7 +355,7 @@ async function start() {
         $("village-speech").hidden = !(view.speech.offered && open);
         chat.join.hidden = !(state === "live" && room?.state === "outside");
         chat.join.textContent = "Join " + (name || "this room") + " to talk here";
-        chat.log.hidden = !open;
+        chat.log.hidden = !open && !playing;
         chat.form.hidden = !open;
         drawHeld();
         drawPrompt();
@@ -538,7 +538,7 @@ async function start() {
 
     // --- the videos of the room ---
 
-    const watched = { box: $("village-video"), name: $("village-video-name"), frame: $("village-video-frame"), close: $("village-video-close") };
+    let playing = null;     // the video being watched: { item, card, box, left }, its line, its card, what plays it there
 
     /** The video a line links to, under its words: a card to press, for which nothing was asked of YouTube by this page. */
     function addVideo(item, video) {
@@ -552,12 +552,12 @@ async function start() {
         name.textContent = "YouTube video";
         card.title = "Play it here, from YouTube";
         card.append(still, name);
-        card.addEventListener("click", () => watch(video, name.textContent));
+        card.addEventListener("click", () => watch(item, card, video, name.textContent));
         item.append(card);
         async function ask() {
             seen.unobserve(item);
             const { title, picture, error } = await live?.video(video.id) ?? {};
-            if (!item.isConnected) return;
+            if (!item.isConnected || playing?.item === item) return;
             // Nothing to play: the link is all there is. Without an answer
             // the card stays as it is, and plays
             if (error === "unknown") return card.remove();
@@ -576,29 +576,54 @@ async function start() {
         seen.observe(item);
     }
 
-    /** Plays a video over the lines, in place of the one there. It goes on when one walks to another map. */
-    function watch(video, name) {
+    /** Plays a video in its line, in place of its card, and stops the one before. It goes on when one walks to another map. */
+    function watch(item, card, video, title) {
+        stopVideo();
+        const box = document.createElement("div");
+        const bar = document.createElement("p");
+        const name = document.createElement("span");
+        const close = document.createElement("button");
         const frame = document.createElement("iframe");
-        frame.title = watched.name.textContent = watched.name.title = name;
+        box.className = "village-video";
+        frame.title = name.textContent = name.title = title;
+        close.type = "button";
+        close.title = "Close the video";
+        close.setAttribute("aria-label", close.title);
+        // The cross of a large picture is the same one
+        close.append(document.querySelector(".village-picture-close svg").cloneNode(true));
+        close.addEventListener("click", () => {
+            stopVideo();
+            // The keys stay in the line's box when they are there. From the
+            // player, or the map, they go back to walking
+            if (document.activeElement !== chat.input) canvas.focus({ preventScroll: true });
+        });
         frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
         // YouTube plays nothing for a site that does not say its name. The
         // player may open a tab, and never move this page
         frame.referrerPolicy = "strict-origin-when-cross-origin";
         frame.sandbox = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation";
         frame.src = playerOf(video);
-        watched.box.toggleAttribute("data-tall", video.tall);
-        watched.box.hidden = false;
-        watched.frame.replaceChildren(frame);
+        bar.append(name, close);
+        box.append(bar, frame);
+        card.hidden = true;
+        item.append(box);
+        item.dataset.playing = "";
+        $("village-chat").dataset.playing = video.tall ? "tall" : "wide";
+        playing = { item, card, box, left: false };
     }
 
-    // The keys stay in the line's box when they are there. From the player,
-    // or the map, they go back to walking
-    watched.close.addEventListener("mousedown", (event) => event.preventDefault());
-    watched.close.addEventListener("click", () => {
-        watched.frame.replaceChildren();
-        watched.box.hidden = true;
-        if (document.activeElement !== chat.input) canvas.focus({ preventScroll: true });
-    });
+    function stopVideo() {
+        if (!playing) return;
+        const { item, card, box, left } = playing;
+        playing = null;
+        delete $("village-chat").dataset.playing;
+        delete item.dataset.playing;
+        box.remove();
+        card.hidden = false;
+        // Its line was of a room one has left
+        if (left) dropLine(item);
+        drawChat();
+    }
 
     const large = { box: $("village-picture"), image: $("village-picture-image"), name: $("village-picture-name"), note: $("village-picture-note") };
     let opened = null;      // the picture shown large: { address } once it came whole
@@ -652,7 +677,7 @@ async function start() {
         if (said.mine) item.dataset.mine = "";
         item.title = said.sender;
         chat.log.append(item);
-        while (chat.log.childElementCount > LOG_LINES) dropLine(chat.log.firstElementChild);
+        while (chat.log.childElementCount > LOG_LINES) dropLine(chat.log.querySelector(":scope > li:not([data-playing])"));
         chat.log.scrollTop = chat.log.scrollHeight;
         return item;
     }
@@ -664,7 +689,17 @@ async function start() {
         room?.watch.stop();
         room = null;
         notice = "";
-        for (const item of [...chat.log.children]) dropLine(item);
+        for (const item of [...chat.log.children]) {
+            if (item !== playing?.item) dropLine(item);
+        }
+        // The video goes on, without what was said with it in the room left.
+        // Its frame is not moved: it would start again
+        if (playing) {
+            playing.left = true;
+            for (const part of [...playing.item.childNodes]) {
+                if (part !== playing.box) part.remove();
+            }
+        }
         // The ghosts were of the room that is left
         ghosts.clear();
         if (entry) {
@@ -1101,7 +1136,7 @@ async function start() {
     // leaves the focus on it, where Space and Enter would press it again.
     // Not those of the line to write: the focus stays in its box. Nor the one
     // of a large picture, which gives it back to where it was
-    for (const button of document.querySelectorAll("button[type=button]:not(dialog *, .village-chat-held *, .village-video *)")) {
+    for (const button of document.querySelectorAll("button[type=button]:not(dialog *, .village-chat-held *)")) {
         button.addEventListener("click", () => canvas.focus({ preventScroll: true }));
     }
     canvas.focus({ preventScroll: true });

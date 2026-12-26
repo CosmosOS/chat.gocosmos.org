@@ -452,11 +452,12 @@ are pasted as text.
 
 A link to a YouTube video (`web/video.js`: a video, a short, a live, with the
 time it starts at) has a card under its line, with the title and a small
-picture. A click plays it over the lines, one at a time, while one walks and
-talks on, and from one map to another; a cross closes it. In a low window it
-stands at the bottom right, in a narrow one under the top bar, so as not to
-cover the member. Of several links in a line the first has a card, and a
-playlist has none.
+picture. A click plays it there, in the line, in place of its card, one at a
+time, while one walks and talks on; a cross gives the card back. The line
+stays at the top of the log and the newer ones pass under it. The log grows
+for it, and the older lines wait until it is closed. Walking to another map
+does not stop it: it is then at the top of that room's lines. Of several
+links in a line the first has a card, and a playlist has none.
 
 Nobody is shown to YouTube for having read a room. The title and the picture
 are asked by the live server, once for everyone, and kept for six hours; the
@@ -1447,11 +1448,23 @@ With the commit `build.py` names, in the browser of the test harness
     another map, and stops with the cross. Half a line being written is
     still there, and its keys. The walk gives its 305 results with a video
     open, and the policy refuses nothing.
-  - In thirteen windows from 1920 by 950 to 360 by 560, a video and a short
-    each: inside the window, the cross in reach. On phones 360 wide it covers
-    the member: YouTube wants 200 pixels.
   - In LibreWolf 162, as a member: the card, then the video with its sound,
     from the one click.
+  - On chat.gocosmos.org, after the deploy, when the player still stood over
+    the lines or beside them: the 35 files served are byte for byte those of
+    a build here. The chat site answered 502 for some 11 seconds, Matrix never
+    failed. As a guest, in Chromium: the walk's 305 results, YouTube's player
+    plays on that site when it is put in the page, and the policy refuses a
+    frame of another one. The live server gets titles and pictures.
+  - Then in its line, in the local copy, where the checks above were made
+    again. Five lines come under it while it plays, four of them seen. One
+    video pressed after another takes its place, and the first has its card
+    back. In a house it goes on without starting again, over the lines of
+    that room. In thirteen windows from 1920 by 950 to 360 by 560, a video
+    and a short each: whole, inside the window, the cross in reach. It covers
+    the member in a window under 842 pixels wide and in small phones, since
+    YouTube wants 200 pixels, and on a phone lying down the name of the place
+    and the way into build mode.
   - The local stack has no way out: its live server asked a stand-in that
     gives what YouTube had answered. From the live server's container on the
     VPS, YouTube answers both questions.

@@ -675,7 +675,7 @@ button:focus-visible, .village-canvas:focus-visible {
     align-items: flex-start;
     gap: 3px;
     box-sizing: border-box;
-    max-height: 150px;
+    max-height: min(240px, 100vh - 276px);
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -824,24 +824,50 @@ button:focus-visible, .village-canvas:focus-visible {
     -webkit-line-clamp: 3;
 }
 
-/* The one being watched, over the lines, which go on under it: YouTube's
+/* The one being watched, in its line, in place of its card: YouTube's
    player, never under the 200 pixels it asks for. A short stands upright.
-   It leaves the top of the window alone, where the way into build mode is:
-   --rest is all that is not the player, from there to the bottom */
-.village-video {
-    --rest: 438px;
-    box-sizing: border-box;
-    align-self: flex-start;
-    width: 100%;
-    overflow: hidden;
-    border: 1px solid var(--hud-line);
-    border-radius: 10px;
-    background: var(--hud);
-    pointer-events: auto;
+   The log grows for it, by as much as there is under the way into build
+   mode. The line stays at the top of the log, the newer ones pass under it
+   and the older ones wait until it is closed: nothing is there to fade */
+.village-chat-composer[data-playing] .village-chat-log {
+    --log: max(272px, min(380px, 100vh - 248px));
+    max-height: var(--log);
+    mask-image: none;
 }
 
-.village-video[data-tall] {
-    width: 204px;
+.village-chat-composer[data-playing="tall"] .village-chat-log {
+    --log: max(272px, min(520px, 100vh - 248px));
+}
+
+.village-chat-log li:has(~ li[data-playing]) {
+    display: none;
+}
+
+.village-chat-log li[data-playing] {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 5px;
+    width: 100%;
+    margin: 0;
+    padding-bottom: 9px;
+    background: #181b20;
+}
+
+/* What was said with it, on one line */
+.village-chat-log li[data-playing] > span {
+    flex: 1 1 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.village-video {
+    flex: 0 0 100%;
+    min-width: 0;
+    pointer-events: auto;
 }
 
 .village-video p {
@@ -849,7 +875,6 @@ button:focus-visible, .village-canvas:focus-visible {
     align-items: center;
     gap: 8px;
     margin: 0;
-    padding: 3px 3px 3px 10px;
     font-size: 12px;
 }
 
@@ -864,8 +889,9 @@ button:focus-visible, .village-canvas:focus-visible {
     flex: none;
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
+    width: 30px;
+    height: 30px;
+    margin-right: -6px;
     padding: 0;
 }
 
@@ -874,34 +900,42 @@ button:focus-visible, .village-canvas:focus-visible {
     width: 100%;
     aspect-ratio: 16 / 9;
     min-height: 200px;
-    max-height: calc(100vh - var(--rest));
+    max-height: calc(var(--log) - 63px);
     border: 0;
+    border-radius: 6px;
     background: #000;
 }
 
-.village-video[data-tall] iframe {
+.village-chat-composer[data-playing="tall"] .village-video iframe {
+    width: 202px;
     aspect-ratio: 9 / 16;
 }
 
-/* The member stands in the middle of the window and is not to be covered. In
-   a narrow one the player goes above them, under the top bar; in a low one,
-   to the other side */
-@media (max-width: 779px) {
-    .village-video {
-        --rest: calc(50vh + 197px);
-        position: fixed;
-        top: 118px;
-        left: 16px;
-        width: min(380px, 100vw - 32px);
+/* The member stands in the middle of a narrow window: the log stops under
+   them, where it can, and leaves out what was said with the video */
+@media (max-width: 841px) {
+    .village-chat-composer[data-playing] .village-chat-log {
+        --log: max(272px, min(380px, 50vh - 150px));
+    }
+
+    .village-chat-log li[data-playing] > :not(.village-video) {
+        display: none;
     }
 }
 
-@media (max-height: 799px) and (min-width: 780px), (max-height: 639px) and (min-width: 640px) {
-    .village-video {
-        --rest: 134px;
-        position: fixed;
-        inset: auto 16px 16px auto;
-        width: min(358px, 100vw - 428px);
+/* In a low one the hint makes room as well. In one lower still, a phone
+   lying down, the player goes over the name of the place */
+@media (max-height: 539px) {
+    .village-chat-composer[data-playing] {
+        z-index: 7;
+    }
+
+    .village-chat-composer[data-playing] .village-chat-log {
+        --log: max(246px, min(380px, 100vh - 212px));
+    }
+
+    .village-chat-composer[data-playing] .village-movement-hint, .village-chat-log li[data-playing] > :not(.village-video) {
+        display: none;
     }
 }
 
@@ -1117,7 +1151,7 @@ button:focus-visible, .village-canvas:focus-visible {
     /* The engine rests its joystick above this element and measures it at
        each frame: where a finger steers, the log keeps one height whatever
        was said, or the joystick would jump with every line */
-    .village-chat-composer[data-state="open"] .village-chat-log {
+    .village-chat-composer[data-state="open"]:not([data-playing]) .village-chat-log {
         height: 84px;
         max-height: none;
     }
