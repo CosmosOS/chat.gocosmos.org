@@ -803,6 +803,16 @@ With the commit `build.py` names, in the browser of the test harness
     mouse and keys: a chair looked up by name, placed, refused on oneself,
     moved, removed, then Escape and a step. The policy refuses nothing.
   - The walk through the whole world, on that build: its 305 results.
+  - On chat.gocosmos.org, after the deploy: the 31 files served are byte for
+    byte those of a build here with the server's atlas. The chat site
+    answered 502 for some 11 seconds, Matrix never failed. As a guest: the
+    furniture is read and drawn, there is no button, the walk gives its 305
+    results and nothing is refused; in LibreWolf 162 a key press moves the
+    guest. Members furnished within the minute: 76 changes by four of them in
+    the first four minutes, 49 placed and 27 removed, in the server's log,
+    which holds no error.
+  - Not tried: a real phone, and what a member's page on the site shows, seen
+    only through the server's log.
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145
   members each; Synapse answers the OpenID question from inside the stack
