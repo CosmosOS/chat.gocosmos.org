@@ -1237,7 +1237,7 @@ With the commit `build.py` names, in the browser of the test harness
     stack only.
   - Not tried: a real phone.
 - **The music**, on 26 December 2026, on a copy of the stack with a real
-  Synapse and YouTube's real player. Not on the site.
+  Synapse and YouTube's real player, then on the site.
   - The live server alone: 83 checks (who changes the list, two who skip at
     once, a video YouTube does not have, a full list, the next one at the end
     of the one before, a file that cannot be read or written, what a guest
@@ -1256,7 +1256,16 @@ With the commit `build.py` names, in the browser of the test harness
     an ordinary browser with a window was not seen.
   - On a phone-sized touch screen the panel folds and fits. The video put on
     there was one YouTube cut off: none was heard.
-  - The walk through the world, 481 actions, without a failure.
+  - The walk through the world, 481 actions, without a failure. Ground
+    painted and a wall built in the Studio while it is lit: both are drawn
+    under the light, and the music goes on.
+  - On the site, after the deploy: every file served is the one built, the 126
+    changes to the furniture, the three parcels claimed, the house and the 14
+    painted tiles are as they were. A guest finds the panel, with nothing to
+    change, and their page asks YouTube nothing. The page opens in LibreWolf.
+    The chat answered 502 for about eight seconds, Synapse never stopped.
+    Nobody had put a video on yet: music and lights were seen on the copy of
+    the stack only.
   - Not tried: a real phone, an advertisement, listeners on several machines.
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145
