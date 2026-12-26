@@ -12,7 +12,7 @@
  *     of the requests made through `ask` below, and nowhere else: not into
  *     an address, a log, or anything the page keeps or shows. Those requests
  *     are: who am I, a member's profile and picture, the rooms of the maps
- *     (rooms.js), and `openId`
+ *     (rooms.js) and the pictures sent there, and `openId`
  *   - never goes to the village's own server (live.js). That one is shown a
  *     token of another kind, which the homeserver makes for this and which
  *     proves a name and opens nothing (`openId`)
@@ -37,6 +37,8 @@ const PICTURE_MS = 15000;
 const PICTURE_BYTES = 1 << 20;  // a thumbnail of 96 pixels is a few thousand
 const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const PICTURE_SIZE = 96;        // a size every Synapse has ready, cropped square
+const ORIGINAL_MS = 60000;      // a picture as it was sent
+const ORIGINAL_BYTES = 32 << 20;
 
 const USER_ID = /^@[^\s:]+:[^\s]+$/u;
 const TOKEN = /^[\x21-\x7e]+$/;   // what a header can carry
@@ -129,11 +131,17 @@ export function oneLine(value, length) {
  * address its owner chose: only that form is ever asked for, and only of
  * the homeserver.
  */
-export function thumbnail(server, mxc) {
+export function thumbnail(server, mxc, { width = PICTURE_SIZE, height = PICTURE_SIZE, method = "crop" } = {}) {
     const parts = typeof mxc === "string" ? MXC.exec(mxc) : null;
     if (!parts) return null;
     return `${server}/_matrix/client/v1/media/thumbnail/${parts[1]}/${parts[2]}`
-        + `?width=${PICTURE_SIZE}&height=${PICTURE_SIZE}&method=crop`;
+        + `?width=${width}&height=${height}&method=${method}`;
+}
+
+/** Where it hands out the thing itself, or null: `thumbnail`'s rule. */
+export function original(server, mxc) {
+    const parts = typeof mxc === "string" ? MXC.exec(mxc) : null;
+    return parts ? `${server}/_matrix/client/v1/media/download/${parts[1]}/${parts[2]}` : null;
 }
 
 /** One request to the session's homeserver, with its token. The only place the token is used. */
@@ -149,20 +157,37 @@ function ask(session, address, options) {
     });
 }
 
-/** The address of the member's picture, for an image to load, or null. Never fails. */
-async function picture(session, mxc, timeout) {
-    const address = thumbnail(session.homeserver, mxc);
+/**
+ * A picture of the homeserver's, as an address of this page for an image to
+ * load, or null: for no address, an answer that is not one of the kinds
+ * drawn here, or one of more than `most` bytes. Never fails.
+ */
+async function load(session, address, timeout, most) {
     if (!address) return null;
     try {
         const response = await ask(session, address, { signal: AbortSignal.timeout(timeout) });
-        if (!response.ok || Number(response.headers.get("Content-Length")) > PICTURE_BYTES) return null;
+        if (!response.ok || Number(response.headers.get("Content-Length")) > most) return null;
         const blob = await response.blob();
         const type = blob.type.split(";")[0].trim().toLowerCase();
-        if (!PICTURE_TYPES.includes(type) || blob.size === 0 || blob.size > PICTURE_BYTES) return null;
+        if (!PICTURE_TYPES.includes(type) || blob.size === 0 || blob.size > most) return null;
         return URL.createObjectURL(blob);
     } catch {
         return null;
     }
+}
+
+/** The address of a member's picture, for an image to load, or null. Never fails. */
+const picture = (session, mxc, timeout) => load(session, thumbnail(session.homeserver, mxc), timeout, PICTURE_BYTES);
+
+/**
+ * A picture sent in a room, small (a size every Synapse has ready, whole) or
+ * as it was sent: the address of a copy this page holds, or null. Whoever
+ * asked lets it go with URL.revokeObjectURL. Never fails.
+ */
+export function sentPicture(session, mxc, { whole = false } = {}) {
+    return whole
+        ? load(session, original(session.homeserver, mxc), ORIGINAL_MS, ORIGINAL_BYTES)
+        : load(session, thumbnail(session.homeserver, mxc, { width: 320, height: 240, method: "scale" }), PICTURE_MS, PICTURE_BYTES);
 }
 
 /**

@@ -59,7 +59,7 @@ the only part replaced here.
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
 | `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `voice.js` (its call), `speech.js` (its lines, said aloud). And two the engine asks: `wind.js`, the wind in the plants, and `ghosts.js`, who speaks without being there |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `voice.js` (its call), `speech.js` (its lines, said aloud). And two the engine asks: `wind.js`, the wind in the plants, and `ghosts.js`, who speaks without being there |
 | `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, and has the lines a page shows said aloud. Valour's `VillagePresenceService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map |
 | `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
@@ -256,12 +256,13 @@ The token is the member's whole account, so:
   header of each request, and nowhere else: not into an address, a log, or
   anything the page shows or keeps for a test to read. Those requests are
   the three above, the profile and picture of each member met, the room of
-  the map (read, write, join), and the one that asks for an OpenID token
+  the map (read, write, join), the pictures sent there, and the one that asks
+  for an OpenID token
 - the village's own server never gets it: see [The others](#the-others)
 - that homeserver must be reached over https (or be this machine, for a lab)
-- a redirect is never followed, and a profile's picture is only ever asked
-  of the homeserver, as `mxc://server/id`: a profile cannot send the request
-  elsewhere
+- a redirect is never followed, and a picture, of a profile or of a room, is
+  only ever asked of the homeserver, as `mxc://server/id`: neither a profile
+  nor a message can send the request elsewhere
 - it is never renewed here. A token the homeserver refuses makes a guest:
   renewing is the chat's to do, and a second renewal would sign the chat out
 
@@ -378,9 +379,29 @@ that device before the chat saw them. So the village shows nothing of an
 encrypted room. A page that is not shown leaves the room alone.
 
 Only plain messages are shown, as plain text: the `body` of a message, never
-its HTML, cut at 400 characters in the log and 120 above a head. A picture
-or a file is named, not loaded. An edit, a reaction, a redaction are passed
-by: the line stays as it was first read.
+its HTML, cut at 400 characters in the log and 120 above a head. A video or
+a file is named, not loaded. An edit, a reaction, a redaction are passed by:
+the line stays as it was first read.
+
+In the log, an address written in full is a link, opened in another tab
+(`web/links.js`). Only `http` and `https`, and not one with a name before its
+host (`https://known.example@other.example`), which reads as another place
+than the one it goes to. Markdown is not read: of `[this](address)` the
+address alone is a link.
+
+A picture sent in the room shows small under the name of who sent it, with
+the words sent along, and a click shows it as it was sent, over the page;
+Escape or another click closes it. The small one is a thumbnail of the
+homeserver's, asked for once its line shows. Both are asked for with the
+member's token, which an image of a page cannot carry: the page fetches them
+and draws its own copy, let go with the line. Only PNG, JPEG, GIF and WebP
+are drawn, up to 32 MB. One the homeserver does not hand out, or of an
+encrypted room, is named. Above a head and aloud, a picture stays the words
+that name it.
+
+A link and a picture are the only parts of the log that take a click, the
+rest goes to the map, and neither moves the player nor takes the keys from
+the line being written.
 
 ## Voice
 
@@ -1074,6 +1095,26 @@ With the commit `build.py` names, in the browser of the test harness
     the bar, as measured here, the walk's 305 results, and the policy
     refuses nothing. In LibreWolf 162, as a guest, a key press moves the
     guest. A member's page there was not tried.
+- **Links and pictures in the room**, the same day, in the local copy of the
+  stack.
+  - `links.js`, what `rooms.js` says of a picture and what `account.js` asks
+    for one, under Node: 67 checks (what ends a sentence, brackets, Markdown,
+    a script, a name before the host, an address cut with its line, a web
+    page or an SVG called a picture, a redirect, the longest messages read in
+    less than 150 ms). Each of 24 copies with one rule taken out fails them.
+  - In Chromium, as a member, sent by another from outside the village: a
+    WebP, a PNG, a JPEG, a GIF and a strip of 3000 by 70 pixels show small,
+    then as sent once clicked. A picture nobody has, a web page called one
+    and one of an encrypted room are named. A click on a link opens it in
+    another tab. Neither a link nor a picture moves the player, and half a
+    line being written is still there after. The arrows do not walk while a
+    picture is large. Of eleven pictures in the log, the one in view was
+    asked for. What the page holds of them is let go on another map.
+  - On a page as large as a phone's, a tap opens a picture. The walk gives
+    its 305 results, and the policy refuses nothing.
+  - In LibreWolf 162, as a member: drawn as in Chromium.
+  - Not tried: a member's page on chat.gocosmos.org, a real phone, and a
+    picture kept on another homeserver.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer

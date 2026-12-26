@@ -413,6 +413,103 @@ button:focus-visible, .village-canvas:focus-visible {
     color: #b7e3a0;
 }
 
+/* Of a line, only what there is to open takes a click: the rest of it goes
+   to the map */
+.village-chat-log a, .village-chat-picture {
+    pointer-events: auto;
+}
+
+.village-chat-log a {
+    color: #a9c7ff;
+    text-decoration: underline;
+    text-decoration-color: rgba(169, 199, 255, 0.5);
+    text-underline-offset: 2px;
+}
+
+.village-chat-log a:hover {
+    color: #fff;
+    text-decoration-color: currentColor;
+}
+
+/* A picture sent in the room, small, under the name of who sent it */
+.village-chat-picture {
+    display: block;
+    max-width: 100%;
+    margin: 2px 0 4px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 6px;
+    background: var(--field);
+    cursor: zoom-in;
+}
+
+.village-chat-picture img {
+    display: block;
+    min-width: 24px;
+    max-width: 100%;
+    min-height: 24px;
+    object-fit: cover;
+    /* The words of one that has not come yet are not shown in its place */
+    font-size: 0;
+}
+
+.village-chat-picture:hover img {
+    filter: brightness(1.12);
+}
+
+/* The same as it was sent, over the page */
+.village-picture {
+    box-sizing: border-box;
+    max-width: 100vw;
+    max-height: 100vh;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    color: var(--text);
+    background: transparent;
+    cursor: zoom-out;
+}
+
+.village-picture::backdrop {
+    background: rgba(12, 14, 17, 0.82);
+}
+
+.village-picture img {
+    display: block;
+    max-width: 94vw;
+    max-height: 82vh;
+    margin: 0 auto;
+    border-radius: 8px;
+    object-fit: contain;
+}
+
+.village-picture p {
+    max-width: 94vw;
+    margin: 8px auto 0;
+    font-size: 13px;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.village-picture-note {
+    color: var(--text-dim);
+}
+
+.village-picture-close {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid var(--hud-line);
+    border-radius: 50%;
+    background: var(--hud);
+}
+
 /* The line to write, with its arrow. While one writes in it the field is
    as dark as the rest of the page's boxes, to be read, and ringed: that is
    all the focus shows */
@@ -520,6 +617,11 @@ button:focus-visible, .village-canvas:focus-visible {
 
     .village-chat-log li {
         font-size: 12px;
+    }
+
+    .village-chat-picture img {
+        width: auto;
+        max-height: 54px;
     }
 
     .village-hint-keys, .village-window:has(.village-chat-form input:focus) .village-hint-typing {

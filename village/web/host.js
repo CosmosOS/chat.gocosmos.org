@@ -10,18 +10,20 @@
  *   account.js   who the player is: the account the chat is signed in to
  *   live.js      who else is on the map, through the village's live server
  *   rooms.js     the Matrix room said on each map, read and written as the member
+ *   links.js     the addresses in what is said there, to click
  *   voice.js     the call of the map, which the engine plays from where each one stands
  *   speech.js    the lines of the room, said aloud
  *   ghosts.js    who speaks in the room without standing on the map, flying over it
  *
- * A guest walks alone: the last five need a member.
+ * A guest walks alone: all but the first need a member.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { init } from "./engine/village.js";
-import { ACCOUNTS_KEY, CHAT, identify, readSession } from "./account.js";
+import { ACCOUNTS_KEY, CHAT, identify, readSession, sentPicture } from "./account.js";
 import { goLive } from "./live.js";
 import { bubble, watchRoom } from "./rooms.js";
+import { pieces } from "./links.js";
 import { makeVoice } from "./voice.js";
 import { makeSpeech, TOGETHER } from "./speech.js";
 import * as ghosts from "./ghosts.js";
@@ -32,6 +34,9 @@ const $ = (id) => document.getElementById(id);
 const ACCOUNT_WAIT_MS = 1500;
 // Lines of a room kept on the page
 const LOG_LINES = 60;
+// The most a picture takes in the log, in pixels, and what is kept for one
+// whose size its sender did not say. village.css has less for a phone
+const PICTURE_BOX = [200, 72], PICTURE_UNSAID = [96, 72];
 
 // What the page shows, and what a test can read. Never the token
 const view = {
@@ -226,18 +231,125 @@ async function start() {
         chat.input.placeholder = (finger || writing ? "Say something" : "Enter to talk") + (name ? " in " + name : "");
     }
 
+    /** What was written, its addresses made into links. */
+    function wordsOf(text, links) {
+        const words = document.createElement("span");
+        for (const piece of pieces(text, links)) {
+            if (!piece.href) {
+                words.append(piece.text);
+                continue;
+            }
+            const link = document.createElement("a");
+            link.textContent = piece.text;
+            link.href = link.title = piece.href;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            words.append(link);
+        }
+        return words;
+    }
+
+    // --- the pictures of the room ---
+
+    const pictures = new Map();     // a line of the log -> the address of its picture, let go with the line
+    const waiting = new WeakMap();  // a line whose picture is not asked for yet -> what asks for it
+
+    // A picture is asked for once its line shows: of the history, most lines
+    // have left by the top before anyone sees them
+    const seen = new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) {
+            if (!isIntersecting) continue;
+            seen.unobserve(target);
+            waiting.get(target)?.();
+            waiting.delete(target);
+        }
+    });
+
+    function addPicture(item, said) {
+        const { mxc, width, height, name } = said.picture;
+        const [w, h] = width ? [width, height] : PICTURE_UNSAID;
+        const scale = Math.min(1, PICTURE_BOX[0] / w, PICTURE_BOX[1] / h);
+        const button = document.createElement("button");
+        const image = document.createElement("img");
+        button.type = "button";
+        button.className = "village-chat-picture";
+        button.title = name;
+        image.alt = name || "Picture";
+        // Its place is kept before it comes: the lines do not move when it does
+        image.width = Math.max(1, Math.round(w * scale));
+        image.height = Math.max(1, Math.round(h * scale));
+        button.append(image);
+        button.addEventListener("click", () => openPicture(said.picture, pictures.get(item)));
+        item.append(button);
+        waiting.set(item, async () => {
+            const address = await sentPicture(session, mxc);
+            if (!item.isConnected) return address && URL.revokeObjectURL(address);
+            // One the homeserver does not hand out is named, as a file is
+            if (!address) return button.replaceWith(said.picture.words ? " [picture]" : said.text);
+            pictures.set(item, address);
+            image.src = address;
+        });
+        seen.observe(item);
+    }
+
+    function dropLine(item) {
+        seen.unobserve(item);
+        if (pictures.has(item)) URL.revokeObjectURL(pictures.get(item));
+        pictures.delete(item);
+        item.remove();
+    }
+
+    const large = { box: $("village-picture"), image: $("village-picture-image"), name: $("village-picture-name"), note: $("village-picture-note") };
+    let opened = null;      // the picture shown large: { address } once it came whole
+
+    /** A picture as it was sent, over the page. `small` stands for it until it comes. */
+    async function openPicture({ mxc, width, height, name }, small) {
+        if (opened) return;
+        const mine = opened = { address: null };
+        large.image.alt = name || "Picture";
+        large.name.textContent = name;
+        large.note.textContent = "Loading…";
+        if (width) {
+            const scale = Math.min(1, innerWidth * 0.94 / width, innerHeight * 0.82 / height);
+            large.image.width = Math.max(1, Math.round(width * scale));
+            large.image.height = Math.max(1, Math.round(height * scale));
+        }
+        if (small) large.image.src = small;
+        large.box.showModal();
+        const address = await sentPicture(session, mxc, { whole: true });
+        if (opened !== mine) return address && URL.revokeObjectURL(address);
+        large.note.textContent = address ? "" : "The whole picture did not come.";
+        if (address) large.image.src = mine.address = address;
+    }
+
+    large.box.addEventListener("close", () => {
+        if (opened?.address) URL.revokeObjectURL(opened.address);
+        opened = null;
+        for (const name of ["src", "width", "height"]) large.image.removeAttribute(name);
+    });
+    // A click anywhere closes it, and Escape, which is the browser's own. The
+    // keys pressed meanwhile do not walk: the engine listens to the window.
+    // It still hears a key let go, or the player would walk on
+    large.box.addEventListener("click", () => large.box.close());
+    large.box.addEventListener("keydown", (event) => event.stopPropagation());
+    // A press on a link or a picture leaves the keys where they are, in the
+    // line's box or on the map
+    chat.log.addEventListener("mousedown", (event) => {
+        if (event.button === 0) event.preventDefault();
+    });
+
     function addLine(said) {
         const item = document.createElement("li");
         const who = document.createElement("b");
         who.textContent = said.name;
-        const words = document.createElement("span");
-        words.textContent = said.text;
-        if (said.emote) item.append("* ", who, " ", words);
-        else item.append(who, " ", words);
+        const image = said.picture;
+        if (said.emote) item.append("* ");
+        item.append(who, " ", wordsOf(image ? image.words : said.text, said.links));
+        if (image) addPicture(item, said);
         if (said.mine) item.dataset.mine = "";
         item.title = said.sender;
         chat.log.append(item);
-        while (chat.log.childElementCount > LOG_LINES) chat.log.firstElementChild.remove();
+        while (chat.log.childElementCount > LOG_LINES) dropLine(chat.log.firstElementChild);
         chat.log.scrollTop = chat.log.scrollHeight;
     }
 
@@ -248,7 +360,7 @@ async function start() {
         room?.watch.stop();
         room = null;
         notice = "";
-        chat.log.replaceChildren();
+        for (const item of [...chat.log.children]) dropLine(item);
         // The ghosts were of the room that is left
         ghosts.clear();
         if (entry) {
@@ -557,8 +669,9 @@ async function start() {
     });
     // Keys go to the engine through the window, but a click on a button
     // leaves the focus on it, where Space and Enter would press it again.
-    // Not the one that sends a line: the focus stays in the line's box
-    for (const button of document.querySelectorAll("button[type=button]")) {
+    // Not the one that sends a line: the focus stays in the line's box. Nor
+    // the one of a large picture, which gives it back to where it was
+    for (const button of document.querySelectorAll("button[type=button]:not(dialog *)")) {
         button.addEventListener("click", () => canvas.focus({ preventScroll: true }));
     }
     canvas.focus({ preventScroll: true });

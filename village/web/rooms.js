@@ -14,8 +14,10 @@
  * messages sent to that device before the chat saw them.
  *
  * Only plain messages are shown, as plain text: the `body` of an event, never
- * its HTML. An edit, a reaction or a state change is passed by, an encrypted
- * room shows nothing.
+ * its HTML. The addresses in it are told apart (links.js), and so is the
+ * picture a message carries: the page makes links and an image of them. An
+ * edit, a reaction or a state change is passed by, an encrypted room shows
+ * nothing.
  *
  * Nothing here touches the page: host.js does. So this file also runs under
  * Node, where it is tested.
@@ -23,6 +25,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { call, oneLine, shownName } from "./account.js";
+import { links } from "./links.js";
 
 /** The longest line of the log, in characters. */
 export const LINE_LENGTH = 400;
@@ -42,9 +45,30 @@ const FILES = { "m.image": "picture", "m.video": "video", "m.audio": "sound", "m
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * What an event of a room says, as { id, sender, text, at, emote }, or null
- * for anything that is not a message to show: another kind of event, an
- * edit, a message taken back.
+ * The picture a message carries, as { mxc, width, height, name, words }, or
+ * null: another kind of message, or a picture sealed for an encrypted room.
+ * Its size is what its sender says of it, null when that is not a size.
+ * `words` is what they wrote with it: the `body`, unless that is its file's
+ * name, which is all an older client puts there.
+ */
+function picture(content, body) {
+    if (content.msgtype !== "m.image" || typeof content.url !== "string") return null;
+    const side = (value) => (Number.isInteger(value) && value > 0 && value <= 100000 ? value : null);
+    const width = side(content.info?.w), height = side(content.info?.h);
+    const named = typeof content.filename === "string" && content.filename !== content.body;
+    return {
+        mxc: content.url, width: height && width, height: width && height,
+        name: oneLine(named ? content.filename : body, LINE_LENGTH), words: named ? oneLine(body, LINE_LENGTH) : "",
+    };
+}
+
+/**
+ * What an event of a room says, as { id, sender, text, at, emote, links,
+ * picture }, or null for anything that is not a message to show: another
+ * kind of event, an edit, a message taken back. `links` are those of all
+ * that was written, `text` may be the start of it only (`pieces` of links.js
+ * takes both). With a picture, `text` is what stands for it in words, and
+ * `links` are those of `picture.words`.
  */
 export function line(event) {
     if (!isObject(event) || event.type !== "m.room.message") return null;
@@ -65,7 +89,11 @@ export function line(event) {
     const text = oneLine(words, LINE_LENGTH);
     if (!text) return null;
     const at = Number(event.origin_server_ts);
-    return { id: event.event_id, sender: event.sender, text, at: Number.isFinite(at) ? at : 0, emote: kind === "m.emote" };
+    const image = picture(content, body);
+    return {
+        id: event.event_id, sender: event.sender, text, at: Number.isFinite(at) ? at : 0, emote: kind === "m.emote",
+        links: links(oneLine(image ? (image.words && body) : words, Infinity)), picture: image,
+    };
 }
 
 /** What a line becomes above its speaker's head. */
@@ -76,7 +104,7 @@ export function bubble(text) {
 /**
  * Opens a room and keeps reading it.
  *
- *   on.lines(list, fresh)   lines to add, oldest first, each { id, sender, name, text, at, emote, mine }.
+ *   on.lines(list, fresh)   lines to add, oldest first, each what `line` gives and { name, mine }.
  *                           `fresh` is false for the history read at the start
  *   on.state(name)          loading, open, outside (the member is not in the room),
  *                           closed (the homeserver refuses it), unreachable
