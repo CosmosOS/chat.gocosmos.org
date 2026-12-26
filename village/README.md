@@ -387,6 +387,23 @@ With the commit `build.py` names, in the browser of the test harness
   The two scripts of the deploy workflow ran against stand-ins for `docker`
   and `git`, one case per state of the service (off, built, build failed,
   older image, not running).
+- **On chat.gocosmos.org**, on 26 December 2026, the day it went online:
+  - A build on the server, tried before the push, took 13 seconds. The
+    deploy's health check read from the running container the name of this
+    commit's files. During the deploy the chat site answered 502 for 8
+    seconds, as at every deploy (WizardChat's container is made again), and
+    Matrix never failed.
+  - The 17 files served under `/village/` are, byte for byte, those a build
+    on this machine makes. The page comes with both policies, the site's and
+    its own, and `/village` leads to `/village/`.
+  - In Chromium, as a guest: the walk gives its 305 results, the policy
+    refuses nothing, and nothing is asked outside `/village/` but the site's
+    icon, with and without WizardChat's worker in charge of the page.
+    WizardChat and Element load and ask for nothing that is not theirs; the
+    worker served is the one with the three paths.
+  - In LibreWolf 162, driven without a window through Marionette: the
+    village is drawn with its artwork, a real key press moves the guest one
+    tile, and no joystick shows.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer
