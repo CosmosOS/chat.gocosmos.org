@@ -57,7 +57,7 @@ the only part replaced here.
 | --- | --- |
 | `upstream.sh` | Fetches the fifteen files used from Valour's repository, at the commit `build.py` names |
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
-| `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves and of the ghost: see [Artwork](#artwork) |
+| `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
 | `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `voice.js` (its call), `speech.js` (its lines, said aloud). And two the engine asks: `wind.js`, the wind in the plants, and `ghosts.js`, who speaks without being there |
 | `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, and has the lines a page shows said aloud. Valour's `VillagePresenceService`, for Matrix accounts: see [The others](#the-others) |
@@ -81,9 +81,8 @@ the only part replaced here.
   numbers as they are. Valour compiles them with `tsc`.
 - **The tileset's manifest** names our atlas in place of Valour's, or no
   picture when there is none. When the atlas has the frames of a picture
-  that moves, it says where they are (`frames`), the same for the ghost
-  (`ghost`), and with an atlas it says which pictures sway, and which of
-  their rows (`sway`).
+  that moves, it says where they are (`frames`), and with an atlas it says
+  which pictures sway, and which of their rows (`sway`).
 
 Each rule states how many places it must change, and the build ends with a
 pass that refuses any path of Valour's site left in a script. When a newer
@@ -143,19 +142,13 @@ a free cell around and between them, each with its edge repeated one pixel
 out as the packer does. Around them the atlas stays the packer's, pixel for
 pixel.
 
-The ghost (`GHOST` in `art.py`) comes last, the same way. It is no object of
-the world, so there is no picture of Valour's to hold it against: a sheet
-among the older characters of *Modern Interiors*, 32 frames of one tile by
-three, eight for each way it faces. `art.py` refuses a sheet of another
-size, an empty frame, and a way whose eight frames are one picture.
-
 It writes an art dir: `library-atlas.png` and `library-atlas.json`, a note
 with the commit it was packed for, the sha256 of the picture, the sheets it
 came from and where the frames are. `build.py` refuses a picture that is not
 the one of its note, was packed for another commit or another manifest, or
 has another size, and frames that lie outside the atlas or over anything the
 manifest draws from. An art dir packed before `art.py` added frames is taken
-as it is: nothing moves, and a ghost is a plain shape. It
+as it is, and nothing moves. It
 then serves the atlas the way Valour does, as `media/library-atlas.vtex.bin`,
 which the engine decodes in the browser: the readable picture is not a file
 of the site. That keeps it from being saved with a click; it is not
@@ -171,8 +164,8 @@ ones Valour packed (same sha256), the lock accepted every object, and the
 manifest the packer wrote is the one of the checkout. The PNG is not byte for
 byte Valour's, which another version of the encoder explains; its pixels were
 not compared with Valour's atlas, which is not ours to fetch. The fountain's
-eight frames went to the cells (65, 10) and after, the ghost's 32 to the
-cells (49, 15) and after.
+eight frames went to the cells (65, 10) and after. The atlas on the server
+also holds 32 frames of a ghost, which nothing draws any more.
 
 ## Where it differs from Valour
 
@@ -238,7 +231,13 @@ at again with each newer commit: once Valour changes them, ours go.
   seconds after its last line, or as soon as the one it is of walks onto the
   map. Eight at most: one more, and the one silent the longest leaves. Each
   page flies its own, so two members do not see a ghost at the same place,
-  and nothing is sent.
+  and nothing is sent. It is drawn as a member is, not from the artwork: a
+  token's head at a token's place and as wide, under a sheet whose hem
+  floats behind, with the picture of whoever it is of for a face
+  (`live.js` asks the homeserver for it, as for those on the map), or two
+  eyes when they have none. The first one was a ghost of LimeZu's, a figure
+  twice as high as a member among round tokens: the packs have no smaller
+  one that can be read at that size.
 
 ## Who the player is
 
@@ -1028,16 +1027,14 @@ With the commit `build.py` names, in the browser of the test harness
     hint as measured here, the walk's 305 results, and the policy refuses
     nothing. In LibreWolf 162, as a guest: drawn, and a key press moves the
     guest. A member's page there was not tried.
-- **Ghosts**, the same day, in the local copy of the stack, with the atlas
-  packed again.
-  - `ghosts.js` alone, under Node: 67 checks (when one comes, stays, fades
+- **Ghosts**, the same day, in the local copy of the stack, then again once
+  they were drawn as members are.
+  - `ghosts.js` alone, under Node: 78 checks (when one comes, stays, fades
     and leaves; where it may fly, two minutes of flight; which way it faces;
-    what is drawn, with and without artwork), and each of 65 copies with one
-    promise broken fails them.
-  - `art.py` refuses each of five wrong sheets, and `build.py` each of
-    fourteen wrong notes of where the ghost is, a `ghosts.js` that lacks
-    what the engine asks, and three ways an upstream change would break the
-    rules. The 32 frames in the atlas are the pack's, pixel for pixel.
+    its head where a member's token would be and as wide, with and without a
+    picture), and each of 77 copies with one promise broken fails them.
+  - `build.py` refuses a `ghosts.js` that lacks what the engine asks, and
+    three ways an upstream change would break the rules.
   - In Chromium, as a member: none for the history of a room nor for one's
     own line; one for a member who writes from outside, with their name and
     the line above, which is read aloud (2.2 seconds of sound measured), and
@@ -1051,8 +1048,7 @@ With the commit `build.py` names, in the browser of the test harness
     The walk gives its 305 results with ghosts about, and the policy refuses
     nothing.
   - In LibreWolf 162, as a member: drawn as in Chromium, flying, nothing
-    refused. Without artwork, as a guest in Chromium: a plain shape with its
-    name and its bubble.
+    refused, with the picture of the one it is of.
 - **The room's bar at the very bottom**, the same day, in the local copy of
   the stack: the last lines, the line to write, the hint, then the room's
   name with **Read aloud** and the call.

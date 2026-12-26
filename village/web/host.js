@@ -270,7 +270,10 @@ async function start() {
                             // come as a ghost
                             const here = said.mine || live?.has(said.sender);
                             if (!here && !last.includes(said)) continue;
-                            if (!here) ghosts.haunt(said.sender, said.name, view.mapId);
+                            if (!here) {
+                                ghosts.haunt(said.sender, said.name, view.mapId);
+                                live?.face(said.sender).then((address) => ghosts.dress(said.sender, address));
+                            }
                             engine.pushBubble(said.sender, bubble(said.text), said.id);
                         }
                         // Said aloud, the member's own too

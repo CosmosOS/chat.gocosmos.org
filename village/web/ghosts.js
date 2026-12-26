@@ -9,13 +9,12 @@
  * line in a bubble as anyone on the map would, and fades a while after its
  * last one.
  *
- * Not Valour's, whose village only shows who is in it. The picture is
- * LimeZu's, a ghost among the older characters of Modern Interiors: art.py
- * puts its frames in the atlas and the tileset's manifest says where
- * (`ghost`, written by build.py). Without artwork a ghost is a plain shape,
- * as everything is. The engine asks here twice (build.py): to draw the
- * ghosts, after the world and before what is said, and for where one is,
- * when it has a bubble to put above it.
+ * Not Valour's, whose village only shows who is in it. There a member is a
+ * round token with their picture in it, not a figure of the artwork: so a
+ * ghost is that token under a sheet, as wide, drawn by the same means, with
+ * the picture for a face, or two eyes when they have none. The engine asks
+ * here twice (build.py): to draw the ghosts, after the world and before what
+ * is said, and for where one is, when it has a bubble to put above it.
  *
  * Each page flies its own: a ghost is where this member looks, not at a
  * place of the map two members would agree on, and nothing is sent.
@@ -39,10 +38,13 @@ export const RIGHT = 0, UP = 1, LEFT = 2, DOWN = 3;
 
 const SPEED = 2.2;              // tiles a second, on its way somewhere
 const HOVER_MS = [600, 2200];   // how long it stays where it arrived
-const SEEN_THROUGH = 0.86;      // a little of the world shows through it
-// Without artwork: a frame of one tile by three, the head 14 rows of 16 down
-const PLAIN = { wide: 1, high: 3, top: 14 };
-const PLAIN_TILE = 16;
+const SEEN_THROUGH = 0.9;       // a little of the world shows through it
+// As the engine draws a member (drawCharacter): the middle of the token in
+// its tile, and its radius, in tiles
+const MIDDLE_X = 0.5, MIDDLE_Y = 0.35, RADIUS = 0.36;
+// Of a ghost, in radiuses: from its middle to the hem, its picture, and how
+// far the hem is left behind at full speed
+const HEM = 1.3, FACE = 0.7, TRAIL = 0.4;
 
 const ghosts = new Map();       // user id -> ghost
 
@@ -85,7 +87,7 @@ export function haunt(id, name, map, now = performance.now()) {
             staying.sort((a, b) => a.last - b.last)[0].until = now;
         }
         ghost = {
-            id: key, name: "", map: String(map), born: now, last: now, until: now, seen: null,
+            id: key, name: "", picture: "", map: String(map), born: now, last: now, until: now, seen: null,
             x: null, y: null, vx: 0, vy: 0, toX: 0, toY: 0, rest: 0,
             // Its own turn of mind, so that two do not fly as one
             bend: always(key) * Math.PI * 2, beat: Math.floor(always(key + "\n") * 64),
@@ -101,6 +103,14 @@ export function haunt(id, name, map, now = performance.now()) {
     ghost.last = now;
     ghost.until = now + STAY_MS;
     return ghost;
+}
+
+/** The address of the picture of the one a ghost is of, once it is known. */
+export function dress(id, address) {
+    const ghost = ghosts.get(String(id));
+    if (ghost && address) {
+        ghost.picture = String(address);
+    }
 }
 
 /** The one a ghost is of walked onto the map: the ghost goes. */
@@ -119,7 +129,7 @@ export function clear() {
 /** The ghosts there are, for a test or for the page: where, how much, facing which way. */
 export function list(now = performance.now()) {
     return [...ghosts.values()].filter((ghost) => now < ghost.until + FADE_MS).map((ghost) => ({
-        id: ghost.id, name: ghost.name, map: ghost.map, x: ghost.x, y: ghost.y,
+        id: ghost.id, name: ghost.name, picture: ghost.picture, map: ghost.map, x: ghost.x, y: ghost.y,
         shown: shown(ghost, now), way: facing(ghost, now),
     }));
 }
@@ -128,14 +138,14 @@ export function list(now = performance.now()) {
  * Where a ghost may fly, in tiles: what the member sees of the map, less
  * the top of the page (its bar, and room for a bubble of three lines above a
  * head) and `taken`, what the room and the hint take at the bottom. A ghost and
- * its name are under three tiles high.
+ * its name reach a tile and a half down from the top of its tile.
  */
 export function sight(map, px, cameraX, cameraY, width, height, taken = 0) {
     const left = Math.max(0, cameraX / px), right = Math.min(map.width, (cameraX + width) / px);
     const up = Math.max(0, cameraY / px), down = Math.min(map.height, (cameraY + height - taken) / px);
     const area = {
         left: left + 1, right: right - 2,
-        top: Math.max(up, (cameraY + 150) / px), bottom: down - 2.8,
+        top: Math.max(up, (cameraY + 150) / px), bottom: down - 1.6,
     };
     // A window too small for all that: the middle of what is seen
     if (area.right < area.left) {
@@ -224,26 +234,76 @@ export function ghostAt(id, map, now = performance.now()) {
     return { x: ghost.x, y: ghost.y };
 }
 
-function drawPlain(ctx, left, top, px, way) {
-    const wide = px * 0.8, x = left + px * 0.1, bottom = top + px * 1.5, round = wide / 2;
+/** The outline of a sheet over a head: a dome, two sides, a hem of three folds that floats behind. */
+function sheet(ctx, x, y, r, trail, now, beat) {
+    const hem = y + r * HEM, wide = r * 1.06;
     ctx.beginPath();
-    ctx.moveTo(x, bottom);
-    ctx.lineTo(x, top + round);
-    ctx.arc(x + round, top + round, round, Math.PI, 0);
-    ctx.lineTo(x + wide, bottom);
-    for (let fold = 3; fold > 0; fold--) {
-        ctx.quadraticCurveTo(x + wide * (fold - 0.5) / 3, bottom - px * 0.22, x + wide * (fold - 1) / 3, bottom);
+    ctx.moveTo(x - r, y);
+    ctx.arc(x, y, r, Math.PI, 0);
+    ctx.quadraticCurveTo(x + r * 1.02, y + r * 0.7, x + wide - trail, hem);
+    for (let fold = 0; fold < 3; fold++) {
+        const from = x + wide - trail - fold * wide * 2 / 3, to = from - wide * 2 / 3;
+        const low = hem + r * (0.42 + 0.16 * Math.sin(now / 230 + fold * 2.1 + beat));
+        // Up to the next fold, but for the last, which ends at the other side
+        ctx.quadraticCurveTo((from + to) / 2 + trail * 0.2, low, to, hem - (fold < 2 ? r * 0.1 : 0));
     }
+    ctx.quadraticCurveTo(x - r * 1.02, y + r * 0.7, x - r, y);
     ctx.closePath();
-    ctx.fillStyle = "#e9e6f2";
-    ctx.fill();
-    ctx.fillStyle = "#3a3550";
-    const eyes = way === DOWN ? [0.32, 0.68] : way === RIGHT ? [0.7] : way === LEFT ? [0.3] : [];
-    for (const eye of eyes) {
+}
+
+function drawEyes(ctx, x, y, r, way, talking, now, beat) {
+    if (way === UP) {
+        return;
+    }
+    const turned = way === RIGHT ? r * 0.3 : way === LEFT ? -r * 0.3 : 0;
+    const shut = (now + beat * 97) % 3900 < 130;
+    ctx.fillStyle = "#37324f";
+    for (const side of [-1, 1]) {
         ctx.beginPath();
-        ctx.arc(x + wide * eye, top + round, px * 0.06, 0, Math.PI * 2);
+        ctx.ellipse(x + turned + side * r * 0.33, y - r * 0.02, r * 0.12, shut ? r * 0.03 : r * 0.19, 0, 0, Math.PI * 2);
         ctx.fill();
     }
+    ctx.beginPath();
+    ctx.ellipse(x + turned, y + r * 0.42, r * 0.11, r * (talking ? 0.09 + 0.07 * Math.sin(now / 90) : 0.05), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(240, 130, 160, 0.45)";
+    for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(x + turned * 0.6 + side * r * 0.58, y + r * 0.27, r * 0.13, r * 0.08, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+/**
+ * Draws one ghost, the middle of its head at (x, y) and `r` its radius, as a
+ * member's token. `picture` is that of whoever it is of, once loaded.
+ */
+export function drawGhost(ctx, x, y, r, { picture = null, way = DOWN, trail = 0, talking = false, beat = 0 } = {}, now = 0) {
+    const cloth = ctx.createLinearGradient(0, y - r, 0, y + r * (HEM + 0.4));
+    cloth.addColorStop(0, "#ffffff");
+    cloth.addColorStop(0.6, "#e9e8fb");
+    cloth.addColorStop(1, "#bfc0ec");
+    sheet(ctx, x, y, r, trail, now, beat);
+    ctx.fillStyle = cloth;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(74, 70, 122, 0.75)";
+    ctx.lineWidth = Math.max(1, r * 0.09);
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    if (!picture) {
+        drawEyes(ctx, x, y, r, way, talking, now, beat);
+        return;
+    }
+    const face = r * FACE, top = y + r * 0.06;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, top, face, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+    // Cut to a square, not squeezed into one, as on a token
+    const side = Math.min(picture.width, picture.height);
+    ctx.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, x - face, top - face, face * 2, face * 2);
+    ctx.restore();
 }
 
 function drawName(ctx, name, centerX, y, px) {
@@ -254,6 +314,7 @@ function drawName(ctx, name, centerX, y, px) {
     // asks for: a browser that does not take it (none reads `var()` there)
     // writes both names alike all the same
     const size = Math.max(9, Math.round(px * 0.26));
+    y += size * 0.35;
     ctx.font = `600 ${size}px var(--font-family, sans-serif)`;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
@@ -268,14 +329,14 @@ function drawName(ctx, name, centerX, y, px) {
 }
 
 /**
- * Draws the ghosts of a map and moves them on. `texture` is the engine's
- * record of the atlas ({ loaded, image }) and `sheet` what the manifest says
- * of the ghost's frames, in tiles of `tile` pixels; either missing, a ghost
- * is a plain shape. `px` is a tile on the screen, the camera and the window
- * are in the canvas's own units, and `taken()` says how much of the window's
- * bottom the page's own boxes cover: asked only when there is a ghost.
+ * Draws the ghosts of a map and moves them on. `load` gives the engine's
+ * record of a picture ({ loaded, image }) for its address: until it is
+ * loaded, a ghost has eyes. `px` is a tile on the screen, the camera and the
+ * window are in the canvas's own units, and `taken()` says how much of the
+ * window's bottom the page's own boxes cover: asked only when there is a
+ * ghost.
  */
-export function drawGhosts(ctx, texture, sheet, tile, map, px, cameraX, cameraY, width, height, taken,
+export function drawGhosts(ctx, load, map, px, cameraX, cameraY, width, height, taken,
     now = performance.now(), random = Math.random) {
     if (!ghosts.size) {
         return;
@@ -296,23 +357,17 @@ export function drawGhosts(ctx, texture, sheet, tile, map, px, cameraX, cameraY,
     }
     // The one further down is nearer: drawn last
     flying.sort((a, b) => a.y - b.y);
-    const drawn = texture?.loaded && sheet ? sheet : null;
-    const frame = drawn ?? PLAIN;
-    const rows = drawn ? tile : PLAIN_TILE;
+    const r = RADIUS * px;
     for (const ghost of flying) {
-        const left = Math.round(ghost.x * px - cameraX);
-        const top = Math.round((ghost.y - frame.top / rows) * px - cameraY);
-        const way = facing(ghost, now);
+        const x = (ghost.x + MIDDLE_X) * px - cameraX, y = (ghost.y + MIDDLE_Y) * px - cameraY;
+        const texture = ghost.picture ? load(ghost.picture) : null;
         ctx.save();
         ctx.globalAlpha = shown(ghost, now) * SEEN_THROUGH;
-        if (drawn) {
-            const at = way * drawn.count + (Math.floor(now / drawn.ms) + ghost.beat) % drawn.count;
-            ctx.drawImage(texture.image, (drawn.x + at * drawn.step) * tile, drawn.y * tile, drawn.wide * tile, drawn.high * tile,
-                left, top, drawn.wide * px, drawn.high * px);
-        } else {
-            drawPlain(ctx, left, top + frame.top / rows * px, px, way);
-        }
-        drawName(ctx, ghost.name, left + frame.wide * px / 2, top + frame.high * px, px);
+        drawGhost(ctx, x, y, r, {
+            picture: texture?.loaded ? texture.image : null, way: facing(ghost, now), beat: ghost.beat,
+            trail: Math.max(-1, Math.min(1, ghost.vx / SPEED)) * r * TRAIL, talking: now < ghost.last + FACING_MS,
+        }, now);
+        drawName(ctx, ghost.name, x, y + r * (HEM + 0.3), px);
         ctx.restore();
     }
 }

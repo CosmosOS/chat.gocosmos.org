@@ -42,11 +42,11 @@ const whole = (value) => Number.isInteger(value);
  *               voice(answer)      the answer to askVoice
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
- * Returns { at(map, x, y, f), said(), askVoice(), speak(who, text), stop(), has(id), name(id), state, info }.
+ * Returns { at(map, x, y, f), said(), askVoice(), speak(who, text), stop(), has(id), face(id), name(id), state, info }.
  */
 export function goLive(session, { address, start, on = {} }) {
     const people = new Map();   // user id -> what the engine draws of them
-    const known = new Map();    // user id -> { name, avatarUrl }, asked once
+    const known = new Map();    // user id -> { name, avatarUrl, face }, asked once
     const queue = [];           // ids whose profile is still to ask
     let asking = 0;
     let socket = null;
@@ -114,7 +114,8 @@ export function goLive(session, { address, start, on = {} }) {
     function meet(id) {
         let entry = known.get(id);
         if (!entry) {
-            entry = { name: shownName(null, id), avatarUrl: "" };
+            entry = { name: shownName(null, id), avatarUrl: "", face: null, faced: null };
+            entry.face = new Promise((resolve) => { entry.faced = resolve; });
             known.set(id, entry);
             queue.push(id);
             ask();
@@ -141,6 +142,7 @@ export function goLive(session, { address, start, on = {} }) {
                     URL.revokeObjectURL(picture);
                 }
             }).catch(() => {}).finally(() => {
+                entry.faced(entry.avatarUrl);
                 asking--;
                 ask();
             });
@@ -163,6 +165,7 @@ export function goLive(session, { address, start, on = {} }) {
             if (people.has(id)) continue;
             if (entry.avatarUrl) URL.revokeObjectURL(entry.avatarUrl);
             known.delete(id);
+            entry.faced("");
         }
     }
 
@@ -366,6 +369,8 @@ export function goLive(session, { address, start, on = {} }) {
         get people() { return [...people.values()].map((person) => ({ ...person })); },
         /** Whether that member stands on the map. */
         has: (id) => people.has(id),
+        /** A promise of the address of anyone's picture, on the map or not: "" when they have none. */
+        face: (id) => meet(id).face,
         /** The name they are drawn under, once known. */
         name: (id) => known.get(id)?.name ?? null,
     };

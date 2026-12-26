@@ -28,10 +28,6 @@ lays them out in one atlas. What is added here:
     own. Each sheet must be the picture Valour packed, moving, and its
     frames go into cells of the atlas nothing is drawn from. The note says
     where, and the engine is given a rule to draw from them (build.py)
-  - last: the ghost (GHOST), which is no object of the world: whoever
-    speaks in the room of a map without standing on it is drawn as one
-    (web/ghosts.js). Modern Interiors has it among its older characters.
-    Its frames go into free cells too, and the note says where
 
 The art dir it writes (library-atlas.png and its note) is what build.py takes
 as its third argument. Needs Pillow and Node.
@@ -66,12 +62,6 @@ ANIMATED_SHEETS = "Modern_Exteriors_16x16/Animated_16x16/Animated_sheets_16x16"
 ANIMATED = {
     "decor.stone-fountain": (f"{ANIMATED_SHEETS}/Fountain_16x16.png", 100),
 }
-# The ghost: a sheet of Modern Interiors, how many tiles one frame is wide and
-# high, how many frames for each way it faces, how many ways, and how long
-# each is shown. The frames lie side by side, the ways one after the other:
-# to the right, up (its back), to the left, down (its face). The pack has no
-# GIF of it: a tenth of a second is what its GIFs of other things show a frame
-GHOST = ("2_Characters/Old/Single_Characters_Legacy/16x16/Ghosts/Ghost_1_walk_16x16.png", 1, 3, 8, 4, 100)
 # Of the pixels of such a sheet that stay as they are from frame to frame, the
 # share that may differ from the still picture Valour packed. LimeZu drew the
 # fountain's frames again: 3 of those 1,298 pixels are not the still one's
@@ -171,10 +161,9 @@ def paste(atlas, picture, x, y):
             atlas.putpixel((x + dx, y + dy), picture.getpixel((sx, sy)))
 
 
-def animate(manifest, png, exteriors, interiors):
-    """Adds the frames of the pictures that move, and the ghost's, to the
-    packed atlas. Returns what the note says of the first, of the ghost, and
-    the atlas, as PNG bytes."""
+def animate(manifest, png, exteriors):
+    """Adds the frames of the pictures that move to the packed atlas.
+    Returns what the note says of them and the atlas, as PNG bytes."""
     from PIL import Image
     packed = Image.open(io.BytesIO(png))
     if packed.mode != "RGBA":
@@ -231,39 +220,6 @@ def animate(manifest, png, exteriors, interiors):
                       "sheet": {"fileName": pathlib.PurePosixPath(path).name,
                                 "sha256": hashlib.sha256((exteriors / path).read_bytes()).hexdigest()}}
         print(f"  ok  put at ({spot[0]}, {spot[1]}) of the atlas, {step} tiles apart, where nothing is drawn from")
-    # The ghost: its frames in a row, as on its sheet, with a free cell
-    # between two of them
-    path, wide, high, count, ways, ms = GHOST
-    if not (interiors / path).is_file():
-        raise Refused(f"Modern Interiors has no {path}: the ghost")
-    sheet = Image.open(interiors / path).convert("RGBA")
-    width, height = wide * tile, high * tile
-    if sheet.size != (ways * count * width, height):
-        raise Refused(f"{path} is {sheet.width}x{sheet.height}: not {ways} times {count} frames of "
-                      f"{width}x{height}, side by side")
-    frames = [sheet.crop((n * width, 0, (n + 1) * width, height)) for n in range(ways * count)]
-    if not all(frame.getbbox() for frame in frames):
-        raise Refused(f"{path} has an empty frame: not the {ways * count} frames of a ghost")
-    still = [way for way in range(ways) if len({frame.tobytes() for frame in frames[way * count:(way + 1) * count]}) < 2]
-    if still:
-        raise Refused(f"the {count} frames of {path} for way {still[0]} are one picture: nothing moves")
-    # The rows of a frame that are empty above the ghost's head, in all of them
-    top = min(frame.getbbox()[1] for frame in frames)
-    step = wide + 1
-    spot = place(busy, across, down, (ways * count - 1) * step + wide, high)
-    if spot is None:
-        raise Refused(f"the atlas has no free place for the {ways * count} frames of the ghost")
-    for n, frame in enumerate(frames):
-        paste(atlas, frame, (spot[0] + n * step) * tile, spot[1] * tile)
-    block = (spot[0] - 1, spot[1] - 1, spot[0] + (ways * count - 1) * step + wide + 1, spot[1] + high + 1)
-    busy |= {(x, y) for y in range(block[1], block[3]) for x in range(block[0], block[2])}
-    blocks.append(block)
-    ghost = {"x": spot[0], "y": spot[1], "wide": wide, "high": high, "count": count, "step": step,
-             "ways": ways, "ms": ms, "top": top,
-             "sheet": {"fileName": pathlib.PurePosixPath(path).name,
-                       "sha256": hashlib.sha256((interiors / path).read_bytes()).hexdigest()}}
-    print(f"  ok  the ghost: {ways} ways of {count} frames in {pathlib.PurePosixPath(path).name}, put at "
-          f"({spot[0]}, {spot[1]}) of the atlas, where nothing is drawn from")
     out = io.BytesIO()
     atlas.save(out, "PNG", optimize=True)
     # Read back as a browser will: around the frames it is the packer's atlas
@@ -283,12 +239,7 @@ def animate(manifest, png, exteriors, interiors):
         reason = build.frames_refused(manifest, key, frames, taken)
         if reason:
             raise Refused(f"the frames of {key} are {reason}")
-        definition = next(d for d in manifest["definitions"] if d["Key"] == key)
-        taken |= build.frame_cells(frames, max(1, definition["Width"]), max(1, definition["Height"]))
-    reason = build.ghost_refused(manifest, ghost, taken)
-    if reason:
-        raise Refused(f"the frames of the ghost are {reason}")
-    return noted, ghost, out.getvalue()
+    return noted, out.getvalue()
 
 
 def without_pictures(manifest, hashes=True):
@@ -370,7 +321,7 @@ def main():
             raise Refused("the boards of single pictures differ from Valour's although its lock accepted them")
 
         print("frames")
-        frames, ghost, png = animate(packed, png, exteriors, interiors)
+        frames, png = animate(packed, png, exteriors)
     except Refused as refused:
         print(f"\nNO art: {refused}", file=sys.stderr)
         sys.exit(1)
@@ -384,7 +335,6 @@ def main():
         "asValour": exact,
         "sheets": listed,
         "frames": frames,
-        "ghost": ghost,
         "credits": packed.get("credits", []),
     }, indent=2) + "\n", encoding="utf-8")
     print(f"atlas of {len(png):,} bytes in {art}"
