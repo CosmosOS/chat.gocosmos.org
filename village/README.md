@@ -661,8 +661,8 @@ With the commit `build.py` names, in the browser of the test harness
     chat site answered 502 for 11 seconds, Matrix never failed, and the two
     members who stood in the village were back in it by themselves.
   - Not tried: a phone, and a slow machine.
-- **The wind**, on 26 December 2026, on a build served on this machine. Not
-  on chat.gocosmos.org.
+- **The wind**, on 26 December 2026, on a build served on this machine, then
+  on chat.gocosmos.org (the last entry but one).
   - `web/wind.js` alone, under Node: 21 promises hold (the bands are the
     whole picture, the foot never moves, a row goes what the rule says, each
     band is the engine's own drawing moved by whole pixels of the screen, at
@@ -698,6 +698,20 @@ With the commit `build.py` names, in the browser of the test harness
     otherwise upstream, the object drawn another way, no `wind.js`...) and
     says why. Twelve copies of it with one check taken out each fail those
     cases.
+  - On chat.gocosmos.org, the same day. A build on the server made the 26
+    files of a build here before the push; after the deploy the three
+    containers are of this commit, the 26 files served are those, byte for
+    byte, and the manifest names the nine pictures that sway. As a guest, in
+    Chromium: the fountain shows its eight pictures and plants stir across
+    the commons, with and without WizardChat's worker in charge; at the
+    spawn the canvas differs from that of the build before the wind in the
+    leaning rows of plants and by no pixel anywhere else, the fountain
+    apart; the walk gives its 305 results both times and the page's policy
+    refuses nothing. In LibreWolf 162: twelve pictures in a row all differ,
+    at the fountain and at the five plants in view, nowhere else. The chat
+    site answered 502 for 12 seconds, Matrix never failed. Read in the live
+    server's log, not tried: the four members who stood in the village were
+    back in it within the minute.
   - Not tried: a phone, and a slow machine.
 - **In LibreWolf 162** (Firefox's engine), without a window and with a new
   profile: the page loads with the artwork, a key press moves the player one
