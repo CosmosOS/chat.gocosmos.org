@@ -331,7 +331,11 @@ and the build refuses a room for a map the world does not have.
 | Studio | `#music` |
 
 Standing on a map, a member sees the last lines of its room, then the new
-ones as they come, and writes there with Enter. What they write is an
+ones as they come, and writes there with Enter. Enter, from the map, puts
+the keys in the line's box, and they stay there once a line is sent, as in
+Valour: the next one is typed straight away. Escape, or a click on the map,
+gives them back to walking, which the page says under the room while one
+writes. What they write is an
 ordinary message of that room, sent as them by their homeserver: the chat
 shows it, and the bridge carries it to Discord as it does any other. A line
 written by someone who stands on the same map shows above their head as
@@ -947,6 +951,25 @@ With the commit `build.py` names, in the browser of the test harness
     failed. Counted on the server: whether those pages play them over one
     another is theirs to say, and a page open since before the deploy runs
     the script it loaded until it is loaded again.
+- **The room in one card, and a line after another without a click**, the
+  same day, in the local copy of the stack. Until then a line sent gave the
+  keys back to walking, and the room was a box for its head, one for each
+  line and one for the line to write.
+  - In Chromium, as a member: three lines typed in a row with Enter alone
+    are three messages, the keys in the line's box after each; an arrow key
+    then moves nobody, Escape or a click on the map gives the keys back and
+    the next arrow is a step. The arrow that sends, pressed with the mouse
+    or tapped with a finger, sends and leaves the keys in the box.
+  - The card and the hint under it measured in each state (a guest, a
+    member outside the room, a room open, a line being written, a call) in
+    windows of 1280, 600, 360 and 320 and on phones of 390 and 360: the
+    same right edge, six pixels apart, nothing out of the card, the page no
+    wider than its window, and the policy refuses nothing. In the windows
+    of 360 and 320, steered with a mouse, the words on how to move are cut
+    short: the credit and the source stay.
+  - In LibreWolf 162, as a member: the keys in the line's box after a line
+    sent, the card drawn as in Chromium, nothing refused.
+  - The walk gives its 305 results on that page, as a member.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer

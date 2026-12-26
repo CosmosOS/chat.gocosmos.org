@@ -213,8 +213,15 @@ async function start() {
         chat.join.textContent = "Join " + (name || "this room") + " to talk here";
         chat.log.hidden = !open;
         chat.form.hidden = !open;
-        chat.input.placeholder = (finger ? "Say something" : "Enter to talk") + (name ? " in " + name : "");
+        drawPrompt();
         view.room = room ? { id: room.id, name, state: room.state, lines: chat.log.childElementCount } : null;
+    }
+
+    /** What the line's box says while it is empty. From the map, how to start a line. */
+    function drawPrompt() {
+        const name = room?.name || "";
+        const writing = document.activeElement === chat.input;
+        chat.input.placeholder = (finger || writing ? "Say something" : "Enter to talk") + (name ? " in " + name : "");
     }
 
     function addLine(said) {
@@ -286,8 +293,10 @@ async function start() {
         if (!target || !text.trim()) return;
         chat.input.value = "";
         notice = "";
-        // Back to walking: the keys are the engine's again
-        canvas.focus({ preventScroll: true });
+        // The line's box keeps the keys, as in Valour: the next line is
+        // typed without a click. Escape, or a click on the map, gives them
+        // back to walking
+        chat.input.focus({ preventScroll: true });
         const sent = await target.watch.send(text);
         if (sent.ok) {
             live?.said();
@@ -300,6 +309,11 @@ async function start() {
     chat.input.addEventListener("keydown", (event) => {
         if (event.key === "Escape") canvas.focus({ preventScroll: true });
     });
+    chat.input.addEventListener("focus", drawPrompt);
+    chat.input.addEventListener("blur", drawPrompt);
+    // A press on the arrow sends the line and leaves the focus where it is:
+    // on a phone the keyboard would close and open again
+    $("village-chat-send").addEventListener("mousedown", (event) => event.preventDefault());
     chat.join.addEventListener("click", async () => {
         const target = room;
         if (!target) return;
@@ -527,8 +541,9 @@ async function start() {
         if (building?.interiorMapId) await engine.setMap(building.interiorMapId);
     });
     // Keys go to the engine through the window, but a click on a button
-    // leaves the focus on it, where Space and Enter would press it again
-    for (const button of document.querySelectorAll("button")) {
+    // leaves the focus on it, where Space and Enter would press it again.
+    // Not the one that sends a line: the focus stays in the line's box
+    for (const button of document.querySelectorAll("button[type=button]")) {
         button.addEventListener("click", () => canvas.focus({ preventScroll: true }));
     }
     canvas.focus({ preventScroll: true });

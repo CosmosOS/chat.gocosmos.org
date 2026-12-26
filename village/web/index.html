@@ -60,6 +60,11 @@
             <form id="village-chat-form" class="village-chat-form" hidden>
                 <input id="village-chat-input" type="text" maxlength="2000" autocomplete="off"
                        enterkeyhint="send" aria-label="Say something in this room">
+                <button type="submit" id="village-chat-send" class="village-chat-send" aria-label="Send" title="Send">
+                    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false">
+                        <path fill="currentColor" d="M3 20.5 21.5 12 3 3.5v6.6L14.5 12 3 13.9z"/>
+                    </svg>
+                </button>
             </form>
             <!-- One <audio> per member heard in the call (voice.js) -->
             <div id="village-voice-audio" hidden></div>
@@ -69,6 +74,8 @@
 
         <footer class="village-movement-hint">
             <span class="village-hint-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys to move</span>
+            <!-- Shown in its place while a line is being written (village.css) -->
+            <span class="village-hint-typing"><kbd>Esc</kbd> or a click on the map to walk again</span>
             <span class="village-hint-touch">Drag anywhere to move</span>
             <span id="village-art" class="village-art" hidden></span>
             <a href="engine/SOURCE">Source</a>
