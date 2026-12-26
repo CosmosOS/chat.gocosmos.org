@@ -21,9 +21,10 @@
  *   palette.js   the panel they do it from
  *   parcels.js   whose the parcels are, and the sign before each
  *   houses.js    the houses on them, and the room inside each
+ *   paint.js     the ground and the walls members painted
  *
  * A guest walks alone: all but the first need a member. They see the village
- * as it is furnished when they come.
+ * as it is furnished and painted when they come.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -43,7 +44,10 @@ import { makePalette } from "./palette.js";
 import { makeObjects } from "./objects.js";
 import { makeParcels } from "./parcels.js";
 import { makeHouses } from "./houses.js";
+import { makePaint, paintAreas } from "./paint.js";
 import * as seats from "./seats.js";
+import * as tileRules from "./engine/VillageTileRendering.js";
+import * as wallRules from "./engine/VillageWallRendering.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -61,7 +65,7 @@ const view = {
     live: null, people: 0, room: null, manager: false, voice: { state: "off", people: 0, mic: null, why: "", speaking: [] },
     speech: { offered: false, on: false, ready: false, saying: false },
     build: { offered: false, open: false, tool: null, item: null },
-    object: null, parcels: null, houses: 0,
+    object: null, parcels: null, houses: 0, painted: 0,
 };
 
 function show(message) {
@@ -211,6 +215,7 @@ async function start() {
     let linking = null;         // the building whose room is being chosen, by its id
     const furniture = makeFurniture(scene);
     const parcels = makeParcels(scene);
+    const paint = makePaint(scene, tileRules, wallRules);
     // Of the parcel shown: the question about it that waits for its answer,
     // what the last one came to, and what was asked once: "free" to give it
     // back, "raze" to take its house down
@@ -335,6 +340,36 @@ async function start() {
         objects.close();
         drawPlace();
         drawMap();
+    }
+
+    // --- the ground and the walls ---
+
+    /** Puts what is painted on those maps. */
+    function layPaint(ids) {
+        for (const mapId of ids) {
+            paint.lay(mapId);
+            // The engine forgets where one could stand, and draws
+            engine.applyBuildResult({ mapId, removedObjectIds: [], decorations: [] });
+        }
+        view.painted = paint.count;
+    }
+
+    /** What the live server, or the page for a guest, was told of all that was painted. */
+    function tellPaint(list) {
+        // A stroke being drawn put its own tiles on the map: those before it come back first
+        engine.rollbackBuildPreview();
+        layPaint(paint.all(list));
+    }
+
+    /** Where one may paint beside one's parcel: in one's house, and for a manager wherever nobody lives. */
+    function offerPaint() {
+        // A connection that dropped comes back: what was offered stays
+        if (palette.opened && !live?.info) return;
+        for (const map of maps.values()) {
+            const plot = houses.plotOfRoom(map.id);
+            map.paintable = !!live?.info?.paint && (plot ? parcels.state(plot) === "mine" : view.manager);
+        }
+        palette.refresh();
     }
 
     async function askParcel(question) {
@@ -1036,6 +1071,11 @@ async function start() {
             houses: () => (parcels.mine && !houses.on(parcels.mine.id) && maps.get(view.mapId)?.mapKind === "Outdoor" ? houses.looks : []),
             isHouse: (id) => houses.plotOf(id) !== null,
             build: (house) => live?.build(house) ?? Promise.resolve({ error: "unreachable" }),
+            paint: {
+                grounds: paint.grounds, wall: paint.wall,
+                may: () => !!live?.info?.paint && paintAreas(maps.get(view.mapId), "Paint").length > 0,
+                ask: (stroke) => live?.paint(stroke) ?? Promise.resolve({ error: "unreachable" }),
+            },
             on: {
                 change() {
                     Object.assign(view.build, { open: palette.opened, tool: palette.opened ? palette.tool : null, item: palette.item });
@@ -1102,6 +1142,7 @@ async function start() {
         }
         // What the box offers is the server's to do
         objects.close();
+        offerPaint();
     }
 
     // --- the others ---
@@ -1124,6 +1165,7 @@ async function start() {
                     if (info.furniture) furnish(info.furniture);
                     tellParcels(info.parcels);
                     tellHouses(info.houses);
+                    tellPaint(info.paint);
                     openRoom();
                     drawPlace();
                 },
@@ -1134,6 +1176,11 @@ async function start() {
                 },
                 parcels: tellParcels,
                 houses: tellHouses,
+                painted(change) {
+                    engine.rollbackBuildPreview();
+                    const mapId = paint.change(change);
+                    if (mapId) layPaint([mapId]);
+                },
                 stand: () => objects.stood(),
                 used(userId, id) {
                     const piece = furniture.piece(view.mapId, id);
@@ -1142,6 +1189,7 @@ async function start() {
                 },
                 manager() {
                     view.manager = true;
+                    offerPaint();
                     drawPlace();
                 },
                 rooms(list) {
@@ -1190,8 +1238,7 @@ async function start() {
     }
 
     // The engine's calls. Each name is the one Valour's component answers to;
-    // those of the terrain, the walls and the parcels are missing because
-    // nothing here turns their tools on.
+    // that of the parcels is missing because nothing here turns its tool on.
     const calls = {
         OnZoomChanged(percent) {
             if (view.zoom !== null && view.zoom !== percent) objects?.close();
@@ -1242,6 +1289,9 @@ async function start() {
         OnBuildTileSelected(x, y, objectId) {
             return objects?.carrying ? objects.put(x, y) : palette?.chosen(x, y, objectId);
         },
+        // A stroke of the ground, or of walls: its tiles, and which
+        OnBuildTerrainStrokeSelected: (tiles, key) => palette?.painted(tiles, key),
+        OnBuildWallStrokeSelected: (tiles, key) => palette?.painted(tiles, key),
     };
     const host = {
         async invokeMethodAsync(name, ...args) {
@@ -1300,6 +1350,7 @@ async function start() {
         if (said?.maps) furnish(said.maps);
         if (Array.isArray(said?.taken)) tellParcels(Object.fromEntries(said.taken.map((id) => [id, ""])));
         if (said?.houses) tellHouses(said.houses);
+        if (said?.paint) tellPaint(said.paint);
     });
     if (member) together();
 

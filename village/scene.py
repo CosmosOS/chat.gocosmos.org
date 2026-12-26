@@ -14,12 +14,11 @@ Kept apart from any server on purpose: the same functions answer "may this
 member step on this tile" for the server positions go through (walk, at the
 end, and live.py).
 
-It also says what one may furnish with (catalog), and what live.py needs to
-hold members to it (walk).
+It also says what one may furnish with (catalog) and paint with (paint), and
+what live.py needs to hold members to it (walk).
 
-Not ported: terrains, brushes and walls to paint, and map chunks, which the
-bundled world does not use (a world that has some is refused rather than
-walked through).
+Not ported: brushes, and map chunks, which the bundled world does not use (a
+world that has some is refused rather than walked through).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -182,6 +181,16 @@ class Tileset:
         self.wall_sets = [wall_set(item) for item in manifest.get("wallSets") or []
                           if valid_wall_key(field(item, "Key"))]
         self.wall_sets.sort(key=lambda w: w["name"])
+        # The grounds one may paint, and the tiles each is drawn with: which
+        # one where two grounds meet is the engine's to pick (web/paint.js)
+        self.terrains = [{"key": field(item, "Key"), "name": field(item, "Name") or field(item, "Key"),
+                          "priority": number(item, "Priority")}
+                         for item in manifest.get("terrains") or [] if isinstance(field(item, "Key"), str) and field(item, "Key")]
+        self.terrain_tiles = [
+            {"key": field(item, "Key"), "x": number(item, "X"), "y": number(item, "Y"),
+             **{name[0].lower() + name[1:]: field(item, name) or "" for name in ("TerrainKey", "TerrainRole", "TerrainDirection", "TerrainAgainst")},
+             "terrainWeight": max(1, number(item, "TerrainWeight", 1))}
+            for item in manifest.get("definitions") or [] if field(item, "TerrainKey") and field(item, "Key") in self.definitions]
         self.image = manifest.get("image") or ""
         self.tile_size = manifest.get("tileSize") or 16
         # Whose artwork the picture is. Only when there is a picture: a
@@ -309,6 +318,43 @@ def wall_set(item):
         "topColor": field(item, "TopColor") or "#c9d5cf",
         "faceColor": field(item, "FaceColor") or "#758782",
     }
+
+
+def wall_style(key):
+    """The style of a wall, by its key ("wall:modern.cream:12"), or None for
+    what is no wall."""
+    start, _, rest = key.partition(":")
+    style, _, frame = rest.rpartition(":")
+    return style if start == "wall" and frame.isdigit() and valid_wall_key(style) else None
+
+
+def paint(tileset):
+    """What one may paint the ground with, for the page: `grounds`, each with
+    the tile it is shown by, and what the engine's own rule picks the tiles
+    from (`terrains`, `tiles`). The walls are the scene's buildWallSets."""
+    shown = {}
+    for tile in tileset.terrain_tiles:
+        best = shown.get(tile["terrainKey"])
+        if tile["terrainRole"] == "Base" and (best is None or tile["terrainWeight"] > best["terrainWeight"]):
+            shown[tile["terrainKey"]] = tile
+    return {"grounds": [{"key": t["key"], "name": t["name"], "tile": shown[t["key"]]["key"], "x": shown[t["key"]]["x"], "y": shown[t["key"]]["y"]}
+                        for t in tileset.terrains if t["key"] in shown],
+            "terrains": tileset.terrains, "tiles": tileset.terrain_tiles}
+
+
+def paint_refused(tileset):
+    """What would make a painted ground more than a picture, in words: live.py
+    takes every ground for one that can be walked on."""
+    known = {terrain["key"] for terrain in tileset.terrains}
+    grounds = {ground["key"] for ground in paint(tileset)["grounds"]}
+    wrong = [f"{key} has no tile of its own" for key in sorted(known - grounds)]
+    for tile in tileset.terrain_tiles:
+        d = tileset.definitions[tile["key"]]
+        if d.blocks_movement or (d.width, d.height) != (1, 1):
+            wrong.append(f"{tile['key']} is not one tile to walk on")
+        if tile["terrainKey"] not in known:
+            wrong.append(f"{tile['key']} is of no ground")
+    return wrong
 
 
 def building_cells(definition, width, height):
@@ -534,10 +580,10 @@ def walk(world, tileset):
 
     And what that server needs once members move the furniture:
 
-        fixed     the same rows with no furniture at all
+        fixed     the same rows with no furniture and no wall at all
         pieces    the furniture of the world: id -> [key, x, y, whether it blocks]
         taken     the ground of the buildings, as [x, y, width, height]
-        walls     the same of the walls, which a rug may go under
+        walls     the walls, as [x, y, style]: a tile each, which blocks
         clear     the tiles no piece may block: where the engine puts a member
                   by itself (the entry, in front of the doors) and the doors
         doors     the doors one must be able to walk to from the entry, the
@@ -546,7 +592,8 @@ def walk(world, tileset):
 
     with the catalog: key -> its ground (w, h), its depth (z), whether a
     surface piece may stand on it (holds), the cells it blocks, how many sit
-    on it (seats) and whether one does something with it (act)."""
+    on it (seats) and whether one does something with it (act). And `paint`:
+    the grounds and the styles of wall there are, by their keys."""
     pieces = furniture(tileset)
     objects = {m["Id"]: [o for o in world["Objects"] if o["MapId"] == m["Id"]] for m in world["Maps"]}
     buildings = {m["Id"]: [b for b in world["Buildings"] if b["MapId"] == m["Id"]] for m in world["Maps"]}
@@ -556,7 +603,8 @@ def walk(world, tileset):
     for m in world["Maps"]:
         here = buildings[m["Id"]]
         moved = [o for o in objects[m["Id"]] if is_furniture(o, pieces)]
-        fixed = [o for o in objects[m["Id"]] if not is_furniture(o, pieces)]
+        walls = [o for o in objects[m["Id"]] if wall_style(o["DefinitionKey"])]
+        fixed = [o for o in objects[m["Id"]] if not is_furniture(o, pieces) and not wall_style(o["DefinitionKey"])]
         rows = lambda collision: ["".join("." if collision.walkable(x, y) else "#" for x in range(m["Width"]))
                                   for y in range(m["Height"])]
         doors = [entrances(tileset, m.get("TilesetKey"), b) for b in here]
@@ -567,14 +615,16 @@ def walk(world, tileset):
             "rows": rows(collisions[m["Id"]]),
             "fixed": rows(CollisionMap(tileset, m, fixed, here)),
             "pieces": {ident(o["Id"]): [o["DefinitionKey"], o["X"], o["Y"], bool(o.get("BlocksMovement"))] for o in moved},
-            "taken": [[b["X"], b["Y"], b["Width"], b["Height"]] for b in here],
-            "walls": [[o["X"], o["Y"], *tileset.footprint(o["DefinitionKey"])] for o in fixed if o["ZIndex"] > -100],
+            "taken": [[b["X"], b["Y"], b["Width"], b["Height"]] for b in here]
+            + [[o["X"], o["Y"], *tileset.footprint(o["DefinitionKey"])] for o in fixed if o["ZIndex"] > -100],
+            "walls": [[o["X"], o["Y"], wall_style(o["DefinitionKey"])] for o in walls],
             "clear": [list(tile) for tile in dict.fromkeys(clear)],
             "doors": [list(primary) for _, primary in doors],
             "parcels": {ident(p["Id"]): [p["X"], p["Y"], p["Width"], p["Height"]]
                         for p in world["Plots"] if p["MapId"] == m["Id"] and p.get("ForSale")},
         }
-    return {"maps": maps, "catalog": {key: {
+    return {"maps": maps, "paint": {"grounds": [ground["key"] for ground in paint(tileset)["grounds"]],
+                                    "walls": [wall["key"] for wall in tileset.wall_sets]}, "catalog": {key: {
         "w": footprint(key, d)[0], "h": footprint(key, d)[1], "z": LAYERS[d.layer], "holds": d.supports_items,
         "cells": [list(cell) for cell in solid_cells(key, d)] if d.layer == "Furniture" and d.blocks_movement else [],
         "seats": len((seat(key, d) or {"places": []})["places"]), "act": act(key) is not None,
@@ -632,6 +682,8 @@ def build_scene(world, tileset, member, title="Village", rooms=None):
         "buildTerrains": [],
         "buildBrushes": [],
         "buildWallSets": tileset.wall_sets,
+        # Not the engine's: what the page paints the ground with (web/paint.js)
+        "paint": paint(tileset),
         # Not the engine's: the page names the artist (web/host.js)
         "artCredits": tileset.credits,
     }

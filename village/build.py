@@ -26,7 +26,8 @@ named below, with three changes:
     tells the page, which walks the member up to it and sits them down
     (web/objects.js, web/seats.js); and a parcel says whose it is, who alone
     may furnish it (web/parcels.js), and takes a house from them
-    (web/houses.js) (all in RULES)
+    (web/houses.js); and one paints the ground and builds walls where the page
+    says (web/paint.js) (all in RULES)
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py) with a quarter of parcels beside it
@@ -317,6 +318,20 @@ RULES = {
         r"\g<head>"
         "    const house = houseFits(map, state.build.definition, x, y, [...(state.remotes?.values() ?? [])]);\n"
         "    if (house !== null) return house;\n", 1),
+    # The ground and the walls are painted in strokes, wherever one may edit
+    # the map. Here a member paints their own land alone, and a manager what
+    # is on no parcel: the page's to say (web/paint.js). For any other tool
+    # its functions answer true, and null
+    "the engine asks the page's script where one paints": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { paintAreas, paintFits } from "../paint.js";\n', 1),
+    "one paints on one's own land": (
+        r"(?P<head>function isValidBuildPlacement\(state, map, x, y, width, height\) \{\n)",
+        r"\g<head>    if (!paintFits(map, state.build.tool, x, y)) return false;\n", 1),
+    "the land one may paint is the one that shows": (
+        r"    const editableAreas = (?P<areas>map\.canEdit\n        \? \[\{ x: 0, y: 0, width: map\.width, height: map\.height \}\]\n"
+        r"        : \(map\.plots \?\? \[\]\)\.filter\(plot => plot\.canEdit\));\n",
+        r"    const editableAreas = paintAreas(map, state.build.tool) ?? (\g<areas>);\n", 1),
     # Nobody sits in Valour's village. Who sits here, and where, is the
     # page's to say (web/seats.js)
     "the engine asks the page's script who sits": (
@@ -563,7 +578,8 @@ def main():
     # The names the rules above make the engine ask of the page's scripts
     for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
                           ("bubbles.js", {"drawPictured"}), ("seats.js", {"drawSeated", "seatedAt"}),
-                          ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"})):
+                          ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
+                          ("paint.js", {"paintAreas", "paintFits"})):
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
         check(asked <= has, f"web/{script} has what the engine asks of it", ", ".join(sorted(has)))
@@ -594,6 +610,15 @@ def main():
     # So are the seats, and what one does with the other pieces
     wrong = scene.uses_refused(scene.Tileset(manifest))
     check(not wrong, "the seats and what one does are of pieces of this manifest", "; ".join(wrong))
+    # Every ground one paints is only a picture: the server lets anyone walk
+    # on it, and the page finds its tiles by the engine's own rule
+    wrong = scene.paint_refused(scene.Tileset(manifest))
+    check(not wrong, "every ground one paints has its tiles, and can be walked on", "; ".join(wrong[:4]) or len(scene.Tileset(manifest).terrains))
+    asked = {"buildTerrainIndex", "normalizeTerrainDefinitions", "normalizeTileDefinitions", "resolveTerrainCell"}
+    has = set(re.findall(r"^export function (\w+)\(", files["engine/VillageTileRendering.js"], re.M))
+    walls_asked = {"getWallNeighborMask", "makeWallDefinitionKey", "parseWallDefinitionKey", "renderRoomWall", "resolveWallFrame"}
+    has |= set(re.findall(r"^export function (\w+)\(", files["engine/VillageWallRendering.js"], re.M))
+    check(asked | walls_asked <= has, "the engine's modules have what the page paints with", ", ".join(sorted((asked | walls_asked) - has)))
     picture = None   # the address of the atlas in the build, when there is art
     if art:
         print("art")
@@ -740,6 +765,13 @@ def main():
             taken = {p["inside"] for p in lodging["parcels"].values()}
             apart += ["the ids of the rooms"] if len(taken) != len(kept) or taken & set(walk["maps"]) else []
             check(not apart, "the page and the server know the same houses", ", ".join(apart) or len(lodging["looks"]))
+        # And the same grounds and walls: the page sends their names
+        apart = sorted({ground["key"] for ground in built["paint"]["grounds"]} ^ set(walk["paint"]["grounds"]))
+        apart += sorted({wall["key"] for wall in built["buildWallSets"]} ^ set(walk["paint"]["walls"]))
+        styles = {style for m in [*walk["maps"].values(), *([walk["houses"]["inside"]] if lodging else [])] for _, _, style in m["walls"]}
+        apart += sorted(styles - set(walk["paint"]["walls"]))
+        check(walk["paint"]["grounds"] and walk["paint"]["walls"] and not apart, "the page and the server know the same grounds and walls",
+              ", ".join(apart) or f"{len(walk['paint']['grounds'])} and {len(walk['paint']['walls'])}")
         files["walk.json"] = json.dumps(walk, separators=(",", ":"))
         # rooms.json: the Matrix room said on each map. Its maps are this
         # world's: a newer world with other ids must not open the wrong room

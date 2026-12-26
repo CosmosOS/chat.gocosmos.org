@@ -14,7 +14,7 @@ Then, in JSON, one object per message:
 
     page                                  server
     {t: hello, token, map, x, y, f}  ->
-                                     <-   {t: welcome, you, rooms, voice, speech, furniture, parcels, houses}
+                                     <-   {t: welcome, you, rooms, voice, speech, furniture, parcels, houses, paint}
                                      <-   {t: here, map, players: [{id, x, y, f}]}
     {t: move, x, y, f}               ->   others on the map: {t: move, id, x, y, f}
     {t: map, map, x, y, f}           ->   others: {t: leave, id} / {t: join, id, x, y, f}
@@ -42,7 +42,13 @@ Then, in JSON, one object per message:
     {t: build, n, id, look, x, y}    ->   everyone: {t: houses, houses: {parcel id: [look, x, y]}}
     {t: raze, n, id}                      (the houses that stand, as in the welcome, null as for the parcels)
                                      <-   {t: build, n} or {t: build, n, error}, the same for raze
-      clear: true, once told         <-   {t: build, n, error: pieces, count}
+      clear: true, once told         <-   {t: build, n, error: pieces, count, walls}
+    {t: paint, n, map, do, key, at}  ->   everyone: {t: painted, map, ground: {key: at}, walls: {key: at}}
+      do: ground, or walls                (what these tiles are now, "" for the ground as built and for
+      key: which, null for the ground     no wall; in the welcome, all that was painted so far,
+        as built, or for no wall          {map: {ground, walls}}, or null where nobody may paint)
+      at: tiles, as short rows,      <-   {t: paint, n} or {t: paint, n, error}
+        [x, y, how many, ...]
     {t: sit, n, map, id, at}         ->   others on the map: {t: move, id, x, y, f, s: [id, at]}
       id: a piece, or null to get up <-   {t: sit, n} or {t: sit, n, error}
                                      <-   {t: stand}     that seat is gone
@@ -122,6 +128,17 @@ of the furniture, whatever becomes of the house. A parcel given back keeps its
 house, for whoever claims it next. Which stand is kept as the parcels are
 (VILLAGE_HOUSES and its .log).
 
+Paint: the ground of a tile, and its wall. Whoever has a parcel paints it and
+the room inside its house; a manager everything else, the world's buildings
+included, and nobody a parcel nobody has. Every ground can be walked on. A
+wall blocks its tile and is held to what a piece is: none on somebody, on a
+piece (a rug apart), on a building or before a door, and none that would leave
+no way to one, shut whoever comes in near the entry, or shut somebody else in.
+The outer walls of a room change their style and stay. A house
+built over walls takes their place as it does for the pieces. Only what was
+chosen is kept, over the world as built (VILLAGE_PAINT and its .log): which
+picture that makes, where two grounds or two walls meet, is the page's to say.
+
 Seats: a member sits on a piece that has room for one (scene.py, SEATS) from
 a tile beside it, one member to a place. They keep that tile, and nobody is
 stopped by them: a step from it takes them off the seat. Wherever a player
@@ -193,6 +210,8 @@ SETTINGS = {
     "VILLAGE_PARCELS": "/data/parcels.json",
     # The houses they built there
     "VILLAGE_HOUSES": "/data/houses.json",
+    # What they painted, the ground and the walls
+    "VILLAGE_PAINT": "/data/paint.json",
     # Where YouTube says the title of a video, and where its pictures are.
     # One of them empty: nothing is asked, and a video shows without either
     "VILLAGE_YOUTUBE": "https://www.youtube.com",
@@ -226,6 +245,8 @@ SPACE_PAGES = 20            # pages of fifty rooms, the most the homeserver give
 SPACE_DEPTH = 4             # spaces inside spaces
 PIECES = 400                # pieces of furniture on one map, those on parcels left out
 PARCEL_PIECES = 100         # and on one parcel: what fills the rest takes no room from it
+STROKE = 4096               # tiles painted at once
+ROWS = 150                  # and the short rows they are told in: a message holds no more
 JOURNAL_BYTES = 4 << 20     # then a new one is begun, and the one before is kept
 BANNED_SECONDS = 60         # how long the space's word on one member is good for
 STILL_BYTES = 1 << 16       # the largest picture of a video, 320 by 180: most have 10 to 25 kB
@@ -348,7 +369,10 @@ class Ground:
     def __init__(self, m):
         self.width, self.height = m["width"], m["height"]
         self.fixed = frozenset((x, y) for y, row in enumerate(m["fixed"]) for x, cell in enumerate(row) if cell != ".")
-        self.taken, self.walls = [tuple(rect) for rect in m["taken"]], [tuple(rect) for rect in m["walls"]]
+        self.taken = [tuple(rect) for rect in m["taken"]]
+        self.walls = {(x, y): style for x, y, style in m["walls"]}
+        # Those around a room: outdoors none was built
+        self.outer = frozenset((x, y) for x, y in self.walls if x in (0, self.width - 1) or y in (0, self.height - 1))
         self.clear = frozenset(tuple(tile) for tile in m["clear"])
         self.spawn = tuple(m["clear"][0])
         self.doors = [tuple(door) for door in m["doors"]]
@@ -371,6 +395,114 @@ def note(journal, line):
             f.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
     except OSError as error:
         print(f"{os.path.basename(journal)}: not noted: {type(error).__name__}: {error}", flush=True)
+
+
+def rows_of(tiles):
+    """Tiles as short rows, [x, y, how many, x, y, how many...]."""
+    rows = []
+    for x, y in sorted(tiles, key=lambda tile: (tile[1], tile[0])):
+        if rows and rows[-2] == y and rows[-3] + rows[-1] == x:
+            rows[-1] += 1
+        else:
+            rows += [x, y, 1]
+    return rows
+
+
+def tiles_of(rows):
+    """The tiles of such rows, or None for what is not that."""
+    if not isinstance(rows, list) or not rows or len(rows) % 3 or any(not isinstance(v, int) or isinstance(v, bool) for v in rows):
+        return None
+    if any(not 1 <= many <= 1000 for many in rows[2::3]):
+        return None
+    return {(x + dx, y) for x, y, many in zip(rows[::3], rows[1::3], rows[2::3]) for dx in range(many)}
+
+
+class Paint:
+    """What members painted over the world as built: map id -> tile -> a
+    ground, and map id -> tile -> the style of a wall, None for one that was
+    built and is gone. `said` is which there are (walk.json), `maps` the
+    grounds of the maps (Ground), by their id."""
+
+    def __init__(self, said, maps, kept_in):
+        self.on = bool(said and kept_in)
+        self.known = {"ground": frozenset(said["grounds"]), "walls": frozenset(said["walls"])} if said else {}
+        self.maps, self.path = maps, kept_in
+        self.changed = {"ground": {}, "walls": {}}
+
+    def load(self):
+        """As the parcels: no file means nobody painted, one that cannot be
+        read stops the server, and a tile or a ground this world no longer
+        has is left out, and forgotten at the next change."""
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                kept = json.load(f)["maps"]
+        except FileNotFoundError:
+            return
+        left = 0
+        for map_id, painted in kept.items():
+            for do in self.changed:
+                for key, rows in painted[do].items():
+                    tiles = tiles_of(rows)
+                    if tiles is None:
+                        raise ValueError(f"paint: map {map_id}: {key or 'nothing'} is on no tiles")
+                    m = self.maps.get(map_id)
+                    for x, y in tiles:
+                        there = m and 0 <= x < m.width and 0 <= y < m.height
+                        if there and (key in self.known[do] or (do == "walls" and not key and (x, y) in m.walls)):
+                            self.changed[do].setdefault(map_id, {})[(x, y)] = key or None
+                        else:
+                            left += 1
+        if left:
+            print(f"paint: {left} tiles left out, this world has no place for them", flush=True)
+
+    def walls(self, map_id):
+        """The walls that stand on that map: tile -> style."""
+        return {tile: style for tile, style in {**self.maps[map_id].walls, **self.changed["walls"].get(map_id, {})}.items() if style}
+
+    def now(self, do, map_id, tiles):
+        """What those tiles are: key -> rows, "" for the ground as built and
+        for no wall."""
+        there = self.walls(map_id) if do == "walls" else self.changed[do].get(map_id, {})
+        return self.grouped({tile: there.get(tile) for tile in tiles})
+
+    @staticmethod
+    def grouped(tiles):
+        by_key = {}
+        for tile, key in tiles.items():
+            by_key.setdefault(key or "", []).append(tile)
+        return {key: rows_of(there) for key, there in sorted(by_key.items())}
+
+    def keep(self, do, map_id, tiles, key, by, whatever=False):
+        """Paints those tiles, or takes the paint away with None: OSError when
+        it could not be written, and nothing changed. `whatever`: it is done
+        all the same, for walls a house that is kept already stands on."""
+        was, there = self.now(do, map_id, tiles), dict(self.changed[do].get(map_id, {}))
+        for tile in tiles:
+            # As it was built: nothing to keep
+            if key == (self.maps[map_id].walls.get(tile) if do == "walls" else None):
+                there.pop(tile, None)
+            else:
+                there[tile] = key
+        changed = {**self.changed, do: {**self.changed[do], map_id: there}}
+        try:
+            save(self.path, {"about": "What members painted of the village, over the world as built (live.py)", "maps": self.told(changed)})
+        except OSError as error:
+            if not whatever:
+                raise
+            print(f"paint: not kept: {type(error).__name__}: {error}", flush=True)
+        note(self.path.removesuffix(".json") + ".log", {
+            "at": int(time.time()), "by": by, "map": map_id, "do": do, "key": key, "tiles": rows_of(tiles), "was": was})
+        self.changed = changed
+
+    def told(self, changed=None):
+        """All that was painted, for a page that has the world as built."""
+        changed = changed or self.changed
+        return {map_id: {do: self.grouped(changed[do].get(map_id, {})) for do in changed}
+                for map_id in sorted({map_id for there in changed.values() for map_id, tiles in there.items() if tiles})}
+
+    @property
+    def count(self):
+        return sum(len(tiles) for there in self.changed.values() for tiles in there.values())
 
 
 class Parcels:
@@ -485,9 +617,10 @@ class Furniture:
     """The furniture of the village: as the world was built, then as members
     changed it. The rules, and of who asks only which parcel is theirs:
     `whose` says who has a parcel, None for nobody. And the houses, which take
-    their place on the same ground (kept in `houses_in`, when it is given)."""
+    their place on the same ground (kept in `houses_in`, when it is given), and
+    what is painted there (`paint_in`): a wall stands as a piece does."""
 
-    def __init__(self, path, kept_in, whose=lambda parcel_id: None, houses_in=None):
+    def __init__(self, path, kept_in, whose=lambda parcel_id: None, houses_in=None, paint_in=None):
         with open(path, encoding="utf-8") as f:
             walk = json.load(f)
         self.catalog = walk.get("catalog") or {}
@@ -498,6 +631,7 @@ class Furniture:
         said = walk.get("houses") if self.on else None
         self.houses = Houses(said or {"looks": {}, "parcels": {}}, {
             parcel_id: self.grounds[map_id].parcels[parcel_id] for parcel_id, map_id in self.stands_on.items()}, houses_in)
+        self.paint = Paint(walk.get("paint") if self.on else None, self.grounds, paint_in)
         # The tiles as built must be those the pieces make: a rule of this
         # server's that is not scene.py's would let members through a desk
         for map_id, ground in self.grounds.items():
@@ -512,6 +646,8 @@ class Furniture:
         self.pieces = {map_id: dict(ground.pieces) for map_id, ground in self.grounds.items()}
         if self.on:
             self.load()
+        if self.paint.on:
+            self.paint.load()
         if self.houses.parcels and houses_in:
             self.houses.load()
             # What a house took the place of, had that not been written then
@@ -520,6 +656,11 @@ class Furniture:
                 if under:
                     print(f"furniture: {len(under)} pieces left out, a house stands there", flush=True)
                     self.take_away(self.stands_on[parcel_id], under, house["by"])
+                walls = self.walls_under(parcel_id, house)
+                if walls:
+                    print(f"paint: {len(walls)} walls left out, a house stands there", flush=True)
+                    for tile in walls:
+                        del self.paint.changed["walls"][self.stands_on[parcel_id]][tile]
 
     def load(self):
         """A file that cannot be read stops the server, as the links' does. A
@@ -565,22 +706,20 @@ class Furniture:
         return {tile for house in self.standing(map_id, built)
                 for tile in self.houses.cells(house, "doors") | {self.houses.tile(house, "back")}}
 
-    def blocked(self, map_id, pieces, built=None):
-        """The tiles of a map nobody stands on, with those pieces on it."""
+    def blocked(self, map_id, pieces, built=None, walls=None):
+        """The tiles of a map nobody stands on, with those pieces on it, and
+        those walls when they are not the ones that stand."""
         ground = self.grounds[map_id]
-        blocked = set(ground.fixed)
+        blocked = set(ground.fixed).union(self.paint.walls(map_id) if walls is None else walls)
         for piece in pieces.values():
             blocked |= self.cells(piece)
         for house in self.standing(map_id, built):
             blocked |= self.houses.cells(house, "solid")
         return frozenset((x, y) for x, y in blocked - ground.clear if 0 <= x < ground.width and 0 <= y < ground.height)
 
-    def shut(self, map_id, blocked, built=None):
-        """What one cannot walk to from where a map is entered: its doors, by
-        their tile, and its parcels, by their id. A parcel is walked to by its
-        front, the row under it: that is where the houses look."""
+    def reach(self, map_id, blocked):
+        """The tiles one can walk to from where a map is entered."""
         ground = self.grounds[map_id]
-        doors = ground.doors + [self.houses.tile(house, "door") for house in self.standing(map_id, built)]
         seen, queue = {ground.spawn}, collections.deque([ground.spawn])
         while queue:
             x, y = queue.popleft()
@@ -589,9 +728,25 @@ class Furniture:
                         and 0 <= step[0] < ground.width and 0 <= step[1] < ground.height):
                     seen.add(step)
                     queue.append(step)
+        return seen
+
+    def shut(self, map_id, blocked, built=None):
+        """What one cannot walk to from where a map is entered: its doors, by
+        their tile, and its parcels, by their id. A parcel is walked to by its
+        front, the row under it: that is where the houses look. "entry" when
+        one is shut in there: most of the map is somewhere else."""
+        ground, seen = self.grounds[map_id], self.reach(map_id, blocked)
+        room = sum((x, y) not in blocked for y in range(ground.height) for x in range(ground.width))
+        doors = ground.doors + [self.houses.tile(house, "door") for house in self.standing(map_id, built)]
         return {door for door in doors if door not in seen} | {
             parcel_id for parcel_id, (x, y, w, h) in ground.parcels.items()
-            if not any((x + dx, y + h) in seen for dx in range(w))}
+            if not any((x + dx, y + h) in seen for dx in range(w))} | ({"entry"} if 2 * len(seen) < room else set())
+
+    def built_on(self, map_id):
+        """The ground of the buildings, the members' houses included."""
+        return self.grounds[map_id].taken + [
+            (house["x"], house["y"], self.houses.looks[house["look"]]["w"], self.houses.looks[house["look"]]["h"])
+            for house in self.standing(map_id)]
 
     def on_parcels(self, map_id, piece):
         """The parcels a piece stands on, in whole or in part."""
@@ -627,9 +782,9 @@ class Furniture:
             return "way"
         if cells & people:
             return "people"
-        houses = [(house["x"], house["y"], self.houses.looks[house["look"]]["w"], self.houses.looks[house["look"]]["h"])
-                  for house in self.standing(map_id)]
-        if any(overlap(x, y, w, h, *rect) for rect in houses + ground.taken + (ground.walls if size["z"] != RUG else [])):
+        if any(overlap(x, y, w, h, *rect) for rect in self.built_on(map_id)):
+            return "taken"
+        if size["z"] != RUG and any(overlap(x, y, w, h, *tile, 1, 1) for tile in self.paint.walls(map_id)):
             return "taken"
         if cells & self.kept_clear(map_id):
             return "way"
@@ -740,10 +895,19 @@ class Furniture:
         return sorted(gone | {piece_id for piece_id, piece in here.items() if self.catalog[piece.key]["z"] == SURFACE
                               and any(overlap(*ground(piece), *desk) for desk in desks)})
 
+    def walls_under(self, parcel_id, house):
+        """The walls of a parcel a house takes the place of, on its ground or
+        behind it, by their tiles."""
+        map_id, size = self.stands_on[parcel_id], self.houses.looks[house["look"]]
+        there = (house["x"], house["y"] + size["h"] - size["tall"], size["w"], size["tall"])
+        return {tile for tile in self.paint.walls(map_id) if overlap(*tile, 1, 1, *self.grounds[map_id].parcels[parcel_id])
+                and overlap(*tile, 1, 1, *there)}
+
     def fits(self, parcel_id, look, x, y, people):
         """Whether that house can stand there: (why not, None), or (None, the
-        ids of the pieces it takes the place of). `people`: the tiles somebody
-        stands on, but for whoever builds it."""
+        ids of the pieces it takes the place of), walls_under saying which
+        walls. `people`: the tiles somebody stands on, but for whoever builds
+        it."""
         if parcel_id in self.houses.built:
             return "house", None
         if not self.houses.has_place(parcel_id, look, x, y):
@@ -753,17 +917,79 @@ class Furniture:
             return "people", None
         under = self.under(parcel_id, house)
         left = {piece_id: piece for piece_id, piece in self.pieces[map_id].items() if piece_id not in under}
+        walls = self.paint.walls(map_id).keys() - self.walls_under(parcel_id, house)
         # A chair where one comes out: the door could still be walked to, from
         # beside it, and nobody could be put there
         clear = self.kept_clear(map_id, {parcel_id: house})
-        if any(clear & self.cells(piece) for piece in left.values()):
+        if clear & walls or any(clear & self.cells(piece) for piece in left.values()):
             return "way", None
         with_it = {**self.houses.built, parcel_id: house}
         # Those that were shut before are not this house's doing
-        if (self.shut(map_id, self.blocked(map_id, left, with_it), with_it)
+        if (self.shut(map_id, self.blocked(map_id, left, with_it, walls), with_it)
                 - self.shut(map_id, self.blocked(map_id, self.pieces[map_id]))):
             return "way", None
         return None, under
+
+    def not_theirs(self, map_id, tiles, user, manages):
+        """Why that member may not paint those tiles, or None. `manages`:
+        whether they are a manager, who paints what is on no parcel."""
+        home = self.houses.rooms.get(map_id)
+        if home is not None:
+            whose = self.whose(home)
+            return None if whose and whose == user else "home" if whose else "empty"
+        parcels = {parcel_id: rect for parcel_id, rect in self.grounds[map_id].parcels.items()
+                   if any(overlap(*tile, 1, 1, *rect) for tile in tiles)}
+        if any(self.whose(parcel_id) is None for parcel_id in parcels):
+            return "free"
+        if any(self.whose(parcel_id) != user for parcel_id in parcels):
+            return "parcel"
+        if not manages and any(not any(overlap(*tile, 1, 1, *rect) for rect in parcels.values()) for tile in tiles):
+            return "manager"
+        return None
+
+    def stroke(self, map_id, message, people, user, manages, others=frozenset()):
+        """What a member asks to paint: (why not, None), or (None, the tiles).
+        `people`: the tiles somebody stands on, `others` those where somebody
+        does who is not the one who asks."""
+        do, key, rows, ground = message.get("do"), message.get("key"), message.get("at"), self.grounds[map_id]
+        if do not in ("ground", "walls") or not (key is None or isinstance(key, str) and key in self.paint.known[do]):
+            return "unknown", None
+        if isinstance(rows, list) and len(rows) > 3 * ROWS:
+            return "long", None
+        tiles = tiles_of(rows)
+        if tiles is None or any(not (0 <= x < ground.width and 0 <= y < ground.height) for x, y in tiles):
+            return "outside", None
+        if len(tiles) > STROKE:
+            return "long", None
+        why = self.not_theirs(map_id, tiles, user, manages)
+        if why or do == "ground":
+            return why, tiles
+        walls = self.paint.walls(map_id)
+        if key is None:
+            if tiles & ground.outer:
+                return "outer", None
+            return (None, tiles) if tiles <= walls.keys() else ("unknown", None)
+        # One that stands already only changes its style
+        new = tiles - walls.keys()
+        if new & people:
+            return "people", None
+        if any(overlap(*tile, 1, 1, *rect) for rect in self.built_on(map_id) for tile in new):
+            return "taken", None
+        if new & (ground.clear | self.kept_clear(map_id)):
+            return "way", None
+        for piece in self.pieces[map_id].values():
+            size = self.catalog[piece.key]
+            if size["z"] != RUG and any(overlap(*tile, 1, 1, piece.x, piece.y, size["w"], size["h"]) for tile in new):
+                return "taken", None
+        if new:
+            now, then = (self.blocked(map_id, self.pieces[map_id], walls=there) for there in (walls, walls.keys() | new))
+            # Those that were shut before are not this wall's doing
+            if self.shut(map_id, then) - self.shut(map_id, now):
+                return "way", None
+            # Nor is anybody else walled in: only who paints here could let them out
+            if others & self.reach(map_id, now) - self.reach(map_id, then):
+                return "people", None
+        return None, tiles
 
     def take_away(self, map_id, piece_ids, user):
         """Those pieces are gone, in memory. What they were, for the journal."""
@@ -1087,6 +1313,8 @@ class Connection:
         self.claiming = False           # a parcel is being claimed or given back
         self.builds = Budget(10, 0.5)
         self.building = False           # a house is being built or taken down
+        self.strokes = Budget(20, 2)
+        self.painting = False           # some tiles are being painted
         self.banned, self.banned_at = None, 0.0     # what the space last said of them
         self.seat = None                # (piece id, place) while they sit: they keep the tile they came from
         self.sits = Budget(8, 1)
@@ -1162,8 +1390,8 @@ class Village:
         self.world = load_world(setting("VILLAGE_WALK"))    # and the rooms of the houses that stand (lay)
         self.first_rooms = load_rooms(setting("VILLAGE_ROOMS"), self.world)
         self.furniture = Furniture(setting("VILLAGE_WALK"), setting("VILLAGE_FURNITURE"),
-                                   lambda parcel_id: self.parcels.owner(parcel_id), setting("VILLAGE_HOUSES"))
-        self.houses = self.furniture.houses
+                                   lambda parcel_id: self.parcels.owner(parcel_id), setting("VILLAGE_HOUSES"), setting("VILLAGE_PAINT"))
+        self.houses, self.paint = self.furniture.houses, self.furniture.paint
         self.links_path = setting("VILLAGE_LINKS")
         # A room linked to the inside of a house stays when the house goes
         self.links = load_links(self.links_path, {**self.world, **self.furniture.grounds})
@@ -1172,7 +1400,7 @@ class Village:
         self.writing = asyncio.Lock()                       # one change of the links at a time
         self.parcels = Parcels((parcel_id for ground in self.furniture.grounds.values() for parcel_id in ground.parcels),
                                setting("VILLAGE_PARCELS"))
-        self.placing = asyncio.Lock()                       # one change of the furniture, the parcels or the houses at a time
+        self.placing = asyncio.Lock()                       # one change of the furniture, the parcels, the houses or the paint at a time
         for map_id in self.furniture.grounds:
             self.lay(map_id)
         self.origins = {origin.strip().rstrip("/") for origin in setting("VILLAGE_ORIGINS").split(",") if origin.strip()}
@@ -1198,7 +1426,7 @@ class Village:
         self.saying = asyncio.Semaphore(SAYING)
         self.handing = asyncio.Semaphore(HANDING)
         self.counts = {"hello": 0, "refused": 0, "lost": 0, "calls": 0, "spoken": 0, "made": 0, "links": 0,
-                       "furnished": 0, "claimed": 0, "built": 0}
+                       "furnished": 0, "claimed": 0, "built": 0, "strokes": 0}
         self.started = time.time()
 
     # --- the rooms, and who may link them ---
@@ -1451,13 +1679,16 @@ class Village:
                 return why
             if any(self.seated(map_id, piece_id) for piece_id in under):
                 return "seated"
-            if under and message.get("clear") is not True:
-                return {"error": "pieces", "count": len(under)}
+            walls = self.furniture.walls_under(parcel_id, {"look": look, "x": where[0], "y": where[1]})
+            if (under or walls) and message.get("clear") is not True:
+                return {"error": "pieces", "count": len(under), **({"walls": len(walls)} if walls else {})}
             why = await self.keep_house(parcel_id, {"look": look, "x": where[0], "y": where[1]}, user)
             if why:
                 return why
             if under:
                 await asyncio.to_thread(self.furniture.make_room, map_id, under, user)
+            if walls:
+                await asyncio.to_thread(self.paint.keep, "walls", map_id, walls, None, user, True)
             self.lay(map_id)
             # Whoever stands in it now: the one who built it, or somebody who
             # walked there while it was being written
@@ -1468,6 +1699,8 @@ class Village:
             for other in list(self.members.values()):
                 if under:
                     other.send({"t": "furniture", "map": map_id, "put": [], "gone": under})
+                if walls:
+                    other.send({"t": "painted", "map": map_id, "ground": {}, "walls": {"": rows_of(walls)}})
                 other.send({"t": "houses", "houses": self.houses.told()})
         return None
 
@@ -1508,6 +1741,65 @@ class Village:
         self.lay(self.houses.parcels[parcel_id]["inside"])
         self.counts["built"] += 1
         print(f"house {parcel_id}: {house['look'] if house else 'taken down'} by {user}", flush=True)
+
+    # --- the ground and the walls ---
+
+    def about_paint(self, connection, message):
+        n = message.get("n")
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < 1 << 31:
+            return
+        why = None
+        if not self.paint.on:
+            why = "off"
+        elif connection.painting or not connection.strokes.take():
+            why = "slow down"
+        if why:
+            return connection.send({"t": "paint", "n": n, "error": why})
+        connection.painting = True
+        self.own(asyncio.ensure_future(self.answer_paint(connection, n, message)))
+
+    async def answer_paint(self, connection, n, message):
+        try:
+            error = await self.stroke(connection, message)
+            connection.send({"t": "paint", "n": n, **({"error": error} if error else {})})
+        finally:
+            connection.painting = False
+
+    async def stroke(self, connection, message):
+        """Paints what a member asks for, and tells everyone. What went wrong,
+        or None."""
+        why = await self.kept_out(connection)
+        if why:
+            return why
+        user, manages = connection.user, False
+        # They paint where they stand, as they furnish
+        lost = lambda: connection.closed or connection.map is None or message.get("map") != connection.map
+        there = lambda but=None: {(other.x, other.y) for other in self.maps[connection.map] if other is not but}
+        ask = lambda: self.furniture.stroke(connection.map, message, there(), user, manages, there(connection))
+        # Whether they manage is asked before anyone is made to wait for it,
+        # and only for what is on no parcel
+        if not lost() and ask()[0] == "manager":
+            manages = await self.manager(user, fresh=True)
+            if not manages:
+                return "unreachable" if manages is None else "manager"
+        async with self.placing:
+            if lost():
+                return "lost"
+            map_id, do, key = connection.map, message.get("do"), message.get("key")
+            why, tiles = ask()
+            if why:
+                return why
+            try:
+                await asyncio.to_thread(self.paint.keep, do, map_id, tiles, key, user)
+            except OSError as error:
+                print(f"paint: not kept: {type(error).__name__}: {error}", flush=True)
+                return "not kept"
+            self.lay(map_id)
+            self.counts["strokes"] += 1
+            told = {"ground": {}, "walls": {}, do: self.paint.now(do, map_id, tiles)}
+            for other in list(self.members.values()):
+                other.send({"t": "painted", "map": map_id, **told})
+        return None
 
     async def first_look(self):
         """Said once at the start: whether the space can be read, and how many
@@ -1795,7 +2087,8 @@ class Village:
         connection.send({"t": "welcome", "you": user, "rooms": self.rooms, "voice": self.livekit.on,
                          "speech": bool(self.speech), "furniture": self.furniture.told() if self.furniture.on else None,
                          "parcels": self.parcels.told() if self.parcels.known else None,
-                         "houses": self.houses.told() if self.houses.parcels else None})
+                         "houses": self.houses.told() if self.houses.parcels else None,
+                         "paint": self.paint.told() if self.paint.on else None})
         self.arrive(connection, message)
         if self.space.on:
             self.own(asyncio.ensure_future(self.tell_manager(connection)))
@@ -1845,6 +2138,8 @@ class Village:
                 self.about_parcels(connection, message)
             elif kind in ("build", "raze"):
                 self.about_houses(connection, message)
+            elif kind == "paint":
+                self.about_paint(connection, message)
             elif kind == "sit":
                 self.sit(connection, message)
             elif kind == "use":
@@ -1922,11 +2217,11 @@ class Village:
             return plain("200 OK", json.dumps(self.health()).encode(), "application/json")
         if path != self.path:
             return plain("404 Not Found")
-        # The furniture, which parcels are taken and the houses, for a page
-        # that has no connection: a guest's
+        # The furniture, which parcels are taken, the houses and what was
+        # painted, for a page that has no connection: a guest's
         if query == "furniture" and self.furniture.on and "upgrade" not in headers:
             return plain("200 OK", json.dumps({"maps": self.furniture.told(), "taken": sorted(self.parcels.whose),
-                                               "houses": self.houses.told()},
+                                               "houses": self.houses.told(), "paint": self.paint.told()},
                                               separators=(",", ":")).encode(), "application/json")
         key = headers.get("sec-websocket-key", "")
         if (headers.get("upgrade", "").lower() != "websocket" or headers.get("sec-websocket-version") != "13"
@@ -1948,7 +2243,7 @@ class Village:
                 "rooms": len(self.rooms), "voice": self.livekit.on, "speech": bool(self.speech),
                 "sounds": len(self.kept), "videos": len(self.videos.kept), "changed": sum(len(changes) for changes in self.furniture.changes.values()),
                 "parcels": len(self.parcels.known), "owned": len(self.parcels.whose), "houses": len(self.houses.built),
-                **self.counts}
+                "painted": self.paint.count, **self.counts}
 
     async def watch(self):
         """Pings every page, and drops those that no longer answer."""
@@ -1979,6 +2274,7 @@ async def main():
           f"furniture {'on' if village.furniture.on else 'off'} "
           f"({sum(len(changes) for changes in village.furniture.changes.values())} changes kept), "
           f"parcels {len(village.parcels.known)} ({len(village.parcels.whose)} claimed), houses {len(village.houses.built)}, "
+          f"paint {'on' if village.paint.on else 'off'} ({village.paint.count} tiles), "
           f"for {sorted(village.origins)}, on {host}:{port}", flush=True)
     if village.space.on:
         village.own(asyncio.ensure_future(village.first_look()))

@@ -169,7 +169,7 @@ def refused(scene, tileset, world):
     known = scene.walk(home, tileset)["maps"]["inside"]
     wrong += scene.unreachable(home, tileset)
     pieces = [(x, y, *tileset.footprint(key), z) for key, x, y, z in PIECES]
-    solid = {(x, y) for y, row in enumerate(known["fixed"]) for x, cell in enumerate(row) if cell != "."}
+    solid = {(x, y) for x, y, _ in known["walls"]}
     for n, (x, y, w, h, z) in enumerate(pieces):
         key = PIECES[n][0]
         if {(x + dx, y + dy) for dx in range(w) for dy in range(h)} & solid:

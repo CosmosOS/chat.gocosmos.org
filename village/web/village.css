@@ -274,8 +274,17 @@ button:focus-visible, .village-canvas:focus-visible {
 
 .village-build-tools {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     gap: 6px;
+}
+
+/* What one does with a piece, then what one paints */
+.village-build-tools button {
+    grid-column: span 2;
+}
+
+.village-build-tools [data-tool="Paint"], .village-build-tools [data-tool="Walls"] {
+    grid-column: span 3;
 }
 
 /* The tool one has in hand, or the piece */
@@ -359,6 +368,12 @@ button:focus-visible, .village-canvas:focus-visible {
 .village-build-item canvas {
     margin: auto 0;
     image-rendering: pixelated;
+}
+
+/* No ground of its own: the one that was there */
+.village-build-item canvas[data-none] {
+    border: 1px dashed var(--text-dim);
+    border-radius: 4px;
 }
 
 /* Smaller than it is: every other pixel left out would break its windows */

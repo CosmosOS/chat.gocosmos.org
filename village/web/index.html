@@ -44,11 +44,13 @@
                 <button type="button" data-tool="Pan" aria-pressed="true">Look</button>
                 <button type="button" data-tool="Move" aria-pressed="false">Move</button>
                 <button type="button" data-tool="Erase" aria-pressed="false">Remove</button>
+                <button type="button" data-tool="Paint" aria-pressed="false" hidden>Ground</button>
+                <button type="button" data-tool="Walls" aria-pressed="false" hidden>Walls</button>
             </div>
             <p id="village-build-note" class="village-build-note" role="status"></p>
             <!-- For a house that takes the place of some pieces -->
             <button type="button" id="village-build-sure" class="village-build-sure" hidden>Take them away and build</button>
-            <div class="village-build-find">
+            <div id="village-build-find" class="village-build-find">
                 <select id="village-build-kind" aria-label="Kind of furniture"></select>
                 <input id="village-build-search" type="search" autocomplete="off" placeholder="Search" aria-label="Search the furniture">
             </div>
