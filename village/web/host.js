@@ -14,6 +14,7 @@
  *   voice.js     the call of the map, which the engine plays from where each one stands
  *   speech.js    the lines of the room, said aloud
  *   ghosts.js    who speaks in the room without standing on the map, flying over it
+ *   bubbles.js   the pictures sent there, above the head of whoever sent them
  *
  * A guest walks alone: all but the first need a member.
  *
@@ -27,6 +28,7 @@ import { pieces } from "./links.js";
 import { makeVoice } from "./voice.js";
 import { makeSpeech, TOGETHER } from "./speech.js";
 import * as ghosts from "./ghosts.js";
+import { keepPicture } from "./bubbles.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -252,16 +254,13 @@ async function start() {
     // --- the pictures of the room ---
 
     const pictures = new Map();     // a line of the log -> the address of its picture, let go with the line
-    const waiting = new WeakMap();  // a line whose picture is not asked for yet -> what asks for it
+    const waiting = new WeakMap();  // a line with a picture -> what asks for it, once, and gives its image
 
     // A picture is asked for once its line shows: of the history, most lines
     // have left by the top before anyone sees them
     const seen = new IntersectionObserver((entries) => {
         for (const { target, isIntersecting } of entries) {
-            if (!isIntersecting) continue;
-            seen.unobserve(target);
-            waiting.get(target)?.();
-            waiting.delete(target);
+            if (isIntersecting) waiting.get(target)?.();
         }
     });
 
@@ -281,15 +280,36 @@ async function start() {
         button.append(image);
         button.addEventListener("click", () => openPicture(said.picture, pictures.get(item)));
         item.append(button);
-        waiting.set(item, async () => {
+        async function ask() {
+            seen.unobserve(item);
             const address = await sentPicture(session, mxc);
-            if (!item.isConnected) return address && URL.revokeObjectURL(address);
+            if (!item.isConnected) {
+                if (address) URL.revokeObjectURL(address);
+                return null;
+            }
             // One the homeserver does not hand out is named, as a file is
-            if (!address) return button.replaceWith(said.picture.words ? " [picture]" : said.text);
+            if (!address) {
+                button.replaceWith(said.picture.words ? " [picture]" : said.text);
+                return null;
+            }
             pictures.set(item, address);
             image.src = address;
-        });
+            return image.decode().then(() => image, () => null);
+        }
+        let asked = null;
+        waiting.set(item, () => asked ??= ask());
         seen.observe(item);
+    }
+
+    /**
+     * Above the head of whoever sent it: the picture once it has come, the
+     * same the log shows, or the words that name it when it does not.
+     */
+    async function showPicture(item, said, from) {
+        const image = await waiting.get(item)();
+        if (room !== from) return;
+        if (image) keepPicture(said.id, said.sender, image, bubble(said.picture.words));
+        engine.pushBubble(said.sender, bubble(said.text), said.id);
     }
 
     function dropLine(item) {
@@ -351,6 +371,7 @@ async function start() {
         chat.log.append(item);
         while (chat.log.childElementCount > LOG_LINES) dropLine(chat.log.firstElementChild);
         chat.log.scrollTop = chat.log.scrollHeight;
+        return item;
     }
 
     /** The room of the map one stands on, when it is another than the one open. */
@@ -375,7 +396,7 @@ async function start() {
                         // and bring a ghost, not a page of them
                         const last = fresh ? list.slice(-TOGETHER) : [];
                         for (const said of list) {
-                            addLine(said);
+                            const item = addLine(said);
                             if (!fresh) continue;
                             // Above the head of whoever said it. They stand
                             // on this map, or they wrote from the chat and
@@ -386,7 +407,8 @@ async function start() {
                                 ghosts.haunt(said.sender, said.name, view.mapId);
                                 live?.face(said.sender).then((address) => ghosts.dress(said.sender, address));
                             }
-                            engine.pushBubble(said.sender, bubble(said.text), said.id);
+                            if (said.picture) showPicture(item, said, mine);
+                            else engine.pushBubble(said.sender, bubble(said.text), said.id);
                         }
                         // Said aloud, the member's own too
                         if (view.speech.offered) {

@@ -15,11 +15,12 @@ named below, with three changes:
   - two things it did that showed on the page: a member on the porch of a
     house was drawn behind the house, and a browser that only claims touch
     points got the joystick of a touch screen
-  - three things it does not do: a picture the atlas has frames of is drawn
+  - four things it does not do: a picture the atlas has frames of is drawn
     from the frame of the moment, so the fountain's water moves; trees and
-    bushes lean with the wind (web/wind.js); and whoever speaks in the room
-    of a map without standing on it flies over it as a ghost, with what
-    they say above them (web/ghosts.js; all in RULES)
+    bushes lean with the wind (web/wind.js); whoever speaks in the room of a
+    map without standing on it flies over it as a ghost, with what they say
+    above them (web/ghosts.js); and a picture sent there shows in the bubble
+    of whoever sent it (web/bubbles.js; all in RULES)
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py), the tileset's definitions, and the
@@ -185,6 +186,21 @@ RULES = {
     "what a ghost says is shown above it": (
         r"(?P<others>        return \{ x: remote\.renderX, y: remote\.renderY \};\n    \}\n\n)    return null;\n",
         r"\g<others>    return ghostAt(userId, state.currentMapId, performance.now());\n", 1),
+    # The pictures in the bubbles are the page's too (web/bubbles.js)
+    "the engine asks the page's script for the pictures in bubbles": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { drawPictured } from "../bubbles.js";\n', 1),
+    # drawBubbles: each bubble is a text, drawn by drawBubble, which says how
+    # high it was. One whose message carries a picture the page holds is
+    # drawn by the page, at the same place, and says the same. For any other
+    # drawPictured draws nothing and answers null, and upstream's line runs
+    "a bubble shows the picture its message carries": (
+        r"(?P<height>            const boxHeight = )(?P<words>drawBubble\(\n +ctx,\n +state,\n +px,\n +position\.x,\n +position\.y,\n"
+        r" +bubble\.text,\n +alpha,\n +verticalOffset,\n +index === visible\.length - 1\);\n)",
+        r"\g<height>drawPictured(ctx, bubble.messageId, px, (position.x + 0.5) * px - state.renderCameraX,\n"
+        "                (position.y + 0.35) * px - state.renderCameraY - px * 0.42 - verticalOffset, alpha,\n"
+        "                index === visible.length - 1, wrapBubbleText) ?? "
+        r"\g<words>", 1),
 }
 # Plants that lean with the wind: picture -> (tiles wide, tiles high, top,
 # rows, reach). The last three are of the picture itself, in its own pixels
@@ -385,14 +401,16 @@ def main():
         text, count = re.subn(pattern, replacement, text)
         check(count == places, what, count)
     check("maxTouchPoints" not in text, "the engine asks for no count of touch points")
-    # What the ghosts' rule calls is the engine's own: a name changed
-    # upstream would fit the rule and fail on the page, at the first ghost
-    called = [name for name in ("loadTexture(state, url", "getBottomHudInset(state)")
-              if f"\nfunction {name}" not in text]
-    check(not called, "the engine has what the ghosts' rule calls", ", ".join(called))
+    # What these rules call is the engine's own: a name changed upstream
+    # would fit the rule and fail on the page, at the first ghost or picture
+    for whose, names in (("ghosts'", ("loadTexture(state, url", "getBottomHudInset(state)")),
+                         ("pictures'", ("wrapBubbleText(ctx, text, maxWidth)",))):
+        called = [name for name in names if f"\nfunction {name}" not in text]
+        check(not called, f"the engine has what the {whose} rule calls", ", ".join(called))
     files["engine/village.js"] = text
     # The names the rules above make the engine ask of the page's scripts
-    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("ghosts.js", {"drawGhosts", "ghostAt"})):
+    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
+                          ("bubbles.js", {"drawPictured"})):
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
         check(asked <= has, f"web/{script} has what the engine asks of it", ", ".join(sorted(has)))

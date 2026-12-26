@@ -59,7 +59,7 @@ the only part replaced here.
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
 | `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `voice.js` (its call), `speech.js` (its lines, said aloud). And two the engine asks: `wind.js`, the wind in the plants, and `ghosts.js`, who speaks without being there |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `voice.js` (its call), `speech.js` (its lines, said aloud). And three the engine asks: `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, and has the lines a page shows said aloud. Valour's `VillagePresenceService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map |
 | `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
@@ -240,6 +240,19 @@ at again with each newer commit: once Valour changes them, ours go.
   face. The face is the picture of whoever it is of (`live.js` asks the
   homeserver for it, as for those on the map), in 14 pixels by 14, or two
   eyes when they have none.
+- **Pictures in the bubbles.** Valour's bubbles hold words. Here a picture
+  sent in the room of a map shows in the bubble of whoever sent it, on the
+  map or as a ghost, with the words sent along under it (`web/bubbles.js`;
+  two rules: the engine asks that script, and `drawBubbles` draws the words
+  when the script has no picture for a message). It is four tiles wide and
+  three high at most, and never under 120 by 90 pixels of the page nor over
+  240 by 132, so that a phone shows more than a stamp and a member who looks
+  from near still sees the map. Of several from one person the last is that
+  large, and those before it half as large, above it. A strip is cut from
+  its middle, a small picture is not blown up, and one that moves shows its
+  first image. The bubble comes once the picture has, stays as long as any,
+  and holds the words that name the picture when the homeserver does not
+  hand it out.
 
 ## Who the player is
 
@@ -398,8 +411,9 @@ homeserver's, asked for once its line shows. Both are asked for with the
 member's token, which an image of a page cannot carry: the page fetches them
 and draws its own copy, let go with the line. Only PNG, JPEG, GIF and WebP
 are drawn, up to 32 MB. One the homeserver does not hand out, or of an
-encrypted room, is named. Above a head and aloud, a picture stays the words
-that name it.
+encrypted room, is named. The small one is what shows above the head of
+whoever sent it as well: nothing more is asked for. Aloud, a picture stays the
+words that name it.
 
 A link and a picture are the only parts of the log that take a click, the
 rest goes to the map, and neither moves the player nor takes the keys from
@@ -1126,6 +1140,25 @@ With the commit `build.py` names, in the browser of the test harness
     in the three hours before.
   - Not tried: what a member's page there draws of them, a real phone, and a
     picture kept on another homeserver.
+- **Pictures above the heads**, the same day, in the local copy of the
+  stack.
+  - `bubbles.js` alone, under Node: 41 promises hold (which message, the size
+    from afar and from near, a strip, the words and an address too long for
+    a line, several from one person, the canvas left as it was...). Each of
+    34 copies with one of them broken fails.
+  - `build.py` refuses a `bubbles.js` without what the engine asks, an engine
+    that cuts words into lines otherwise, and one that draws a bubble another
+    way: 110 cases of builds pass in all.
+  - In Chromium, as a member: a picture sent from the chat shows above its
+    ghost, one sent by a member who stands there above their token, one's own
+    above one's own, with its words. Three at once pile up. A line written
+    right after goes under it. They are gone with the bubble, and none shows
+    for the history, nor when the member leaves the map while it loads. A
+    picture nobody has keeps its words. The walk gives its 305 results, and
+    the policy refuses nothing.
+  - On a page as large as a phone's, 120 pixels wide, and at a zoom of 200 %,
+    169. In LibreWolf 162, as a member: drawn as in Chromium.
+  - Not tried: a member's page on chat.gocosmos.org, and a real phone.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer
