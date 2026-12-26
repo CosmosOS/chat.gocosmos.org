@@ -32,6 +32,27 @@
             </div>
         </header>
 
+        <!-- Build mode, for a member: palette.js fills it. Each tool is
+             named as the engine names it -->
+        <button type="button" id="village-build-open" class="village-build-open" aria-controls="village-build" aria-expanded="false" hidden>Build</button>
+        <aside id="village-build" class="village-build" aria-label="Build" hidden>
+            <header>
+                <strong>Build</strong>
+                <button type="button" id="village-build-close" class="village-quiet">Done</button>
+            </header>
+            <div class="village-build-tools" role="group" aria-label="Tool">
+                <button type="button" data-tool="Pan" aria-pressed="true">Look</button>
+                <button type="button" data-tool="Move" aria-pressed="false">Move</button>
+                <button type="button" data-tool="Erase" aria-pressed="false">Remove</button>
+            </div>
+            <p id="village-build-note" class="village-build-note" role="status"></p>
+            <div class="village-build-find">
+                <select id="village-build-kind" aria-label="Kind of furniture"></select>
+                <input id="village-build-search" type="search" autocomplete="off" placeholder="Search" aria-label="Search the furniture">
+            </div>
+            <div id="village-build-items" class="village-build-items" role="group" aria-label="Furniture"></div>
+        </aside>
+
         <aside id="village-place" class="village-place" hidden>
             <strong id="village-place-name"></strong>
             <p id="village-place-hint"></p>
@@ -72,6 +93,8 @@
                 <span class="village-hint-keys"><kbd>WASD</kbd> or the arrow keys to move</span>
                 <!-- Shown in its place while a line is being written (village.css) -->
                 <span class="village-hint-typing"><kbd>Esc</kbd> or a click on the map to walk</span>
+                <!-- Or this one, while one builds -->
+                <span class="village-hint-building"><kbd>Esc</kbd> or Done to walk again</span>
                 <span class="village-hint-touch">Drag anywhere to move</span>
                 <span id="village-art" class="village-art" hidden></span>
                 <a href="engine/SOURCE">Source</a>

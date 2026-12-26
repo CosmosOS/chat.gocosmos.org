@@ -30,6 +30,9 @@ in to, and members meet there.
   [Rooms and bubbles](#rooms-and-bubbles)).
 - A manager of the community's space chooses, from the card of a building,
   the room said inside (see [Links](#links)).
+- Every member furnishes: placing, moving and removing trees, desks, lamps
+  and rugs, outdoors and in the rooms, for everyone at once (see
+  [Furniture](#furniture)).
 - Each map has a call one may join: the others are heard from where they
   stand, louder as one walks up to them (see [Voice](#voice)).
 - What is written in the room of a map is read aloud, each writer in a
@@ -40,8 +43,9 @@ in to, and members meet there.
   shapes without one (see [Artwork](#artwork)). The water of the fountain
   moves, and trees and bushes lean with the wind.
 
-Not there, and not written: owning a parcel, building and furnishing, rooms
-made for a building by its owner, and any moderation of its own. Whoever has
+Not there, and not written: owning a parcel, painting the ground, building
+walls and houses, rooms made for a building by its owner, and any moderation
+of its own beyond who may furnish. Whoever has
 an account of this homeserver can walk in and join a call, whatever the
 rooms think of them: a room keeps its own rules for what is written, the
 village has none for who stands or speaks there.
@@ -61,8 +65,8 @@ the only part replaced here.
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
 | `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `voice.js` (its call), `speech.js` (its lines, said aloud). And three the engine asks: `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
-| `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, and has the lines a page shows said aloud. Valour's `VillagePresenceService`, for Matrix accounts: see [The others](#the-others) |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from. And three the engine asks: `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
+| `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, has the lines a page shows said aloud, and keeps the furniture. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -71,12 +75,12 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): nineteen
-  places, by twelve rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 23
+  places, by sixteen rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
-  any page. Three change what it does and seven add what it does not do: see
+  any page. Four change what it does and ten add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
@@ -171,7 +175,7 @@ also holds 32 frames of a ghost, which nothing draws any more.
 
 ## Where it differs from Valour
 
-Five things this village does not do as Valour's does. All are to be looked
+What this village does not do as Valour's does. All are to be looked
 at again with each newer commit: once Valour changes them, ours go.
 
 - **The porch of a house.** Valour's engine draws a building at the depth of
@@ -191,6 +195,11 @@ at again with each newer commit: once Valour changes them, ours go.
   touch screen (`host.js`): a phone by its name, or a finger for main
   pointer, the test its own hint uses. A real touch turns the joystick on in
   any case, as in Valour.
+- **A click means the piece that stands there.** In build mode the engine
+  takes, of the pieces whose picture covers the tile that was clicked, the
+  one drawn over the others, the empty corners of its picture included: a
+  click on a chair near a tree removed the tree. One rule puts a piece that
+  stands on that very tile first. The leaves are the tree's everywhere else.
 - **The fountain's water moves.** Nothing of Valour's village moves but its
   members: every object is one still picture. Here an object the atlas has
   frames of is drawn from the frame of the moment (two rules: the engine
@@ -460,6 +469,56 @@ map by map. The file is written whole or not at all, and a server that
 cannot read it does not start, rather than forget it. Deleting an entry, with
 the server stopped, gives the map its room of `rooms.json` back.
 
+## Furniture
+
+A member presses **Build**, under the name of the place. The panel has the
+192 pieces Valour's tileset has beside its houses, by kind or by name, and
+three tools: look around, move, remove. The engine shows the piece under the
+pointer, green where it fits and red where it does not. While one builds one
+does not walk; Escape or **Done** ends it. A change shows on everyone's page
+at once, wherever they stand, and nobody is moved nor taken out of a call.
+A guest sees the village as it is furnished when they come, and has no
+button.
+
+**Who may**: every member of this homeserver, on any map, whoever placed what
+is there. In Valour one furnishes a parcel or a house one owns, and nobody
+owns any here yet. Who is banned from the community's space,
+`#cosmos:gocosmos.org`, may still walk and no longer furnish: that is how to
+stop someone, and it takes a minute at most. The live server asks Synapse as
+`@village`, which is in the space (see [Links](#links)). When Synapse does not
+answer, nobody it was not asked about already may furnish. A village without
+that account asks nothing and lets everyone.
+
+**The rules** are Valour's, held by the live server whatever the page says: a
+piece of the catalog, whole on the map, over nothing that stands there; what
+goes on a desk goes on a desk, and a desk that holds something is neither
+moved nor removed; a rug lies under anything but another rug; not on
+somebody. Since anyone may furnish, two more. A piece blocks none of the
+tiles the engine puts a member on by itself (where a map is entered, in front
+of a door), and a piece that would leave a door no way to walk to is refused.
+A map holds 400 pieces. One member makes thirty changes in a row, then two a
+second.
+
+What blocks is read from the piece's mask, by the same function for the page,
+the build and the server (`scene.py`, `solid_cells`): a tree in a planter
+blocks the row above its ground as well. Five planters of Valour's world are
+walked through although the catalog says they block. They still are once
+moved, a new one is not.
+
+**What is kept** is what differs from the world as built, in
+`/data/furniture.json` on the volume `village-data`: the piece, its place, who
+put it there and when, or that a piece of the world is gone. It is written
+whole, before anybody is told, and a server that cannot read it does not
+start. Beside it `/data/furniture.log` has a line for each change, with what
+was there before: that is what to undo by hand from when someone empties the
+village. Deleting an entry, with the server stopped, gives the piece of the
+world back; deleting the file gives back the village as built. Neither names
+anyone to the page.
+
+A newer world of Valour's with other pieces keeps what still makes sense: an
+entry for a map, a piece or an id that is gone is left out, which the log
+says at the start, and is forgotten at the next change.
+
 ## Voice
 
 Each map has a call on LiveKit, the media server of the chat's voice rooms
@@ -565,7 +624,7 @@ as WizardChat's and the bridge's are:
   made it, and `rooms.json`, in the Python image the stack already uses. The
   site's Caddy sends `/village/live` to it. It runs as nobody, on a file
   system it cannot write but for its volume, which holds the rooms managers
-  chose, and reaches Synapse and LiveKit inside the stack.
+  chose and what members changed of the furniture, and reaches Synapse and LiveKit inside the stack.
 - `village-speech`, the speech server: `speech.py`, voxpopuli as
   `voxpopuli.sh` fetched it, and from Debian espeak, MBROLA and three of its
   voices, in the same Python image. No address of the site leads to it: the
@@ -718,6 +777,32 @@ With the commit `build.py` names, in the browser of the test harness
   - In LibreWolf 162, without a window, signed in as a member: it reaches
     the live server, sees the other, a typed line is sent and shows above
     the head, and the policy refuses nothing. Voice was not tried there.
+- **Furnishing**, on 26 December 2026.
+  - The live server alone, beside a stand-in homeserver: 79 checks of the
+    rules above, of who may, of two members asking for one tile at the same
+    time, of a file that cannot be written or read, of what a newer world no
+    longer has, and of the log, which holds no token. `furniture.js` alone,
+    on the scene of a build: 21, among them that changes told one by one, all
+    at once or after a connection that came back show the same. 38 copies
+    with one rule taken out each fail them.
+  - In a copy of the stack with a real Synapse, with a real mouse: a tree
+    placed then moved by one member is there on the other's page, who has not
+    moved. Two in a call in the Studio go on hearing each other while one
+    puts a lamp, a screen on the table and a rug, and the other then cannot
+    walk through the lamp. A fence of chairs before the Studio's door: the
+    last chair is refused. A chair under the leaves of a tree is removed and
+    the tree stays. The server made again: all of it is still there. The
+    server stopped while one builds: told so, and the panel, the piece in
+    hand, goes on once it is back.
+  - A member banned from the space is refused and walks on, and may again a
+    minute after the ban is lifted. A guest sees the furniture and has no
+    button.
+  - On a phone-sized touch screen, at 390 pixels wide: placed, moved and
+    removed with a finger. At 360 and 320 nothing of the panel is cut.
+  - In LibreWolf 162, without a window, signed in as a member, with a real
+    mouse and keys: a chair looked up by name, placed, refused on oneself,
+    moved, removed, then Escape and a step. The policy refuses nothing.
+  - The walk through the whole world, on that build: its 305 results.
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145
   members each; Synapse answers the OpenID question from inside the stack

@@ -14,9 +14,12 @@ Kept apart from any server on purpose: the same functions answer "may this
 member step on this tile" for the server positions go through (walk, at the
 end, and live.py).
 
-Not ported: the build catalog (terrains, brushes, furniture), so the scene
-says the member may edit nothing, and map chunks, which the bundled world
-does not use (a world that has some is refused rather than walked through).
+It also says what one may furnish with (catalog), and what live.py needs to
+hold members to it (walk).
+
+Not ported: terrains, brushes and walls to paint, and map chunks, which the
+bundled world does not use (a world that has some is refused rather than
+walked through).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -29,6 +32,9 @@ WALL_FRAMES = 47
 EMPTY, SOLID, DOOR = "empty", "solid", "door"
 OUTDOOR, INTERIOR = 0, 1           # VillageMapType
 AUTO_ROOM = 2                      # VillageVoiceMode: a room made on demand
+# PlacementLayer: the depth a piece of furniture is drawn at. A rug lies under
+# what stands, a surface piece on a desk or a table
+LAYERS = {"Floor": -10, "Furniture": 0, "Surface": 5}
 
 # VillageObjectGeometry: the ground an object stands on when its definition
 # does not say. A tree is drawn upward from a small footprint.
@@ -99,6 +105,10 @@ class Definition:
         self.states = [state_of(cell) for cell in field(item, "Collision")]
         self.footprint_width = number(item, "FootprintWidth")
         self.footprint_height = number(item, "FootprintHeight")
+        self.x, self.y = number(item, "X"), number(item, "Y")
+        layer = field(item, "PlacementLayer")
+        self.layer = layer if layer in LAYERS else "Furniture"
+        self.supports_items = field(item, "SupportsItems") is True
 
     @property
     def blocks_movement(self):
@@ -119,6 +129,8 @@ class Tileset:
         self.wall_sets = [wall_set(item) for item in manifest.get("wallSets") or []
                           if valid_wall_key(field(item, "Key"))]
         self.wall_sets.sort(key=lambda w: w["name"])
+        self.image = manifest.get("image") or ""
+        self.tile_size = manifest.get("tileSize") or 16
         # Whose artwork the picture is. Only when there is a picture: a
         # village of plain shapes shows nobody's art
         self.credits = [{"name": c.get("name") or "", "author": c.get("author") or "", "url": c.get("url") or ""}
@@ -138,6 +150,59 @@ def footprint(key, definition):
         return (min(max(definition.footprint_width, 1), definition.width),
                 min(max(definition.footprint_height, 1), definition.height))
     return FOOTPRINTS.get(key, (1, 1))
+
+
+def solid_cells(key, definition):
+    """The cells an object that blocks takes, counted from its place: those
+    of its mask, drawn up from the bottom of its ground, or its whole ground
+    when it has none. They can be above that ground: a tree in a planter
+    blocks two rows and stands on one."""
+    width, height = footprint(key, definition)
+    if not (definition and definition.blocks_movement):
+        return [(x, y) for y in range(height) for x in range(width)]
+    top = max(1, height) - definition.height
+    return [(index % definition.width, top + index // definition.width)
+            for index in range(min(len(definition.states), definition.width * definition.height))
+            if blocks(definition.states[index])]
+
+
+# GetCatalogCategory, by how a key begins. Bushes are Valour's "Decor"
+CATEGORIES = (("office.", "Office"), ("living.", "Living room"), ("bedroom.", "Bedroom"), ("kitchen.", "Kitchen"),
+              ("bathroom.", "Bathroom"), ("studio.", "Studio"), ("music.", "Music"), ("recreation.", "Recreation"),
+              ("furniture.", "Furniture"), ("garden.", "Nature"), ("bushes.", "Nature"), ("commerce.", "Activities"))
+
+
+def category(key):
+    for start, name in CATEGORIES:
+        if key.startswith(start):
+            return name
+    return "Nature" if "tree" in key else "Decor"
+
+
+def furniture(tileset):
+    """The pieces one may furnish with, by key: every sprite but the
+    buildings, which are places and not pieces."""
+    return {key: d for key, d in tileset.definitions.items()
+            if d.kind == "Sprite" and not key.lower().startswith("buildings.") and DOOR not in d.states}
+
+
+def is_furniture(item, pieces):
+    """Whether an object of the world is a piece one may move or remove: not
+    the ground (-100 and under), nor a wall, which is in no catalog."""
+    return item["DefinitionKey"] in pieces and item["ZIndex"] in LAYERS.values()
+
+
+def catalog(tileset):
+    """The same for the page, as the engine reads them (buildCatalog)."""
+    items = []
+    for key, d in furniture(tileset).items():
+        width, height = footprint(key, d)
+        items.append({"kind": d.kind, "name": d.name, "key": key, "category": category(key),
+                      "x": d.x, "y": d.y, "width": d.width, "height": d.height,
+                      "placementLayer": d.layer, "supportsItems": d.supports_items,
+                      "footprintWidth": width, "footprintHeight": height,
+                      "blocksMovement": d.layer == "Furniture" and d.blocks_movement})
+    return sorted(items, key=lambda item: (item["category"], item["name"], item["key"]))
 
 
 def valid_wall_key(key):
@@ -257,16 +322,8 @@ class CollisionMap:
                 for x, y in building_cells(definition, width, height):
                     self.blocked.add((item["X"] + x, item["Y"] + y))
                 self.facades.update((item["X"] + x, item["Y"] + y) for x, y in facade_cells(definition, width, height))
-            elif definition and definition.blocks_movement:
-                origin_y = item["Y"] + max(1, height) - definition.height
-                for index in range(min(len(definition.states), definition.width * definition.height)):
-                    if blocks(definition.states[index]):
-                        self.blocked.add((item["X"] + index % definition.width,
-                                          origin_y + index // definition.width))
             else:
-                for y in range(item["Y"], item["Y"] + max(0, height)):
-                    for x in range(item["X"], item["X"] + max(0, width)):
-                        self.blocked.add((x, y))
+                self.blocked.update((item["X"] + x, item["Y"] + y) for x, y in solid_cells(key, definition))
         for building in buildings:
             definition = definitions.get(building.get("SpriteKey") or "")
             for x, y in building_cells(definition, building["Width"], building["Height"]):
@@ -374,20 +431,67 @@ def ident(value):
     return None if value is None else str(value)
 
 
+def way_out(world, tileset, m, collisions):
+    """Where the exit of an interior leads: the building it is in, and the
+    tile in front of its door. None for a map that is no interior."""
+    parent = next((b for b in world["Buildings"] if b["Id"] == m.get("ParentBuildingId")), None)
+    if m["MapType"] == OUTDOOR or not parent:
+        return None
+    parent_map = next((x for x in world["Maps"] if x["Id"] == parent["MapId"]), None)
+    if not parent_map:
+        return parent, (parent["DoorX"], parent["DoorY"] + 1)
+    door = entrances(tileset, parent_map.get("TilesetKey"), parent)[1]
+    return parent, return_tile(tileset, parent_map, collisions[parent_map["Id"]], door,
+                               [b for b in world["Buildings"] if b["MapId"] == parent_map["Id"]])
+
+
 def walk(world, tileset):
     """Where one can stand, map by map, for the server that holds members to
     it (live.py): the rows of each map, "." for a tile one can stand on and
-    "#" for the others."""
+    "#" for the others.
+
+    And what that server needs once members move the furniture:
+
+        fixed     the same rows with no furniture at all
+        pieces    the furniture of the world: id -> [key, x, y, whether it blocks]
+        taken     the ground of the buildings, as [x, y, width, height]
+        walls     the same of the walls, which a rug may go under
+        clear     the tiles no piece may block: where the engine puts a member
+                  by itself (the entry, in front of the doors) and the doors
+        doors     the doors one must be able to walk to from the entry, the
+                  first of `clear`
+
+    with the catalog: key -> its ground (w, h), its depth (z), whether a
+    surface piece may stand on it (holds) and the cells it blocks."""
+    pieces = furniture(tileset)
+    objects = {m["Id"]: [o for o in world["Objects"] if o["MapId"] == m["Id"]] for m in world["Maps"]}
+    buildings = {m["Id"]: [b for b in world["Buildings"] if b["MapId"] == m["Id"]] for m in world["Maps"]}
+    collisions = {m["Id"]: CollisionMap(tileset, m, objects[m["Id"]], buildings[m["Id"]]) for m in world["Maps"]}
+    exits = [out for out in (way_out(world, tileset, m, collisions) for m in world["Maps"]) if out]
     maps = {}
     for m in world["Maps"]:
-        collision = CollisionMap(tileset, m, [o for o in world["Objects"] if o["MapId"] == m["Id"]],
-                                 [b for b in world["Buildings"] if b["MapId"] == m["Id"]])
+        here = buildings[m["Id"]]
+        moved = [o for o in objects[m["Id"]] if is_furniture(o, pieces)]
+        fixed = [o for o in objects[m["Id"]] if not is_furniture(o, pieces)]
+        rows = lambda collision: ["".join("." if collision.walkable(x, y) else "#" for x in range(m["Width"]))
+                                  for y in range(m["Height"])]
+        doors = [entrances(tileset, m.get("TilesetKey"), b) for b in here]
+        clear = ([(m["SpawnX"], m["SpawnY"])] + [back for parent, back in exits if parent["MapId"] == m["Id"]]
+                 + [door for every, _ in doors for door in every])
         maps[ident(m["Id"])] = {
             "name": m["Name"], "width": m["Width"], "height": m["Height"],
-            "rows": ["".join("." if collision.walkable(x, y) else "#" for x in range(m["Width"]))
-                     for y in range(m["Height"])],
+            "rows": rows(collisions[m["Id"]]),
+            "fixed": rows(CollisionMap(tileset, m, fixed, here)),
+            "pieces": {ident(o["Id"]): [o["DefinitionKey"], o["X"], o["Y"], bool(o.get("BlocksMovement"))] for o in moved},
+            "taken": [[b["X"], b["Y"], b["Width"], b["Height"]] for b in here],
+            "walls": [[o["X"], o["Y"], *tileset.footprint(o["DefinitionKey"])] for o in fixed if o["ZIndex"] > -100],
+            "clear": [list(tile) for tile in dict.fromkeys(clear)],
+            "doors": [list(primary) for _, primary in doors],
         }
-    return {"maps": maps}
+    return {"maps": maps, "catalog": {key: {
+        "w": footprint(key, d)[0], "h": footprint(key, d)[1], "z": LAYERS[d.layer], "holds": d.supports_items,
+        "cells": [list(cell) for cell in solid_cells(key, d)] if d.layer == "Furniture" and d.blocks_movement else [],
+    } for key, d in pieces.items()}}
 
 
 def point(xy):
@@ -435,9 +539,9 @@ def build_scene(world, tileset, member, title="Village", rooms=None):
             "avatarUrl": member.get("avatarUrl") or "",
             "accentColor": "#2d73d5",
         }],
-        "buildCatalogImageUrl": "",
-        "buildCatalogTileSize": 16,
-        "buildCatalog": [],
+        "buildCatalogImageUrl": tileset.image,
+        "buildCatalogTileSize": tileset.tile_size,
+        "buildCatalog": catalog(tileset),
         "buildTerrains": [],
         "buildBrushes": [],
         "buildWallSets": tileset.wall_sets,
@@ -535,15 +639,9 @@ def build_scene(world, tileset, member, title="Village", rooms=None):
                                    for x, y in building_cells(sprite, building["Width"], building["Height"])],
             })
         # The way out of an interior: its spawn tile leads back to the door
-        parent = next((b for b in world["Buildings"] if b["Id"] == m.get("ParentBuildingId")), None)
-        if not is_outdoor and parent:
-            parent_map = next((x for x in maps if x["Id"] == parent["MapId"]), None)
-            if parent_map:
-                door = entrances(tileset, parent_map.get("TilesetKey"), parent)[1]
-                back = return_tile(tileset, parent_map, collisions[parent_map["Id"]], door,
-                                   by_map(world["Buildings"], parent_map))
-            else:
-                back = (parent["DoorX"], parent["DoorY"] + 1)
+        leads = way_out(world, tileset, m, collisions)
+        if leads:
+            parent, back = leads
             out["portals"].append({
                 "kind": "Exit",
                 "x": m["SpawnX"], "y": m["SpawnY"],

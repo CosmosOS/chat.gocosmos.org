@@ -12,15 +12,17 @@ named below, with three changes:
   - its seven helper modules are TypeScript upstream: their types are taken
     out (Node's own stripper, which only blanks them: same lines, same code)
   - the places that name files of Valour's site
-  - two things it did that showed on the page: a member on the porch of a
-    house was drawn behind the house, and a browser that only claims touch
-    points got the joystick of a touch screen
-  - four things it does not do: a picture the atlas has frames of is drawn
+  - three things it did that showed on the page: a member on the porch of a
+    house was drawn behind the house, a browser that only claims touch
+    points got the joystick of a touch screen, and a click on a piece of
+    furniture could mean the tree whose leaves come near it
+  - five things it does not do: a picture the atlas has frames of is drawn
     from the frame of the moment, so the fountain's water moves; trees and
     bushes lean with the wind (web/wind.js); whoever speaks in the room of a
     map without standing on it flies over it as a ghost, with what they say
-    above them (web/ghosts.js); and a picture sent there shows in the bubble
-    of whoever sent it (web/bubbles.js; all in RULES)
+    above them (web/ghosts.js); a picture sent there shows in the bubble of
+    whoever sent it (web/bubbles.js); and what was furnished on a map one
+    does not stand on is put there too (all in RULES)
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py), the tileset's definitions, and the
@@ -164,6 +166,28 @@ RULES = {
         "            bounds.width * px, bounds.height * px, sway, wind(performance.now(), item.x, item.y),\n"
         "            state.devicePixelRatio)) return;\n"
         r"\g<still>", 1),
+    # applyBuildResult: what was furnished, put on the map one stands on. In
+    # Valour a page is told of its own map only. Here it is told of every map
+    # (live.py), since it keeps them all: the change names the one it is of.
+    # The engine then forgets where one could stand there, as upstream
+    "what was furnished is put on the map it was furnished on": (
+        r"(?P<undo>            restoreOptimisticTerrain\(state\);\n)            const map = getCurrentMap\(state\);\n(?P<none>            if \(!map \|\| !result\) \{)",
+        r"\g<undo>            const map = result?.mapId\n"
+        "                ? state.scene.maps?.find((item) => item.id === result.mapId)\n"
+        "                : getCurrentMap(state);\n"
+        r"\g<none>", 1),
+    # findBuildObjectAt: which piece a click means, to move it or remove it.
+    # Upstream it is the one drawn over the others whose picture covers the
+    # tile, the empty corners of the picture included: a click on a chair
+    # took away the tree whose leaves come near it. A piece that stands on
+    # that very tile comes first; the leaves are still the tree's elsewhere
+    "a click means the piece that stands there before one drawn over it": (
+        r"(?P<sorted>    const decorations = \[\.\.\.\(map\.decorations \?\? \[\]\)\]\.sort\(\(a, b\) => "
+        r"getDecorationDepth\(b, map\) - getDecorationDepth\(a, map\)\);\n)(?P<each>    for \(const item of decorations\) \{\n)",
+        r"\g<sorted>"
+        "    const standing = decorations.find((item) => rectContains(item, tileX, tileY));\n"
+        "    if (standing) return standing;\n"
+        r"\g<each>", 1),
     # The ghosts are the page's too (web/ghosts.js)
     "the engine asks the page's script for the ghosts": (
         r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
@@ -515,6 +539,13 @@ def main():
         walls = sum(len(m["blockedTiles"]) for m in built["maps"])
         check(not hidden, "who stands on a building's ground is seen, in front of it",
               ", ".join(hidden) or f"{porches} buildings have some, {walls} cells inside their walls block")
+        # What one may furnish with: the engine is handed these to place, and
+        # live.py takes no other. A piece has its picture in the atlas
+        across, down = manifest["atlas"]["width"] // manifest["tileSize"], manifest["atlas"]["height"] // manifest["tileSize"]
+        off = [i["key"] for i in built["buildCatalog"]
+               if not (0 <= i["x"] and i["x"] + i["width"] <= across and 0 <= i["y"] and i["y"] + i["height"] <= down)]
+        check(built["buildCatalog"] and not off, "pieces to furnish with, each drawn from the atlas",
+              ", ".join(off) or len(built["buildCatalog"]))
         # Art that is shown is credited, as its licence asks
         check(bool(built["artCredits"]) == bool(art), "the artist is named when there is art, and only then",
               len(built["artCredits"]))
@@ -535,6 +566,14 @@ def main():
                + [(m["id"], door) for m in built["maps"] for b in m["buildings"] for door in b["entranceTiles"]])
         shut = [f"{map_id} ({tile['x']}, {tile['y']})" for map_id, tile in put if not stand(map_id, tile)]
         check(not shut, "the server takes every tile the engine puts a member on", ", ".join(shut) or len(put))
+        # The same furniture on both sides, by the same ids: a piece only one
+        # of them knows could be seen and not moved, or moved and not seen
+        known = {item["key"] for item in built["buildCatalog"]}
+        seen = {m["id"]: {o["id"] for o in m["groundTiles"] + m["decorations"]
+                          if o["definitionKey"] in known and o["zIndex"] in scene.LAYERS.values()} for m in built["maps"]}
+        apart = sorted(known ^ set(walk["catalog"])) + [m for m in seen if seen[m] != set(walk["maps"][m]["pieces"])]
+        check(not apart, "the page and the server know the same furniture",
+              ", ".join(apart) or sum(len(m["pieces"]) for m in walk["maps"].values()))
         files["walk.json"] = json.dumps(walk, separators=(",", ":"))
         # rooms.json: the Matrix room said on each map. Its maps are this
         # world's: a newer world with other ids must not open the wrong room

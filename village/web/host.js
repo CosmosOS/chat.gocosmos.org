@@ -15,8 +15,11 @@
  *   speech.js    the lines of the room, said aloud
  *   ghosts.js    who speaks in the room without standing on the map, flying over it
  *   bubbles.js   the pictures sent there, above the head of whoever sent them
+ *   furniture.js what members changed of the furniture, for the engine to draw
+ *   palette.js   the panel they do it from
  *
- * A guest walks alone: all but the first need a member.
+ * A guest walks alone: all but the first need a member. They see the village
+ * as it is furnished when they come.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -29,6 +32,8 @@ import { makeVoice } from "./voice.js";
 import { makeSpeech, TOGETHER } from "./speech.js";
 import * as ghosts from "./ghosts.js";
 import { keepPicture } from "./bubbles.js";
+import { makeFurniture } from "./furniture.js";
+import { makePalette } from "./palette.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -45,6 +50,7 @@ const view = {
     mapId: null, x: null, y: null, facing: 0, zoom: null, building: null, plot: null, account: null, calls: [],
     live: null, people: 0, room: null, manager: false, voice: { state: "off", people: 0, mic: null, why: "", speaking: [] },
     speech: { offered: false, on: false, ready: false, saying: false },
+    build: { offered: false, open: false, tool: null, item: null },
 };
 
 function show(message) {
@@ -131,6 +137,10 @@ async function start() {
         if (event.persisted && changed()) location.reload();
     });
 
+    // What members changed of the furniture. A member is told again when the
+    // live server knows them; a guest only has this
+    const changedFurniture = fetch(new URL("live?furniture", import.meta.url), { cache: "no-store" })
+        .then((answer) => (answer.ok ? answer.json() : null)).catch(() => null);
     const response = await fetch(new URL("scene.json", import.meta.url), { cache: "no-cache" });
     if (!response.ok) throw new Error("The world did not load (" + response.status + ").");
     const scene = await response.json();
@@ -140,6 +150,7 @@ async function start() {
     for (const wallSet of scene.buildWallSets ?? []) {
         if (wallSet.imageUrl) wallSet.imageUrl = new URL(wallSet.imageUrl, import.meta.url).href;
     }
+    if (scene.buildCatalogImageUrl) scene.buildCatalogImageUrl = new URL(scene.buildCatalogImageUrl, import.meta.url).href;
     // Whose artwork it is, when there is artwork
     for (const credit of scene.artCredits ?? []) {
         if (!credit.author) continue;
@@ -167,11 +178,14 @@ async function start() {
     let voiceOffered = false;   // the live server hands out calls, and the build has LiveKit's client
     let speech = null;          // what says the lines of the room, where the live server has them said
     let linking = null;         // the building whose room is being chosen, by its id
+    const furniture = makeFurniture(scene);
+    let palette = null;         // the panel one furnishes from, once the engine runs
 
     function drawPlace() {
         const building = find(view.mapId, "buildings", view.building);
         const plot = find(view.mapId, "plots", view.plot);
-        const place = building ?? plot;
+        // While one builds, a click is for the furniture
+        const place = palette?.opened ? null : building ?? plot;
         $("village-place").hidden = !place;
         if (!place) return;
         $("village-place-name").textContent = place.name;
@@ -656,6 +670,39 @@ async function start() {
         drawSpeech();
     }
 
+    // --- the furniture ---
+
+    /** Everything that was changed since the world was built, over whatever is shown. */
+    function furnish(maps) {
+        for (const result of furniture.all(maps)) engine.applyBuildResult(result);
+    }
+
+    function readyPalette() {
+        palette = makePalette({
+            engine, scene, canvas, finger,
+            where: () => ({ id: view.mapId, outdoors: maps.get(view.mapId)?.mapKind === "Outdoor" }),
+            has: furniture.has,
+            ask: (question) => live?.furnish(question) ?? Promise.resolve({ error: "unreachable" }),
+            on: {
+                change() {
+                    Object.assign(view.build, { open: palette.opened, tool: palette.opened ? palette.tool : null, item: palette.item });
+                    drawPlace();
+                },
+            },
+        });
+    }
+
+    /** Whether the member may furnish: anyone the live server knows, where it can keep what they do. */
+    function offerPalette() {
+        view.build.offered = view.live === "live" && !!live?.info?.furniture;
+        // The engine lets a piece be put anywhere on a map one may edit
+        for (const map of maps.values()) map.canEdit = view.build.offered || palette.opened;
+        palette.offer(view.build.offered);
+        // Another tab has the village now. A connection that only dropped
+        // comes back, and the panel stays for it
+        if (view.live === "elsewhere" || view.live === "refused") palette.close();
+    }
+
     // --- the others ---
 
     /** A member, and the engine running: the village is no longer walked alone. */
@@ -673,8 +720,13 @@ async function start() {
                     rooms = info.rooms;
                     readyVoice(info.voice);
                     readySpeech(info.speech);
+                    if (info.furniture) furnish(info.furniture);
                     openRoom();
                     drawPlace();
+                },
+                furniture(change) {
+                    const result = furniture.change(change);
+                    if (result) engine.applyBuildResult(result);
                 },
                 manager() {
                     view.manager = true;
@@ -713,6 +765,7 @@ async function start() {
                         view.manager = false;
                         drawPlace();
                     }
+                    offerPalette();
                     openRoom();
                     drawMap();
                 },
@@ -723,8 +776,8 @@ async function start() {
     }
 
     // The engine's calls. Each name is the one Valour's component answers to;
-    // those of the building tools are missing because nothing here turns
-    // them on (the scene says the player may edit nothing).
+    // those of the terrain, the walls and the parcels are missing because
+    // nothing here turns their tools on.
     const calls = {
         OnZoomChanged(percent) {
             view.zoom = percent;
@@ -733,6 +786,7 @@ async function start() {
         // The player walked through a door. Answering false sends them back
         OnMapChanged(mapId, x, y) {
             Object.assign(view, { mapId, x, y, people: 0 });
+            palette?.close();
             drawMap();
             live?.at(mapId, x, y, view.facing);
             openRoom();
@@ -749,6 +803,10 @@ async function start() {
         OnPlotSelected(plotId, mapId) {
             view.plot = plotId;
             drawPlace();
+        },
+        // In build mode: a tile, with the piece on it or the one in hand
+        OnBuildTileSelected(x, y, objectId) {
+            return palette?.chosen(x, y, objectId);
         },
     };
     const host = {
@@ -800,6 +858,11 @@ async function start() {
     // engine asked upstream (build.py takes that out): LibreWolf answers five
     // on a desktop. A real touch turns the joystick on in any case
     engine = cosmosVillage.engine = init("village-canvas", host, scene, finger);
+    readyPalette();
+    changedFurniture.then((said) => {
+        // Not over what the live server told since, which is newer
+        if (said?.maps && !live?.info) furnish(said.maps);
+    });
     if (member) together();
 
     $("village-zoom-in").addEventListener("click", () => engine.zoomIn());
