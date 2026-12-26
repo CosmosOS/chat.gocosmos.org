@@ -22,7 +22,7 @@ import { ACCOUNTS_KEY, CHAT, identify, readSession } from "./account.js";
 import { goLive } from "./live.js";
 import { bubble, watchRoom } from "./rooms.js";
 import { makeVoice } from "./voice.js";
-import { makeSpeech, WAITING } from "./speech.js";
+import { makeSpeech, TOGETHER } from "./speech.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -258,7 +258,7 @@ async function start() {
                         // Said aloud, the member's own too: the last ones
                         // of what came at once, not a page of them
                         if (fresh && view.speech.offered) {
-                            for (const said of list.slice(-WAITING)) speech?.say(said.sender, said.text);
+                            for (const said of list.slice(-TOGETHER)) speech?.say(said.sender, said.text);
                         }
                         drawChat();
                     },

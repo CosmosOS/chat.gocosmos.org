@@ -398,10 +398,11 @@ language is read: French comes out as an American would read it. Other
 voices are other packages in the `Dockerfile` and `SPEECH_VOICES`.
 
 The page asks for the sound of each new line it shows, over the connection
-it already has to the live server, and plays what comes back: a wav, one
-line after the other (`web/speech.js`). The live server asks the speech
-server once for a line, however many pages want it, and keeps the sound for
-a while. What a page shows when it opens a room is not read, nor more than
+it already has to the live server, and plays what comes back, a wav, as
+soon as it is there (`web/speech.js`): no line waits for another, and lines
+that come close together are said over one another, as on loult-ng. The
+live server asks the speech server once for a line, however many pages want
+it, and keeps the sound for a while. What a page shows when it opens a room is not read, nor more than
 the last three of lines that come together, and nothing is said on a page
 nobody has touched yet: a browser plays no sound before the first key or
 click. **Read aloud**, beside the room's name, turns it off and on, and the
@@ -409,7 +410,8 @@ choice stays in the browser.
 
 Of a line, the first 200 characters are said, 20 seconds at most, and a
 link is said as "link". A member's page may ask for eight lines at once,
-then one every two seconds.
+then one every two seconds: nothing else limits how many voices speak
+together.
 
 A line of chat is text that anybody wrote, and voxpopuli hands it to espeak
 on a command line. Its quoting keeps a shell out of it, not espeak's own
@@ -906,6 +908,32 @@ With the commit `build.py` names, in the browser of the test harness
     and handed their pages 330 sounds, the speech server failed none and
     refused none, and two processes were left in it. Counted on the server:
     what those pages played is theirs to say.
+- **Voices over one another**, the same day, in the local copy of the stack.
+  Until then a page played one line after the other, and passed over a line
+  when three were waiting.
+  - `speech.js` alone, under Node against a stand-in for the browser's
+    sound, 31 checks: two lines whose sounds come together are both being
+    played; one whose sound is late holds no other up; six that come while
+    a line is being said are played over it; turned off, every voice stops,
+    and a sound that arrives or is decoded afterwards is not played; nothing
+    is asked before a key or a click. The file from before fails them, and
+    so do twelve copies with one rule changed each.
+  - In Chromium, as two accounts, with a note of every sound a page starts
+    and a meter on what it plays. Three lines written together by two
+    writers start within half a second of being shown and are said at once:
+    on the page that was shown the three together, 4.5 s of sound for wavs
+    of 4.6, 5.3 and 3.8 s. A line that comes four seconds into one of
+    12.5 s starts within 0.2 s of being shown and ends six seconds before
+    the other. A line typed in the village is said over the one being
+    read. Of six lines that come together the last three are read, at
+    once. Turned off while three voices speak, the three stop together and
+    the next line is not asked for. Twelve lines typed in under five
+    seconds: nine are said, six at once at most, and the live server
+    refuses the three others.
+  - In LibreWolf 162, with a line written from outside every second: seven
+    lines of about 2.5 s said to their end within nine seconds of the first
+    key, and the page's policy refuses nothing.
+  - The walk gives its 305 results on that page, as a member.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer
@@ -941,7 +969,10 @@ nor more than two members at once, nor a network that drops for longer than
 the proxy took to come back.
 
 Of the lines said aloud, not tried: **ears**. What a page plays was counted,
-never heard: that a voice is pleasant, or understood, is for people to say.
+never heard: that a voice is pleasant, or understood, is for people to say,
+and so is what several at once are like. Their sum passes full scale at
+moments (1.12 for 1, measured with three voices of one writer), which a
+browser cuts off.
 Nor **a member's page on chat.gocosmos.org**: there the sounds handed to
 pages were counted on the server, not what a page played of them. Nor a
 call and the reading at the same time, where a microphone may pick up the

@@ -4,8 +4,9 @@
  *
  * The sound is made on the server (speech.py, with voxpopuli) and comes
  * through the live server: one wav per line, in the voice that server gives
- * its writer, always the same. Here it is only played, one line after the
- * other, and a room that writes faster than a voice reads is not read whole.
+ * its writer, always the same. Here it is only played, each line as soon as
+ * its sound is there: none waits for another, and lines that come close
+ * together are said over one another, as on loult-ng.
  *
  * A browser plays no sound on a page nobody has touched yet: the first key
  * or click starts it, and what was written before that is not said.
@@ -15,8 +16,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-/** Lines waiting for their turn: one more is not said. */
-export const WAITING = 3;
+/** Of lines that come together, how many are said: the last ones (host.js). */
+export const TOGETHER = 3;
 /** Where the choice is kept: "off", or nothing. */
 export const CHOICE_KEY = "village.speech";
 const VOLUME = 0.8;
@@ -43,9 +44,7 @@ export function makeSpeech({ ask, on = {} }) {
     let wanted = kept() !== "off";
     let context = null;         // made at the first key or click
     let out = null;             // what every line is played into
-    let saying = null;          // the line being played
-    let waiting = 0;
-    let before = Promise.resolve();     // the line before this one, played or passed
+    const voices = new Set();   // the lines being played, each a source of its own
 
     function wake() {
         if (!context) {
@@ -69,47 +68,40 @@ export function makeSpeech({ ask, on = {} }) {
             let timer = null;
             const ended = () => {
                 clearTimeout(timer);
-                if (saying === source) saying = null;
+                voices.delete(source);
                 on.change?.();
                 resolve();
             };
             source.buffer = sound;
             source.connect(out);
             source.onended = ended;
-            // A browser that stops the sound says nothing of it: the next line is not held up for good
+            // A browser that stops the sound says nothing of it: the line is not taken as being said for good
             timer = setTimeout(ended, sound.duration * 1000 + 2000);
-            saying = source;
+            voices.add(source);
             source.start();
             on.change?.();
         });
     }
 
-    /** Says a line by that writer, after the ones already waiting. */
+    /** Says a line by that writer, as soon as its sound is there. */
     function say(who, text) {
-        if (!wanted || context?.state !== "running" || waiting >= WAITING) {
+        if (!wanted || context?.state !== "running") {
             counts.passed++;
             return;
         }
         counts.asked++;
-        waiting++;
-        // Asked for now, played in its turn
         const asked = Promise.resolve(ask(who, text)).catch(() => null);
-        before = before.then(async () => {
-            try {
-                const wav = await asked;
-                if (!wav || !wanted) {
-                    counts.passed++;
-                    return;
-                }
-                const sound = await context.decodeAudioData(wav);
-                if (!wanted) return;
-                await play(sound);
-                counts.said++;
-            } catch {
-                counts.failed++;
-            } finally {
-                waiting--;
+        asked.then(async (wav) => {
+            if (!wav || !wanted) {
+                counts.passed++;
+                return;
             }
+            const sound = await context.decodeAudioData(wav);
+            if (!wanted) return;
+            await play(sound);
+            counts.said++;
+        }).catch(() => {
+            counts.failed++;
         });
     }
 
@@ -125,10 +117,12 @@ export function makeSpeech({ ask, on = {} }) {
                 // A browser that keeps nothing: the choice lasts as long as the page
             }
             if (!wanted) {
-                try {
-                    saying?.stop();
-                } catch {
-                    // Already ended
+                for (const source of [...voices]) {
+                    try {
+                        source.stop();
+                    } catch {
+                        // Already ended
+                    }
                 }
             }
             on.change?.();
@@ -136,7 +130,7 @@ export function makeSpeech({ ask, on = {} }) {
         get on() { return wanted; },
         /** Whether the browser lets the page play sound yet. */
         get ready() { return context?.state === "running"; },
-        get saying() { return !!saying; },
+        get saying() { return voices.size > 0; },
         counts,
         /** What every line is played into, for whoever measures it. */
         get out() { return out; },
