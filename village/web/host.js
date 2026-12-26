@@ -10,6 +10,7 @@
  *   account.js   who the player is: the account the chat is signed in to
  *   live.js      who else is on the map, through the village's live server
  *   rooms.js     the Matrix room said on each map, read and written as the member
+ *   clipboard.js the picture in what is pasted on the page, to send there
  *   links.js     the addresses in what is said there, to click
  *   voice.js     the call of the map, which the engine plays from where each one stands
  *   speech.js    the lines of the room, said aloud
@@ -24,9 +25,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { init } from "./engine/village.js";
-import { ACCOUNTS_KEY, CHAT, identify, readSession, sentPicture } from "./account.js";
+import { ACCOUNTS_KEY, CHAT, identify, readSession, sentPicture, upload } from "./account.js";
 import { goLive } from "./live.js";
 import { bubble, watchRoom } from "./rooms.js";
+import { pasted } from "./clipboard.js";
 import { pieces } from "./links.js";
 import { makeVoice } from "./voice.js";
 import { makeSpeech, TOGETHER } from "./speech.js";
@@ -89,6 +91,14 @@ const NOT_SENT = {
     slow: "Too fast: wait a moment.",
     unreachable: "Not sent: the chat's server does not answer.",
     refused: "Not sent.",
+    large: "Not sent: the picture is too large.",
+};
+// What a paste came to, when it is not one picture ready to be sent
+const NOT_HELD = {
+    kind: "Only pictures can be pasted here: PNG, JPEG, GIF or WebP.",
+    unread: "That picture cannot be read.",
+    others: "One picture at a time: this is the first.",
+    busy: "A picture is still being sent.",
 };
 // Why a room was not linked
 const NOT_LINKED = {
@@ -340,6 +350,7 @@ async function start() {
         chat.join.textContent = "Join " + (name || "this room") + " to talk here";
         chat.log.hidden = !open;
         chat.form.hidden = !open;
+        drawHeld();
         drawPrompt();
         view.room = room ? { id: room.id, name, state: room.state, lines: chat.log.childElementCount } : null;
     }
@@ -348,8 +359,89 @@ async function start() {
     function drawPrompt() {
         const name = room?.name || "";
         const writing = document.activeElement === chat.input;
-        chat.input.placeholder = (finger || writing ? "Say something" : "Enter to talk") + (name ? " in " + name : "");
+        const what = held && !held.sending ? "Say something with it" : finger || writing ? "Say something" : "Enter to talk";
+        chat.input.placeholder = what + (name ? " in " + name : "");
     }
+
+    // --- a picture to send ---
+
+    const holder = {
+        box: $("village-chat-held"), image: $("village-chat-held-image"), name: $("village-chat-held-name"),
+        note: $("village-chat-held-note"), drop: $("village-chat-held-drop"),
+    };
+    let held = null;        // the picture pasted: { file, name, address, size, mxc, sending }
+
+    function drawHeld() {
+        holder.box.hidden = !held || chat.form.hidden;
+        holder.box.toggleAttribute("data-sending", !!held?.sending);
+        holder.note.textContent = held?.sending ? "Sending…" : finger ? "Ready to send" : "Enter to send it";
+    }
+
+    function letGo() {
+        if (held) URL.revokeObjectURL(held.address);
+        held = null;
+        holder.image.removeAttribute("src");
+        holder.name.textContent = holder.image.alt = "";
+    }
+
+    /** Shows a picture over the line to write. It leaves the page when that line is sent, not before. */
+    async function hold({ file, name, others }) {
+        letGo();
+        const mine = held = { file, name, address: URL.createObjectURL(file), size: null, mxc: null, sending: null };
+        notice = others ? NOT_HELD.others : "";
+        holder.name.textContent = holder.name.title = holder.image.alt = name;
+        holder.image.src = mine.address;
+        drawChat();
+        // Its size, for the pages that keep its place before it comes. What
+        // is no picture under its name is found out here
+        mine.size = holder.image.decode().then(() => [holder.image.naturalWidth, holder.image.naturalHeight], () => null);
+        if (await mine.size || held !== mine) return;
+        letGo();
+        notice = NOT_HELD.unread;
+        drawChat();
+    }
+
+    /** Sends the picture held, with words or without: what `send` of a room gives. */
+    async function sendHeld(target, words) {
+        const mine = held;
+        const { signal } = mine.sending = new AbortController();
+        drawChat();
+        const size = await mine.size;
+        // One the homeserver has already is not handed over again
+        const given = mine.mxc ? mine : size ? await upload(session, mine.file, mine.name, { signal }) : { why: "stopped" };
+        let sent = { ok: false, why: given.why, most: given.most };
+        if (signal.aborted) sent.why = "stopped";
+        else if (given.mxc) {
+            mine.mxc = given.mxc;
+            const [width, height] = size;
+            sent = await target.watch.sendPicture({ mxc: mine.mxc, type: mine.file.type, size: mine.file.size, width, height, name: mine.name }, words);
+        }
+        mine.sending = null;
+        if (held === mine && (sent.ok || sent.why === "stopped")) letGo();
+        return sent;
+    }
+
+    // From the line's box, or from the map, where nothing else takes a paste
+    addEventListener("paste", (event) => {
+        const box = event.target instanceof Element ? event.target.closest("input, textarea, select, [contenteditable]") : null;
+        if (chat.form.hidden || large.box.open || (box ? box !== chat.input : palette?.opened)) return;
+        const found = pasted(event.clipboardData);
+        if (!found) return;
+        event.preventDefault();
+        chat.input.focus({ preventScroll: true });
+        if (found.file && !held?.sending) return void hold(found);
+        notice = found.file ? NOT_HELD.busy : NOT_HELD[found.why];
+        drawChat();
+    });
+    // The keys stay in the line's box, as with the arrow that sends
+    holder.drop.addEventListener("mousedown", (event) => event.preventDefault());
+    holder.drop.addEventListener("click", () => {
+        if (held?.sending) held.sending.abort();
+        else letGo();
+        notice = "";
+        chat.input.focus({ preventScroll: true });
+        drawChat();
+    });
 
     /** What was written, its addresses made into links. */
     function wordsOf(text, links) {
@@ -555,18 +647,20 @@ async function start() {
         event.preventDefault();
         const text = chat.input.value;
         const target = room;
-        if (!target || !text.trim()) return;
+        const picture = held && !held.sending;
+        if (!target || !(picture || text.trim())) return;
         chat.input.value = "";
         notice = "";
         // The line's box keeps the keys, as in Valour: the next line is
         // typed without a click. Escape, or a click on the map, gives them
         // back to walking
         chat.input.focus({ preventScroll: true });
-        const sent = await target.watch.send(text);
+        const sent = await (picture ? sendHeld(target, text) : target.watch.send(text));
         if (sent.ok) {
             live?.said();
         } else if (room === target) {
-            notice = NOT_SENT[sent.why] ?? NOT_SENT.refused;
+            if (sent.why !== "stopped") notice = NOT_SENT[sent.why] ?? NOT_SENT.refused;
+            if (sent.most) notice = `Not sent: the chat takes pictures of ${Math.floor(sent.most / (1 << 20))} MB at most.`;
             if (!chat.input.value) chat.input.value = text;
         }
         drawChat();
@@ -874,9 +968,9 @@ async function start() {
     });
     // Keys go to the engine through the window, but a click on a button
     // leaves the focus on it, where Space and Enter would press it again.
-    // Not the one that sends a line: the focus stays in the line's box. Nor
-    // the one of a large picture, which gives it back to where it was
-    for (const button of document.querySelectorAll("button[type=button]:not(dialog *)")) {
+    // Not those of the line to write: the focus stays in its box. Nor the one
+    // of a large picture, which gives it back to where it was
+    for (const button of document.querySelectorAll("button[type=button]:not(dialog *, .village-chat-held *)")) {
         button.addEventListener("click", () => canvas.focus({ preventScroll: true }));
     }
     canvas.focus({ preventScroll: true });

@@ -113,7 +113,7 @@ export function bubble(text) {
  *   known                   [[user id, name]] to start with: the member's own, whose first
  *                           line is shown before the room has said what they go by in it
  *
- * Returns { send(text), join(), poke(), stop(), state }.
+ * Returns { send(text), sendPicture(picture, text), join(), poke(), stop(), state }.
  */
 export function watchRoom(session, roomId, { on = {}, visible = () => true, known = [], every = EVERY_MS } = {}) {
     const room = "v3/rooms/" + encodeURIComponent(roomId);
@@ -208,23 +208,36 @@ export function watchRoom(session, roomId, { on = {}, visible = () => true, know
         later(status === 200 ? every : AGAIN_MS);
     }
 
+    const written = (text) => (typeof text === "string" ? text : "").trim().slice(0, SENT_LENGTH);
+
+    async function put(content) {
+        if (state !== "open") return { ok: false, why: state };
+        const once = "village." + Date.now().toString(36) + "." + Math.random().toString(36).slice(2, 10);
+        const { status, body } = await call(session, `${room}/send/m.room.message/${once}`, { method: "PUT", body: content });
+        if (status === 200 && typeof body?.event_id === "string") {
+            // Shown at once: the next read brings it back and passes it by
+            show([{ type: "m.room.message", event_id: body.event_id, sender: session.userId, origin_server_ts: Date.now(), content }], true);
+            return { ok: true, id: body.event_id };
+        }
+        return { ok: false, why: status === 403 ? "forbidden" : status === 429 ? "slow" : status === 0 ? "unreachable" : "refused" };
+    }
+
     start();
     return {
         /** Says something in the room: { ok, id } or { ok: false, why }. */
         async send(text) {
-            const words = (typeof text === "string" ? text : "").trim().slice(0, SENT_LENGTH);
-            if (!words) return { ok: false, why: "empty" };
-            if (state !== "open") return { ok: false, why: state };
-            const once = "village." + Date.now().toString(36) + "." + Math.random().toString(36).slice(2, 10);
-            const { status, body } = await call(session, `${room}/send/m.room.message/${once}`,
-                { method: "PUT", body: { msgtype: "m.text", body: words } });
-            if (status === 200 && typeof body?.event_id === "string") {
-                // Shown at once: the next read brings it back and passes it by
-                show([{ type: "m.room.message", event_id: body.event_id, sender: session.userId,
-                        origin_server_ts: Date.now(), content: { msgtype: "m.text", body: words } }], true);
-                return { ok: true, id: body.event_id };
-            }
-            return { ok: false, why: status === 403 ? "forbidden" : status === 429 ? "slow" : status === 0 ? "unreachable" : "refused" };
+            const words = written(text);
+            return words ? put({ msgtype: "m.text", body: words }) : { ok: false, why: "empty" };
+        },
+        /**
+         * Sends a picture the homeserver was handed (`upload` of account.js),
+         * { mxc, type, size, width, height, name }, with words or without:
+         * what `send` gives. The words are the message's `body`, as `picture`
+         * above reads them, and the name is there when there are none.
+         */
+        async sendPicture({ mxc, type, size, width, height, name }, text) {
+            const info = { mimetype: type, size, ...(width && height ? { w: width, h: height } : {}) };
+            return put({ msgtype: "m.image", body: written(text) || name, filename: name, url: mxc, info });
         },
         /** Joins the room, for a member who is not in it: true once in. */
         async join() {

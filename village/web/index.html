@@ -77,6 +77,16 @@
         <section id="village-chat" class="village-chat-composer" aria-label="Room" data-state="alone">
             <ol id="village-chat-log" class="village-chat-log" aria-live="polite" hidden></ol>
             <button type="button" id="village-chat-join" class="village-chat-join" hidden></button>
+            <!-- A picture pasted, until it is sent with the line under it -->
+            <div id="village-chat-held" class="village-chat-held" hidden>
+                <img id="village-chat-held-image" alt="">
+                <p><span id="village-chat-held-name"></span> <span id="village-chat-held-note" class="village-chat-note" role="status"></span></p>
+                <button type="button" id="village-chat-held-drop" aria-label="Take the picture off" title="Take the picture off">
+                    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false">
+                        <path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M5 5 19 19M19 5 5 19"/>
+                    </svg>
+                </button>
+            </div>
             <form id="village-chat-form" class="village-chat-form" hidden>
                 <input id="village-chat-input" type="text" maxlength="2000" autocomplete="off"
                        enterkeyhint="send" aria-label="Say something in this room">

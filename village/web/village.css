@@ -725,6 +725,56 @@ button:focus-visible, .village-canvas:focus-visible {
     background: var(--hud);
 }
 
+/* A picture pasted, over the line it goes with: small, its name, and a cross
+   to take it off. Dark as that line is while one writes: it is looked at
+   before it is sent */
+.village-chat-held {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    padding: 6px;
+    border: 1px solid var(--hud-line);
+    border-radius: 10px;
+    background: var(--hud);
+    font-size: 12px;
+    pointer-events: auto;
+}
+
+.village-chat-held img {
+    flex: none;
+    max-width: 120px;
+    max-height: 64px;
+    border-radius: 6px;
+    background: var(--field);
+}
+
+.village-chat-held[data-sending] img {
+    opacity: 0.5;
+}
+
+.village-chat-held p {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.village-chat-held p span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.village-chat-held button {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+}
+
 /* The line to write, with its arrow. While one writes in it the field is
    as dark as the rest of the page's boxes, to be read, and ringed: that is
    all the focus shows */
@@ -774,8 +824,8 @@ button:focus-visible, .village-canvas:focus-visible {
     background: var(--accent);
 }
 
-/* Nothing written yet: nothing to send */
-.village-chat-form input:placeholder-shown + .village-chat-send {
+/* Nothing written yet, and no picture above: nothing to send */
+.village-chat-held[hidden] + .village-chat-form input:placeholder-shown + .village-chat-send {
     opacity: 0.35;
     pointer-events: none;
 }

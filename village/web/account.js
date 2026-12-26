@@ -12,7 +12,8 @@
  *     of the requests made through `ask` below, and nowhere else: not into
  *     an address, a log, or anything the page keeps or shows. Those requests
  *     are: who am I, a member's profile and picture, the rooms of the maps
- *     (rooms.js) and the pictures sent there, and `openId`
+ *     (rooms.js), the pictures sent there and those the member sends, and
+ *     `openId`
  *   - never goes to the village's own server (live.js). That one is shown a
  *     token of another kind, which the homeserver makes for this and which
  *     proves a name and opens nothing (`openId`)
@@ -35,10 +36,12 @@ export const NAME_LENGTH = 32;
 const ANSWER_MS = 10000;        // who am I and my profile, together
 const PICTURE_MS = 15000;
 const PICTURE_BYTES = 1 << 20;  // a thumbnail of 96 pixels is a few thousand
-const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+/** The kinds of picture drawn here, and sent from here. */
+export const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const PICTURE_SIZE = 96;        // a size every Synapse has ready, cropped square
 const ORIGINAL_MS = 60000;      // a picture as it was sent
 const ORIGINAL_BYTES = 32 << 20;
+const UPLOAD_MS = 300000;       // 20 MB at half a megabit a second
 
 const USER_ID = /^@[^\s:]+:[^\s]+$/u;
 const TOKEN = /^[\x21-\x7e]+$/;   // what a header can carry
@@ -257,6 +260,31 @@ export async function call(session, path, { method = "GET", body, wait = ANSWER_
         return { status: response.status, body: isObject(answer) ? answer : null };
     } catch {
         return { status: 0, body: null };
+    }
+}
+
+/**
+ * Hands a picture to the homeserver, for a message to carry: { mxc }, or
+ * { why }: large (with `most`, the bytes it takes, when it says), forbidden,
+ * slow, refused, unreachable, or stopped, by `signal`. Never fails.
+ */
+export async function upload(session, blob, name, { signal, wait = UPLOAD_MS } = {}) {
+    // Asked first: one too large is told at once, not after minutes on the way
+    const { status, body } = await call(session, "v1/media/config");
+    const most = status === 200 ? body?.["m.upload.size"] : null;
+    if (Number.isFinite(most) && blob.size > most) return { why: "large", most };
+    try {
+        const response = await ask(session, `${session.homeserver}/_matrix/media/v3/upload?filename=${encodeURIComponent(name)}`, {
+            method: "POST",
+            cache: "no-store",
+            signal: AbortSignal.any([AbortSignal.timeout(wait), ...(signal ? [signal] : [])]),
+            body: blob,     // which says its own kind
+        });
+        if (!response.ok) return { why: { 403: "forbidden", 413: "large", 429: "slow" }[response.status] ?? "refused" };
+        const mxc = (await response.json())?.content_uri;
+        return typeof mxc === "string" && MXC.test(mxc) ? { mxc } : { why: "refused" };
+    } catch {
+        return { why: signal?.aborted ? "stopped" : "unreachable" };
     }
 }
 

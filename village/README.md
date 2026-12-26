@@ -65,7 +65,7 @@ the only part replaced here.
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
 | `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from. And three the engine asks: `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from. And three the engine asks: `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, has the lines a page shows said aloud, and keeps the furniture. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
@@ -427,6 +427,22 @@ are drawn, up to 32 MB. One the homeserver does not hand out, or of an
 encrypted room, is named. The small one is what shows above the head of
 whoever sent it as well: nothing more is asked for. Aloud, a picture stays the
 words that name it.
+
+A picture pasted on the page (`web/clipboard.js`), from the map or in the
+line's box, waits above that box with its name and a cross to take it off.
+Nothing leaves the page before the line is sent, with Enter or the arrow, with
+words or without. Then the picture is handed to the homeserver, as the member,
+and the message is an ordinary picture of the room, its words in `body` and its
+name in `filename`. The cross stops one on its way. One that did not go stays
+there, with the words, to be sent again. It goes to the room it was sent from,
+even if the member has walked out since.
+
+One picture at a time, PNG, JPEG, GIF or WebP, no larger than the homeserver
+says it takes (20 MB here), which is asked before it is sent. It goes as it
+is: what a photo's file says of where it was taken goes with it. A picture
+often comes with words: the address of the page it is from, or its path, are
+left out, and any other words win over it, so that the cells of a spreadsheet
+are pasted as text.
 
 A link and a picture are the only parts of the log that take a click, the
 rest goes to the map, and neither moves the player nor takes the keys from
@@ -1305,6 +1321,27 @@ With the commit `build.py` names, in the browser of the test harness
     key press moves the guest.
   - Not tried: what a member's page there draws above a head, and a real
     phone.
+- **Pictures pasted**, the same day, in the local copy of the stack.
+  - `clipboard.js`, what `account.js` asks to hand a picture over and the
+    message `rooms.js` writes, under Node: 58 checks (words beside a picture,
+    other kinds of files, names, a picture too large, a redirect, each
+    refusal...). Each of 36 copies with one rule broken fails them.
+  - In Chromium, as a member, with the browser's own clipboard and Ctrl+V:
+    from the map and from the line's box, sent with words, without, with
+    Enter and with the arrow. It shows in the log and above the head, and
+    the homeserver keeps it with its words, its name and its size. Text and
+    cells of a spreadsheet stay text. A PDF, an SVG, a text file called a
+    picture and one of 23 MB are told and not sent, the words kept. One
+    stopped on its way leaves nothing in the room. A line written meanwhile
+    goes before it. Sent on the doorstep, it is in the room of the map left.
+    When the message is refused, sending again does not hand the picture over
+    twice. The walk gives its 305 results, and the policy refuses nothing.
+  - On a page as large as a phone's, sent with the arrow, the paste made by a
+    script. In LibreWolf 162, as a member, with Ctrl+V: as in Chromium.
+  - Not tried: a real phone, whose keyboard may not paste a picture in a line
+    of text, a picture copied from another program, and what Discord shows of
+    one. The bridge's source sends the words as the message and the name as
+    the file's.
 - **Links**, the same day, in the local copy of the stack, whose Synapse is
   the version of the site's.
   - `live.py` against a stand-in homeserver, 64 checks: who is a manager, by
