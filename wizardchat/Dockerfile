@@ -8,9 +8,9 @@ ARG WIZARDCHAT=registry.gitlab.com/wizardchat/wizardchat:v26.12.11@sha256:1c4834
 FROM ${WIZARDCHAT} AS upstream
 
 FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a AS changed
-# The other apps on the same origin: Element and the join page. Also in
-# caddy/Caddyfile
-ARG OTHERS="/old /join"
+# The other apps on the same origin: Element, the join page and the village.
+# Also in caddy/Caddyfile
+ARG OTHERS="/old /join /village"
 COPY --from=upstream /usr/share/nginx/html /html
 COPY origin.py hooks.py /
 COPY forum-view.js /html/forum-view.js

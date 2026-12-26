@@ -89,6 +89,15 @@ chat.gocosmos.org {
 	handle /forum-api/* {
 		reverse_proxy forum:8090
 	}
+	# The village (village/README.md): a 2D world the members walk in, a
+	# static page from a container of its own. That container also sets
+	# what the page may load and talk to: it reads WizardChat's session to
+	# know who walks. WizardChat's service worker leaves its windows alone
+	# (wizardchat/Dockerfile)
+	redir /village /village/ 308
+	handle /village/* {
+		reverse_proxy village:8080
+	}
 	# Element plugins (element/modules). Element's image lists them in its
 	# config.json as /modules/<name>/index.js, from the root of the site
 	# whatever path Element is served at. Revalidate, so a deploy reaches

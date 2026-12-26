@@ -21,10 +21,11 @@ two changes, both made when the image is built:
 
 - `hooks.py` adds the forum view (next section).
 - `origin.py` changes one place of the service worker. WizardChat expects a
-  domain to itself, and here it shares one with Element at `/old` and the
-  join page at `/join`. On a click on a notification, the worker hands the
-  room to the first window of the site, which can be Element's: it now skips
-  the windows under those two paths. Its scope still covers them. That costs
+  domain to itself, and here it shares one with Element at `/old`, the join
+  page at `/join` and the village at `/village`. On a click on a
+  notification, the worker hands the room to the first window of the site,
+  which can be Element's: it now skips the windows under those three paths
+  (`OTHERS` in `Dockerfile`). Its scope still covers them. That costs
   nothing while it only shows notifications, and `origin.py` refuses a
   version whose worker answers requests or keeps copies of files.
 

@@ -55,6 +55,13 @@ jobs:
             # then fails, because that container is not this commit.
             docker compose build -q bridge \
               || echo "::warning::bridge: the build failed, the previous image keeps running"
+            # The village is a page built from the source of Valour and from
+            # the artwork, which git does not carry (village/README.md):
+            # only where its profile is on. Same rule as the two above.
+            if docker compose config --services | grep -qx village; then
+              docker compose build -q village \
+                || echo "::warning::village: the build failed, the previous image keeps running"
+            fi
             docker compose up -d --remove-orphans
             # compose only recreates on image/compose changes; bind-mounted
             # config edits need a manual refresh (git replaces file inodes).
@@ -87,6 +94,17 @@ jobs:
             esac
             if [ -z "$(docker compose ps -q --status running bridge)" ]; then
               echo "::error::bridge: not running"; failed=1
+            fi
+            # The village, where its profile is on, must run and be the
+            # build of this commit: its image keeps the name id.sh gives
+            # to the files it was built from
+            if docker compose config --services | grep -qx village; then
+              want="$(sh village/id.sh)"
+              got="$(docker compose exec -T village cat /village.id || true)"
+              echo "village: $got"
+              if [ -z "$got" ] || [ "$got" != "$want" ]; then
+                echo "::error::village: not the build of this commit, which is $want"; failed=1
+              fi
             fi
             curl -fsS http://127.0.0.1:8008/health >/dev/null && echo "synapse: OK" || failed=1
             [ -z "${failed:-}" ]

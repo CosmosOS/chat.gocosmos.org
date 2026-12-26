@@ -103,6 +103,32 @@ services:
       timeout: 5s
       retries: 3
 
+  village:
+    <<: *hardening
+    # The village (village/README.md): Valour's 2D world as a static page,
+    # which Caddy serves at /village/ of the chat site. Built from Valour's
+    # source at a pinned commit and from the artwork, which is bought and
+    # stays out of git: village/art, put on the server by hand. Only started
+    # with COMPOSE_PROFILES including "village", once that directory is
+    # there. After a change in village/: `docker compose build village`
+    # before `up`. No `image:` name: compose would look for it on a
+    # registry first
+    profiles: [village]
+    build: ./village
+    cap_drop: [ALL]
+    # As for the caddy service: its binary does not start without this one
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    tmpfs: [/tmp, /data, /config]
+    networks: [frontend]
+    mem_limit: 128m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/village/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
   synapse:
     <<: *hardening
     image: matrixdotorg/synapse:v1.167.1@sha256:7349ce7195d8154b9aa1ba683cbae695d94b8eae172819bd3b372b94f2eb0550
