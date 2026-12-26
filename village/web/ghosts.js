@@ -9,10 +9,10 @@
  * line in a bubble as anyone on the map would, and fades a while after its
  * last one.
  *
- * Not Valour's, whose village only shows who is in it. There a member is a
- * round token with their picture in it, not a figure of the artwork: so a
- * ghost is that token under a sheet, as wide, drawn by the same means, with
- * the picture for a face, or two eyes when they have none. The engine asks
+ * Not Valour's, whose village only shows who is in it. A ghost is as big as
+ * a member's token and drawn in pixels, those of the artwork around it: a
+ * sheet with the picture of whoever it is of for a face, or two eyes when
+ * they have none. The engine asks
  * here twice (build.py): to draw the ghosts, after the world and before what
  * is said, and for where one is, when it has a bubble to put above it.
  *
@@ -40,11 +40,10 @@ const SPEED = 2.2;              // tiles a second, on its way somewhere
 const HOVER_MS = [600, 2200];   // how long it stays where it arrived
 const SEEN_THROUGH = 0.9;       // a little of the world shows through it
 // As the engine draws a member (drawCharacter): the middle of the token in
-// its tile, and its radius, in tiles
-const MIDDLE_X = 0.5, MIDDLE_Y = 0.35, RADIUS = 0.36;
-// Of a ghost, in radiuses: from its middle to the hem, its picture, and how
-// far the hem is left behind at full speed
-const HEM = 1.3, FACE = 0.7, TRAIL = 0.4;
+// its tile, in tiles
+const MIDDLE_X = 0.5, MIDDLE_Y = 0.35;
+/** Pixels of the artwork in a tile. */
+const GRID = 16;
 
 const ghosts = new Map();       // user id -> ghost
 
@@ -234,76 +233,152 @@ export function ghostAt(id, map, now = performance.now()) {
     return { x: ghost.x, y: ghost.y };
 }
 
-/** The outline of a sheet over a head: a dome, two sides, a hem of three folds that floats behind. */
-function sheet(ctx, x, y, r, trail, now, beat) {
-    const hem = y + r * HEM, wide = r * 1.06;
-    ctx.beginPath();
-    ctx.moveTo(x - r, y);
-    ctx.arc(x, y, r, Math.PI, 0);
-    ctx.quadraticCurveTo(x + r * 1.02, y + r * 0.7, x + wide - trail, hem);
-    for (let fold = 0; fold < 3; fold++) {
-        const from = x + wide - trail - fold * wide * 2 / 3, to = from - wide * 2 / 3;
-        const low = hem + r * (0.42 + 0.16 * Math.sin(now / 230 + fold * 2.1 + beat));
-        // Up to the next fold, but for the last, which ends at the other side
-        ctx.quadraticCurveTo((from + to) / 2 + trail * 0.2, low, to, hem - (fold < 2 ? r * 0.1 : 0));
+/**
+ * A ghost, pixel by pixel, on the grid of the artwork (16 to a tile) and in
+ * its colours. Drawn for this village: the packs' own ghosts are half as big
+ * again and have no place for a face. `o` is the outline, `w` to `d` the
+ * sheet from its lit side to its shade; the hem under these rows is hem()'s.
+ */
+const HEAD = [
+    "....ooooo....",
+    "..oowwwwwoo..",
+    ".owwwwwwwwlo.",
+    ".owwwwwwwllo.",
+    "owwwwwwwwwllo",
+    "owwwwwwwwlllo",
+    "owwwwwwwwlllo",
+    "owwwwwwwllllo",
+    "owwwwwwllllmo",
+    "owwwwwlllllmo",
+    "owwwwllllllmo",
+    "owwlllllllmmo",
+    "olllllllmmmmo",
+];
+const COLORS = { o: "#46465e", w: "#f7f4fb", l: "#ddd6ea", m: "#c0b8d6", d: "#a29fc4", e: "#2f2f45", g: "#ffffff", c: "#eea5b8" };
+/** Of the sprite: its size, and where the middle of its head is. */
+export const WIDE = 13, HIGH = 16, HEAD_X = 6.5, HEAD_Y = 6.5;
+/** The round window of a face: its first row, and the columns of each row. */
+const WINDOW_TOP = 3, WINDOW = [[4, 9], [3, 10], [2, 11], [2, 11], [2, 11], [2, 11], [2, 11], [3, 10], [4, 9]];
+/** The pixels a picture is shown in, each way. */
+const FACE = 18;
+const smaller = new WeakMap();  // picture -> itself in that many
+/** How far down each column of the hem reaches, a fold every four: it runs along the hem. */
+const FOLDS = [2, 2, 1, 0];
+export const HEM_FRAMES = FOLDS.length;
+
+/** The rows of a ghost, with the hem of frame `frame`. */
+function rowsOf(frame) {
+    const from = HEAD.length;
+    const reach = (column) => column < 0 || column >= WIDE ? -1 : from + FOLDS[(column + frame) % FOLDS.length];
+    const rows = [...HEAD];
+    for (let row = from; row < HIGH; row++) {
+        let line = "";
+        for (let column = 0; column < WIDE; column++) {
+            const low = reach(column);
+            const edge = row === low || row > reach(column - 1) || row > reach(column + 1);
+            line += row > low ? "." : edge ? "o" : column > 8 ? "d" : "m";
+        }
+        rows.push(line);
     }
-    ctx.quadraticCurveTo(x - r * 1.02, y + r * 0.7, x - r, y);
-    ctx.closePath();
+    return rows;
 }
 
-function drawEyes(ctx, x, y, r, way, talking, now, beat) {
-    if (way === UP) {
-        return;
-    }
-    const turned = way === RIGHT ? r * 0.3 : way === LEFT ? -r * 0.3 : 0;
-    const shut = (now + beat * 97) % 3900 < 130;
-    ctx.fillStyle = "#37324f";
-    for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.ellipse(x + turned + side * r * 0.33, y - r * 0.02, r * 0.12, shut ? r * 0.03 : r * 0.19, 0, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    ctx.beginPath();
-    ctx.ellipse(x + turned, y + r * 0.42, r * 0.11, r * (talking ? 0.09 + 0.07 * Math.sin(now / 90) : 0.05), 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "rgba(240, 130, 160, 0.45)";
-    for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.ellipse(x + turned * 0.6 + side * r * 0.58, y + r * 0.27, r * 0.13, r * 0.08, 0, 0, Math.PI * 2);
-        ctx.fill();
+const SPRITES = FOLDS.map((_, frame) => rowsOf(frame));
+
+/** How many pixels of the artwork a row is left behind: the hem floats after the head. */
+function left(row, trail) {
+    return row < 11 ? 0 : Math.round(trail * (row < 13 ? 1 : 2));
+}
+
+/**
+ * Draws one ghost with the middle of its head at (x, y); `unit` is a pixel
+ * of the artwork on the screen, `ratio` the screen's own pixels in one of
+ * the canvas's. `picture` is that of whoever it is of, once loaded.
+ */
+export function drawGhost(ctx, x, y, unit, ratio, { picture = null, way = DOWN, trail = 0, talking = false, beat = 0 } = {}, now = 0) {
+    // From a whole pixel of the screen, so that its pixels do not swell and
+    // shrink as it flies; no gap between two, whatever the zoom
+    const originX = Math.round((x - HEAD_X * unit) * ratio), originY = Math.round((y - HEAD_Y * unit) * ratio);
+    const across = (column) => (originX + Math.round(column * unit * ratio)) / ratio;
+    const down = (row) => (originY + Math.round(row * unit * ratio)) / ratio;
+    const fill = (color, column, row, wide, high = 1) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(across(column), down(row), across(column + wide) - across(column), down(row + high) - down(row));
+    };
+    const rows = SPRITES[Math.floor(now / 170 + beat) % HEM_FRAMES];
+    rows.forEach((line, row) => {
+        const shift = -left(row, trail);
+        for (let column = 0; column < WIDE;) {
+            let end = column + 1;
+            while (end < WIDE && line[end] === line[column]) {
+                end++;
+            }
+            if (line[column] !== ".") {
+                fill(COLORS[line[column]], column + shift, row, end - column);
+            }
+            column = end;
+        }
+    });
+    if (picture) {
+        drawFace(ctx, picture, across, down);
+    } else if (way !== UP) {
+        drawEyes(fill, way, talking, now, beat);
     }
 }
 
 /**
- * Draws one ghost, the middle of its head at (x, y) and `r` its radius, as a
- * member's token. `picture` is that of whoever it is of, once loaded.
+ * A picture in few enough pixels to belong there, two for each of the
+ * artwork's: with one, nobody is recognised. Made once for each picture. The
+ * picture itself where there is no canvas to make it on.
  */
-export function drawGhost(ctx, x, y, r, { picture = null, way = DOWN, trail = 0, talking = false, beat = 0 } = {}, now = 0) {
-    const cloth = ctx.createLinearGradient(0, y - r, 0, y + r * (HEM + 0.4));
-    cloth.addColorStop(0, "#ffffff");
-    cloth.addColorStop(0.6, "#e9e8fb");
-    cloth.addColorStop(1, "#bfc0ec");
-    sheet(ctx, x, y, r, trail, now, beat);
-    ctx.fillStyle = cloth;
-    ctx.fill();
-    ctx.strokeStyle = "rgba(74, 70, 122, 0.75)";
-    ctx.lineWidth = Math.max(1, r * 0.09);
-    ctx.lineJoin = "round";
-    ctx.stroke();
-    if (!picture) {
-        drawEyes(ctx, x, y, r, way, talking, now, beat);
-        return;
+function inPixels(picture) {
+    const side = Math.min(picture.width, picture.height);
+    const square = [picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side];
+    if (typeof OffscreenCanvas === "undefined") {
+        return square;
     }
-    const face = r * FACE, top = y + r * 0.06;
+    let made = smaller.get(picture);
+    if (!made) {
+        made = new OffscreenCanvas(FACE, FACE);
+        const ctx = made.getContext("2d");
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        // Cut to a square, not squeezed into one, as on a token
+        ctx.drawImage(...square, 0, 0, FACE, FACE);
+        smaller.set(picture, made);
+    }
+    return [made, 0, 0, FACE, FACE];
+}
+
+function drawFace(ctx, picture, across, down) {
+    const bottom = WINDOW_TOP + WINDOW.length;
+    const first = Math.min(...WINDOW.map(([from]) => from)), last = Math.max(...WINDOW.map(([, to]) => to));
     ctx.save();
     ctx.beginPath();
-    ctx.arc(x, top, face, 0, Math.PI * 2);
-    ctx.closePath();
+    WINDOW.forEach(([from, to], n) => {
+        const top = down(WINDOW_TOP + n);
+        ctx.rect(across(from), top, across(to) - across(from), down(WINDOW_TOP + n + 1) - top);
+    });
     ctx.clip();
-    // Cut to a square, not squeezed into one, as on a token
-    const side = Math.min(picture.width, picture.height);
-    ctx.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, x - face, top - face, face * 2, face * 2);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(...inPixels(picture), across(first), down(WINDOW_TOP), across(last) - across(first), down(bottom) - down(WINDOW_TOP));
     ctx.restore();
+}
+
+function drawEyes(fill, way, talking, now, beat) {
+    const turned = way === RIGHT ? 1 : way === LEFT ? -1 : 0;
+    const shut = (now + beat * 97) % 3900 < 130;
+    for (const column of [3, 8]) {
+        if (shut) {
+            fill(COLORS.e, column + turned, 7, 2);
+        } else {
+            fill(COLORS.e, column + turned, 5, 2, 3);
+            fill(COLORS.g, column + turned, 5, 1);
+        }
+    }
+    fill(COLORS.c, 2 + turned, 8, 2);
+    fill(COLORS.c, 9 + turned, 8, 2);
+    fill(COLORS.e, 6 + turned, 9, 1, talking && Math.floor(now / 140) % 2 ? 2 : 1);
 }
 
 function drawName(ctx, name, centerX, y, px) {
@@ -357,17 +432,17 @@ export function drawGhosts(ctx, load, map, px, cameraX, cameraY, width, height, 
     }
     // The one further down is nearer: drawn last
     flying.sort((a, b) => a.y - b.y);
-    const r = RADIUS * px;
+    const unit = px / GRID, ratio = ctx.getTransform().a || 1;
     for (const ghost of flying) {
         const x = (ghost.x + MIDDLE_X) * px - cameraX, y = (ghost.y + MIDDLE_Y) * px - cameraY;
         const texture = ghost.picture ? load(ghost.picture) : null;
         ctx.save();
         ctx.globalAlpha = shown(ghost, now) * SEEN_THROUGH;
-        drawGhost(ctx, x, y, r, {
+        drawGhost(ctx, x, y, unit, ratio, {
             picture: texture?.loaded ? texture.image : null, way: facing(ghost, now), beat: ghost.beat,
-            trail: Math.max(-1, Math.min(1, ghost.vx / SPEED)) * r * TRAIL, talking: now < ghost.last + FACING_MS,
+            trail: Math.max(-1, Math.min(1, ghost.vx / SPEED)), talking: now < ghost.last + FACING_MS,
         }, now);
-        drawName(ctx, ghost.name, x, y + r * (HEM + 0.3), px);
+        drawName(ctx, ghost.name, x, y + (HIGH - HEAD_Y) * unit, px);
         ctx.restore();
     }
 }

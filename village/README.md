@@ -231,13 +231,13 @@ at again with each newer commit: once Valour changes them, ours go.
   seconds after its last line, or as soon as the one it is of walks onto the
   map. Eight at most: one more, and the one silent the longest leaves. Each
   page flies its own, so two members do not see a ghost at the same place,
-  and nothing is sent. It is drawn as a member is, not from the artwork: a
-  token's head at a token's place and as wide, under a sheet whose hem
-  floats behind, with the picture of whoever it is of for a face
-  (`live.js` asks the homeserver for it, as for those on the map), or two
-  eyes when they have none. The first one was a ghost of LimeZu's, a figure
-  twice as high as a member among round tokens: the packs have no smaller
-  one that can be read at that size.
+  and nothing is sent. It is as big as a member, its head at a token's
+  place, and drawn in pixels on the grid of the artwork, thirteen by
+  sixteen, a sheet whose hem floats behind. The sprite is this village's
+  own, written out in `ghosts.js`: the packs' ghosts are half as big again
+  and have no place for a face. The face is the picture of whoever it is of
+  (`live.js` asks the homeserver for it, as for those on the map), in 18
+  pixels by 18, or two eyes when they have none.
 
 ## Who the player is
 
@@ -1028,11 +1028,13 @@ With the commit `build.py` names, in the browser of the test harness
     nothing. In LibreWolf 162, as a guest: drawn, and a key press moves the
     guest. A member's page there was not tried.
 - **Ghosts**, the same day, in the local copy of the stack, then again once
-  they were drawn as members are.
-  - `ghosts.js` alone, under Node: 78 checks (when one comes, stays, fades
+  they had the size of a member and were drawn in pixels.
+  - `ghosts.js` alone, under Node: 96 checks (when one comes, stays, fades
     and leaves; where it may fly, two minutes of flight; which way it faces;
-    its head where a member's token would be and as wide, with and without a
-    picture), and each of 77 copies with one promise broken fails them.
+    its head where a member's token would be and as wide; every pixel on the
+    grid, an outline all around, no gap and no pixel drawn twice at five
+    zooms on four kinds of screen; with and without a picture), and each of
+    92 copies with one promise broken fails them.
   - `build.py` refuses a `ghosts.js` that lacks what the engine asks, and
     three ways an upstream change would break the rules.
   - In Chromium, as a member: none for the history of a room nor for one's
@@ -1044,7 +1046,7 @@ With the commit `build.py` names, in the browser of the test harness
     commons behind, and a line in that house's room brings one inside its
     walls.
   - With eight ghosts a picture takes the time it takes with none (16.7 ms,
-    the screen's pace). On a phone of 390 the ghost stays above the log.
+    the screen's pace, on a screen of 1.25). On a phone of 390 the ghost stays above the log.
     The walk gives its 305 results with ghosts about, and the policy refuses
     nothing.
   - In LibreWolf 162, as a member: drawn as in Chromium, flying, nothing
