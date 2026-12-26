@@ -35,14 +35,27 @@ index fb7f741..ab8dcf7 100644
  		reactionMXC := node.portal.getEmojiMXCByDiscordID(strconv.FormatInt(node.id, 10), node.name, node.animated)
  		if !reactionMXC.IsEmpty() {
 diff --git a/main.go b/main.go
-index e11aca3..2434ffa 100644
+index e11aca3..1930f1d 100644
 --- a/main.go
 +++ b/main.go
-@@ -102,6 +102,7 @@ func (br *DiscordBridge) Init() {
+@@ -102,6 +102,8 @@ func (br *DiscordBridge) Init() {
  
  	br.DB = database.New(br.Bridge.DB, br.Log.Sub("Database"))
  	discordLog = br.ZLog.With().Str("component", "discordgo").Logger()
 +	br.installLinkConversion()
++	br.installNamesakeMentions()
  }
  
  func (br *DiscordBridge) Start() {
+diff --git a/portal_convert.go b/portal_convert.go
+index d466511..e0368ca 100644
+--- a/portal_convert.go
++++ b/portal_convert.go
+@@ -667,6 +667,7 @@ func (portal *Portal) convertDiscordMentions(msg *discordgo.Message, syncGhosts
+ 		} else {
+ 			matrixMentions.UserIDs = append(matrixMentions.UserIDs, puppet.MXID)
+ 		}
++		matrixMentions.UserIDs = append(matrixMentions.UserIDs, portal.namesakeAccounts(mention)...)
+ 	}
+ 	slices.Sort(matrixMentions.UserIDs)
+ 	matrixMentions.UserIDs = slices.Compact(matrixMentions.UserIDs)

@@ -1,9 +1,11 @@
 # The Discord bridge (mautrix-discord)
 
 The bridge is [mautrix-discord](https://github.com/mautrix/discord), built
-from upstream's source at a pinned commit with one thing added: a link to a
+from upstream's source at a pinned commit with two things added: a link to a
 channel or to a message points to the other side once it has crossed the
-bridge. `Dockerfile` does the build, on the VPS, at each deploy.
+bridge, and a mention reaches someone on both sides when they have an account
+on each under the same name. `Dockerfile` does the build, on the VPS, at each
+deploy.
 
 ## Links across the bridge
 
@@ -43,9 +45,9 @@ How it is built:
 
 - `links.go` is the whole feature, and `links_test.go` its tests. Both are
   copied into upstream's source.
-- `links.patch` adds the four calls upstream's own files need (one in
-  `main.go`, two in `formatter.go`, one in `formatter_tag.go`). When
-  upstream changes one of those places the patch stops applying and the
+- `upstream.patch` adds the calls upstream's own files need, four for the
+  links (one in `main.go`, two in `formatter.go`, one in `formatter_tag.go`).
+  When upstream changes one of those places the patch stops applying and the
   build fails: nothing is deployed and the image that was running stays.
 - Channels, threads and messages are looked up in the bridge's own database.
   Forum posts are not this bridge's (`forum/forum.py` mirrors them), so for
@@ -66,20 +68,94 @@ How it is built:
   changes how goldmark cuts every text, with or without a link in it: an
   HTML entity then stays undecoded now and then.
 
+## Mentions across the bridge
+
+Many members have an account on each side under the same name: the
+onboarding daemon names a Matrix account after its owner's Discord username
+(`onboarding/onboard.py`), and other accounts carry the username of a
+Discord member as well. Upstream only knows that two accounts are one person when that
+person has logged in to the bridge, which nobody does here: Matrix messages
+go out through a webhook. A mention therefore reached the side it was
+written on and not the other.
+
+This build takes an account of this homeserver and a Discord user for the
+same person when the account's name is the Discord username, character for
+character: `@zarlo:gocosmos.org` and the Discord user `zarlo`.
+
+| Written on | What | Arrives as |
+|---|---|---|
+| Discord | a mention of a user | the pill of the user's ghost, as before. The Matrix account of that name is notified too, when it is in the room |
+| Matrix | a mention of an account whose name a member of the Discord server has | a Discord mention of that member, who is notified. It was the account's display name, as text |
+
+What stays as it was:
+
+- A mention of someone who has no account of that name on the other side, of
+  a bot, or of an account of another homeserver.
+- Matrix to Discord, the member has to be in the Discord server now, under
+  that username now: Discord is asked. Someone who left, or who changed their
+  Discord username, is written by display name again.
+- A pill that the message does not list in `m.mentions` is text, not a
+  mention. That is upstream's rule for ghosts, kept here. So is the quote some
+  clients repeat above a reply.
+- A reply notifies as it did. Only a mention is matched.
+- Forum posts: the forum mirror writes mentions as text in both directions
+  and notifies nobody (`forum/forum.py`).
+
+Two things to know:
+
+- The same name is not proof of the same person, and `onboard.py` says so
+  too: a name that is free can be taken at `/join` by anyone. Nothing here
+  needs the proof. A mention only notifies, and whoever can mention an
+  account could already mention the Discord user through their ghost.
+- Someone on both sides is now notified on both for one mention. Each side's
+  own notification settings decide what that means for them.
+
+How it is built:
+
+- `mentions.go` is the whole feature, and `mentions_test.go` its tests.
+  `upstream.patch` adds its two calls: one in `main.go`, one in
+  `portal_convert.go`, where upstream lists who a Discord message mentions.
+- `COSMOS_NAMESAKE_MENTIONS: "on"` in `compose.yml` turns it on. Any other
+  value leaves mentions as upstream handles them, and the bridge's log says
+  which at each start, under the component `cosmos mentions`.
+- Discord to Matrix, nothing is asked of anyone. The username comes with the
+  mention, in Discord's own message, and whether the account is in the room
+  is read in the bridge's record of the rooms' members, the one upstream
+  already uses to name the sender of a relayed message. The text of the
+  message is upstream's: only `m.mentions` grows.
+- Matrix to Discord, the bridge asks Discord for the member with that
+  username (`GET /guilds/{id}/members/search`, as the bot) and takes an exact
+  match only, never a bot. The account has to be in the room as well.
+- A channel's messages, in both directions, wait for that question, so what
+  it can cost is bounded. An answer is remembered for 5 minutes. A message
+  waits 2 seconds at most, whatever keeps Discord's client. Once a question
+  has failed, or the questions of 30 seconds have waited more than 1 second
+  together, Discord is not asked for 30 seconds and mentions are upstream's
+  meanwhile. That keeps the bridge far below Discord's limit for this
+  search, 10 in 10 seconds.
+- A lookup never costs a message. One that fails leaves the mention as
+  upstream writes it and logs a line.
+
 mautrix-discord is under the AGPL. The source of what runs here is upstream's
-commit named in `Dockerfile` plus `links.go` and `links.patch`.
+commit named in `Dockerfile` plus the `.go` files and `upstream.patch` of
+this directory.
 
 ### Tests
 
-- The build runs upstream's tests and `links_test.go` before it compiles
-  (`go test` in `Dockerfile`), then starts the binary once in the final
-  image. A failure stops the build. Two of the tests build texts by the
-  thousand around addresses, 20,000 on their way to Discord and 30,000 on
-  their way to Matrix, and check that the result is upstream's own with the
-  addresses replaced and nothing else. The first guards the text after a
-  pasted address (upstream's link pattern runs through line breaks, so what
-  it takes for one link can hold the next line), the second the rendering
-  of text that has no link in it.
+- The build runs upstream's tests, `links_test.go` and `mentions_test.go`
+  before it compiles (`go test` in `Dockerfile`), then starts the binary
+  once in the final image. A failure stops the build. Two of the link tests
+  build texts by the thousand around addresses, 20,000 on their way to
+  Discord and 30,000 on their way to Matrix, and check that the result is
+  upstream's own with the addresses replaced and nothing else. The first
+  guards the text after a pasted address (upstream's link pattern runs
+  through line breaks, so what it takes for one link can hold the next
+  line), the second the rendering of text that has no link in it.
+- The mention tests go through upstream's own functions on a bridge that has
+  a database, a config and a state store and nothing else. One builds 4,000
+  messages of pills and text and checks that each is upstream's own with the
+  mentions of namesakes put in, the list of who is notified included. Another
+  asks a server that answers like Discord's member search.
 - `python3 -I bridge/forum-link-test.py forum/forum.py`, from the root of the
   repository, checks the mirror's side of `GET /link` on a made-up forum.
 - Both sides together: add `--serve` to that command, then run
@@ -87,7 +163,8 @@ commit named in `Dockerfile` plus `links.go` and `links.patch`.
   in a checkout of upstream with the patch and both Go files in place. The
   bridge's code then asks the mirror's real handler.
 - No test sends a real Discord message. After a deploy that changes this
-  directory, read one converted link in a bridged room, in each direction.
+  directory, read one converted link in a bridged room, in each direction,
+  and have someone who is on both sides mentioned on each.
 
 ### Upgrading
 
@@ -102,23 +179,24 @@ commit named in `Dockerfile` plus `links.go` and `links.patch`.
    the database schema cannot be undone by putting the old image back: dump
    the `mautrix_discord` database first.
 3. `docker build bridge` (or `podman build`) on your machine. If
-   `links.patch` no longer applies, make the four calls again in upstream's
+   `upstream.patch` no longer applies, make its calls again in upstream's
    new files and write the patch again with `git diff`.
 4. Push. The deploy builds the image on the VPS (about a minute and a half
    when nothing is cached, most of it the tests) and restarts the bridge,
    which takes a few seconds. Each start uses one of the bot's 1000 gateway
    session starts a day.
 5. `docker compose exec bridge /usr/bin/mautrix-discord --version` names the
-   version, upstream's commit and, after `links`, the first 12 digits of
-   `cat bridge/links.go bridge/links.patch | sha256sum`. The deploy's health
-   check compares it with the repository and fails when they differ or when
-   the bridge is not running: a build that fails is only a warning of the
-   deploy step, and the container that was running stays. The bridge's log
-   has `Channel and message links are converted` once per start.
+   version, upstream's commit and, after `Cosmos build`, what `sh
+   bridge/id.sh` prints: 12 digits that name the files of this directory the
+   image was built from. The deploy's health check compares the two and
+   fails when they differ or when the bridge is not running: a build that
+   fails is only a warning of the deploy step, and the container that was
+   running stays. The bridge's log has `Channel and message links are
+   converted` once per start, and a line of the component `cosmos mentions`.
 
 Upstream is rewriting the bridge (their `megadiscord` branch), with the
 message formatter moved to `pkg/msgconv`. When that is released, `links.go`
-has to be ported rather than patched in.
+and `mentions.go` have to be ported rather than patched in.
 
 ## Setup
 

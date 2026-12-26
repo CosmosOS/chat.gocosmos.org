@@ -28,7 +28,7 @@ OWASP Docker Top 10.
 | WizardChat | built from `registry.gitlab.com/wizardchat/wizardchat` | Web client at the root of the chat site, separate origin from Synapse; the official image with the forum view added (`wizardchat/README.md`) |
 | Element | `vectorim/element-web` | Second web client at `/old`, same accounts and rooms |
 | PostgreSQL | `postgres:17` | Databases for Synapse and the bridge, internal network only |
-| mautrix-discord | built from `dock.mau.dev/mautrix/discord` | Discord ↔ Matrix bridge (relay mode via webhooks); upstream's source with channel and message links converted to the other side (`bridge/README.md`) |
+| mautrix-discord | built from `dock.mau.dev/mautrix/discord` | Discord ↔ Matrix bridge (relay mode via webhooks); upstream's source with channel and message links converted to the other side, and mentions that reach someone on both when they have the same name on each (`bridge/README.md`) |
 | Onboarding | `python:3.13-slim` | Discord reaction → auto-created Matrix account (`onboarding/onboard.py`) |
 | Join page | `python:3.13-slim` | Public signup at `/join` behind a self-hosted ALTCHA captcha (`join/join.py`) |
 | Forum mirror | `python:3.13-slim` | Discord forum channels as an index room of post cards plus one room per post, replies and `!post` both ways, plus the API behind Element's forum view (`forum/forum.py`) |

@@ -3,6 +3,6 @@
 # never reach a build.
 *
 !Dockerfile
-!links.go
-!links_test.go
-!links.patch
+!id.sh
+!*.go
+!*.patch

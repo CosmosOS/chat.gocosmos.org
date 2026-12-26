@@ -16,7 +16,7 @@
 
 // This file is not part of upstream mautrix-discord. The build of
 // https://github.com/CosmosOS/chat.gocosmos.org (bridge/) adds it, with the
-// four calls that links.patch puts into upstream's files.
+// calls that upstream.patch puts into upstream's files.
 //
 // Channel and message links that cross the bridge point to the other side.
 //

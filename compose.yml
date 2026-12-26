@@ -399,14 +399,19 @@ services:
   bridge:
     <<: *hardening
     # mautrix-discord, built from upstream's source with channel and message
-    # links converted to the other side (bridge/README.md). After a change
-    # in bridge/: `docker compose build bridge` before `up`.
+    # links converted to the other side, and mentions that reach someone on
+    # both (bridge/README.md). After a change in bridge/:
+    # `docker compose build bridge` before `up`.
     # No `image:` name: compose would look for it on a registry first
     build: ./bridge
     environment:
       # Forum posts are not this bridge's: the forum mirror tells it which
       # room a post is, so links to posts are converted too (forum/forum.py)
       COSMOS_FORUM_LINKS_URL: http://forum:8090
+      # Someone who has an account on both sides under the same name is
+      # mentioned on both (bridge/README.md, "Mentions across the bridge").
+      # Anything but "on" leaves mentions as upstream handles them.
+      COSMOS_NAMESAKE_MENTIONS: "on"
     cap_drop: [ALL]
     cap_add: [CHOWN, SETGID, SETUID]
     read_only: true
