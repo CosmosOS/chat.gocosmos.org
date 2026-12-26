@@ -12,8 +12,9 @@
  *   rooms.js     the Matrix room said on each map, read and written as the member
  *   voice.js     the call of the map, which the engine plays from where each one stands
  *   speech.js    the lines of the room, said aloud
+ *   ghosts.js    who speaks in the room without standing on the map, flying over it
  *
- * A guest walks alone: the last four need a member.
+ * A guest walks alone: the last five need a member.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -23,6 +24,7 @@ import { goLive } from "./live.js";
 import { bubble, watchRoom } from "./rooms.js";
 import { makeVoice } from "./voice.js";
 import { makeSpeech, TOGETHER } from "./speech.js";
+import * as ghosts from "./ghosts.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -247,6 +249,8 @@ async function start() {
         room = null;
         notice = "";
         chat.log.replaceChildren();
+        // The ghosts were of the room that is left
+        ghosts.clear();
         if (entry) {
             const mine = room = { id: entry.room, name: entry.name || "", state: "loading", watch: null };
             mine.watch = watchRoom(session, entry.room, {
@@ -255,17 +259,23 @@ async function start() {
                 on: {
                     lines(list, fresh) {
                         if (room !== mine) return;
+                        // Of what came at once the last ones are said aloud
+                        // and bring a ghost, not a page of them
+                        const last = fresh ? list.slice(-TOGETHER) : [];
                         for (const said of list) {
                             addLine(said);
-                            // Above the head of whoever said it, when they
-                            // stand on this map. The others' lines are in
-                            // the log only
-                            if (fresh && (said.mine || live?.has(said.sender))) engine.pushBubble(said.sender, bubble(said.text), said.id);
+                            if (!fresh) continue;
+                            // Above the head of whoever said it. They stand
+                            // on this map, or they wrote from the chat and
+                            // come as a ghost
+                            const here = said.mine || live?.has(said.sender);
+                            if (!here && !last.includes(said)) continue;
+                            if (!here) ghosts.haunt(said.sender, said.name, view.mapId);
+                            engine.pushBubble(said.sender, bubble(said.text), said.id);
                         }
-                        // Said aloud, the member's own too: the last ones
-                        // of what came at once, not a page of them
-                        if (fresh && view.speech.offered) {
-                            for (const said of list.slice(-TOGETHER)) speech?.say(said.sender, said.text);
+                        // Said aloud, the member's own too
+                        if (view.speech.offered) {
+                            for (const said of last) speech?.say(said.sender, said.text);
                         }
                         drawChat();
                     },
@@ -424,6 +434,8 @@ async function start() {
                     drawPlace();
                 },
                 people(list) {
+                    // Whoever walked onto the map is no longer a ghost on it
+                    for (const person of list) ghosts.leave(person.userId);
                     engine.setPresences(list);
                     view.people = list.length;
                     drawMap();
@@ -499,7 +511,7 @@ async function start() {
     Object.assign(view, { mapId: scene.startingMapId, x: me?.x ?? null, y: me?.y ?? null });
     drawMap();
     // What a test reads; the engine joins it once it runs
-    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view };
+    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts };
 
     // The scene as built has a guest for player. A member takes their own
     // id, name and picture: the engine reads all three from `me` each time

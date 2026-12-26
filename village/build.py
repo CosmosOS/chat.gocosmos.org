@@ -15,9 +15,11 @@ named below, with three changes:
   - two things it did that showed on the page: a member on the porch of a
     house was drawn behind the house, and a browser that only claims touch
     points got the joystick of a touch screen
-  - two things it does not do: a picture the atlas has frames of is drawn
-    from the frame of the moment, so the fountain's water moves, and trees
-    and bushes lean with the wind (web/wind.js; all in RULES)
+  - three things it does not do: a picture the atlas has frames of is drawn
+    from the frame of the moment, so the fountain's water moves; trees and
+    bushes lean with the wind (web/wind.js); and whoever speaks in the room
+    of a map without standing on it flies over it as a ghost, with what
+    they say above them (web/ghosts.js; all in RULES)
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py), the tileset's definitions, and the
@@ -37,7 +39,9 @@ An art dir holds the atlas packed from packs bought for this site:
                            "frames": the pictures that move, when art.py
                            put their frames in the atlas: for each, where
                            the first is, how many, how far apart (in
-                           tiles) and how long each is shown (ms)}
+                           tiles) and how long each is shown (ms),
+                           "ghost": where art.py put the ghost's frames
+                           (GHOST below)}
 
 It stays out of the repository. The build serves the atlas as Valour does, as
 a `.vtex.bin` the engine decodes, so the readable picture is not a file of the
@@ -126,11 +130,13 @@ RULES = {
         r" \|\| \(navigator\.maxTouchPoints \?\? 0\) > 0", "", 2),
     # loadTilesetsForScene: what the engine keeps of a manifest. Ours may say
     # which pictures have frames in the atlas (`frames`, written below from
-    # the art dir) and which sway (`sway`, from SWAYING). Valour's has
-    # neither: nothing of its village moves
+    # the art dir), which sway (`sway`, from SWAYING) and where the ghost's
+    # frames are (`ghost`, from the art dir too). Valour's has none of them:
+    # nothing of its village moves, and only who is in it is drawn
     "a tileset keeps what its manifest says of pictures that move": (
         r"imageUrl: parsed\.image \?\? null,",
-        "imageUrl: parsed.image ?? null, frames: parsed.frames ?? null, sway: parsed.sway ?? null,", 1),
+        "imageUrl: parsed.image ?? null, frames: parsed.frames ?? null, sway: parsed.sway ?? null, "
+        "ghost: parsed.ghost ?? null,", 1),
     # drawDecoration: an object is drawn from the rectangle of its
     # definition. One that has frames is drawn from the frame of the moment
     # instead: they lie in a row, `step` tiles apart, each shown `ms`
@@ -161,6 +167,29 @@ RULES = {
         "            bounds.width * px, bounds.height * px, sway, wind(performance.now(), item.x, item.y),\n"
         "            state.devicePixelRatio)) return;\n"
         r"\g<still>", 1),
+    # The ghosts are the page's too (web/ghosts.js)
+    "the engine asks the page's script for the ghosts": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { drawGhosts, ghostAt } from "../ghosts.js";\n', 1),
+    # draw: the world, then what is said. The ghosts come between the two:
+    # they fly over the houses and the trees, and their bubbles are drawn
+    # with the others, after them. They keep off the bottom of the window,
+    # which the page's boxes cover: the engine measures it for its
+    # joystick. With no ghost about, drawGhosts draws and asks nothing
+    "ghosts are drawn over the world, under what is said": (
+        r"(?P<over>    drawBuildOverlay\(ctx, map, state, px\);\n)(?P<said>    drawBubbles\(ctx, state, px\);\n)",
+        r"\g<over>"
+        "    const haunted = state.tilesets.get(map.tilesetKey);\n"
+        "    drawGhosts(ctx, haunted?.ghost && haunted.imageUrl ? loadTexture(state, haunted.imageUrl) : null,\n"
+        "        haunted?.ghost ?? null, haunted?.tileSize ?? 16, map, px, state.renderCameraX, state.renderCameraY,\n"
+        "        state.viewportWidth, state.viewportHeight, () => getBottomHudInset(state), performance.now());\n"
+        r"\g<said>", 1),
+    # resolveBubbleAnchor: a bubble is put above its speaker, the player or
+    # one of the others, and is not drawn for anyone else. A ghost is
+    # someone else: the page says where it flies
+    "what a ghost says is shown above it": (
+        r"(?P<others>        return \{ x: remote\.renderX, y: remote\.renderY \};\n    \}\n\n)    return null;\n",
+        r"\g<others>    return ghostAt(userId, state.currentMapId, performance.now());\n", 1),
 }
 # Plants that lean with the wind: picture -> (tiles wide, tiles high, top,
 # rows, reach). The last three are of the picture itself, in its own pixels
@@ -184,6 +213,13 @@ SWAYING = {
 }
 # What the note of an art dir says of a picture that moves, all whole numbers
 FRAME = ("x", "y", "count", "step", "ms")
+# And of the ghost, all whole numbers too: where its first frame is, how many
+# tiles one is wide and high, how many there are for each way it faces, how
+# far apart they are, how many ways it faces (their frames follow one
+# another in the same row: to the right, up, to the left, down), how long a
+# frame is shown (ms), and how many rows of pixels of a frame are empty above
+# its head
+GHOST = ("x", "y", "wide", "high", "count", "step", "ways", "ms", "top")
 # What must not be left in any script of the build: a path of Valour's site
 FOREIGN = re.compile(r"/_content/|\.\./\.\./")
 
@@ -254,6 +290,43 @@ def frames_refused(manifest, key, frames, taken):
         return f"outside the atlas of {across} x {down} tiles"
     if cells & taken:
         x, y = min(cells & taken)
+        return f"over what the atlas is already drawn from, at ({x}, {y})"
+    return ""
+
+
+def ghost_cells(ghost):
+    """The cells the ghost's frames take: `count` rectangles of `wide` x
+    `high` tiles for each way it faces, all in one row."""
+    return {(ghost["x"] + n * ghost["step"] + dx, ghost["y"] + dy)
+            for n in range(ghost["ways"] * ghost["count"])
+            for dx in range(ghost["wide"]) for dy in range(ghost["high"])}
+
+
+def ghost_refused(manifest, ghost, taken):
+    """Why the frames an art dir gives the ghost cannot be drawn from, or
+    nothing. `taken` is the cells of the atlas something else is drawn from."""
+    if not (isinstance(ghost, dict) and all(type(ghost.get(name)) is int for name in GHOST)):
+        return "not nine whole numbers (" + ", ".join(GHOST) + ")"
+    if ghost["wide"] < 1 or ghost["high"] < 1:
+        return f"frames of {ghost['wide']} x {ghost['high']} tiles"
+    if ghost["ways"] != 4:
+        return f"{ghost['ways']} ways to face: the page draws four (to the right, up, to the left, down)"
+    if ghost["count"] < 2:
+        return f"{ghost['count']} frame for each way: nothing moves"
+    if ghost["step"] < ghost["wide"]:
+        return f"frames {ghost['step']} tiles apart, of a picture {ghost['wide']} wide: one over the other"
+    if not 20 <= ghost["ms"] <= 60000:
+        return f"each shown {ghost['ms']} ms: not between 20 ms and a minute"
+    tile = manifest["tileSize"]
+    if not 0 <= ghost["top"] < ghost["high"] * tile:
+        return f"{ghost['top']} empty rows above the head, in a frame {ghost['high'] * tile} high"
+    across, down = manifest["atlas"]["width"] // tile, manifest["atlas"]["height"] // tile
+    right = ghost["x"] + (ghost["ways"] * ghost["count"] - 1) * ghost["step"] + ghost["wide"]
+    if not (0 <= ghost["x"] and right <= across and 0 <= ghost["y"] and ghost["y"] + ghost["high"] <= down):
+        return f"outside the atlas of {across} x {down} tiles"
+    over = ghost_cells(ghost) & taken
+    if over:
+        x, y = min(over)
         return f"over what the atlas is already drawn from, at ({x}, {y})"
     return ""
 
@@ -361,11 +434,17 @@ def main():
         text, count = re.subn(pattern, replacement, text)
         check(count == places, what, count)
     check("maxTouchPoints" not in text, "the engine asks for no count of touch points")
+    # What the ghosts' rule calls is the engine's own: a name changed
+    # upstream would fit the rule and fail on the page, at the first ghost
+    called = [name for name in ("loadTexture(state, url", "getBottomHudInset(state)")
+              if f"\nfunction {name}" not in text]
+    check(not called, "the engine has what the ghosts' rule calls", ", ".join(called))
     files["engine/village.js"] = text
-    # The names the rule above makes the engine ask of web/wind.js
-    page = HERE / "web" / "wind.js"
-    has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
-    check({"drawSwaying", "wind"} <= has, "web/wind.js has what the engine asks of it", ", ".join(sorted(has)))
+    # The names the rules above make the engine ask of the page's scripts
+    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("ghosts.js", {"drawGhosts", "ghostAt"})):
+        page = HERE / "web" / script
+        has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
+        check(asked <= has, f"web/{script} has what the engine asks of it", ", ".join(sorted(has)))
     with tempfile.TemporaryDirectory() as work:
         for name in MODULE_NAMES:
             module, error = strip_types(upstream / MODULES / f"Village{name}.ts", pathlib.Path(work))
@@ -428,6 +507,16 @@ def main():
                 moving[key] = {name: frames[name] for name in FRAME}
                 definition = next(d for d in manifest["definitions"] if d["Key"] == key)
                 taken |= frame_cells(frames, max(1, definition["Width"]), max(1, definition["Height"]))
+        # The ghost: the same promise for its frames. An art dir packed
+        # before art.py had one says nothing of it, and a ghost is then the
+        # plain shape web/ghosts.js draws without artwork
+        if note.get("ghost") is not None:
+            reason = ghost_refused(manifest, note["ghost"], taken)
+            check(not reason, "the ghost's frames are in the atlas, where nothing else is drawn from",
+                  reason or f"{note['ghost']['ways']} ways of {note['ghost']['count']} at "
+                            f"({note['ghost']['x']}, {note['ghost']['y']}), {note['ghost']['ms']} ms each")
+            if not reason:
+                manifest["ghost"] = {name: note["ghost"][name] for name in GHOST}
         if moving:
             manifest["frames"] = moving
         if swaying:
@@ -553,7 +642,8 @@ def main():
         shutil.copyfile(page, out / page.name)
     alive = ([f"{len(manifest['frames'])} picture{'s' if len(manifest['frames']) > 1 else ''} that "
               f"move{'' if len(manifest['frames']) > 1 else 's'}"] if manifest.get("frames") else []) \
-        + ([f"{len(manifest['sway'])} that sway"] if manifest.get("sway") else [])
+        + ([f"{len(manifest['sway'])} that sway"] if manifest.get("sway") else []) \
+        + (["the ghost"] if manifest.get("ghost") else [])
     print(f"{len(files) + len(binaries) + 2} files made and {len(list((HERE / 'web').iterdir()))} of web/ in {out}, "
           + ("with the atlas of " + str(art) if art else "without artwork")
           + (f" ({', '.join(alive)})" if alive else "")
