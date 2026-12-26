@@ -15,8 +15,9 @@ named below, with three changes:
   - two things it did that showed on the page: a member on the porch of a
     house was drawn behind the house, and a browser that only claims touch
     points got the joystick of a touch screen
-  - one thing it does not do: a picture the atlas has frames of is drawn
-    from the frame of the moment, so the fountain's water moves (all in RULES)
+  - two things it does not do: a picture the atlas has frames of is drawn
+    from the frame of the moment, so the fountain's water moves, and trees
+    and bushes lean with the wind (web/wind.js; all in RULES)
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py), the tileset's definitions, and the
@@ -125,10 +126,11 @@ RULES = {
         r" \|\| \(navigator\.maxTouchPoints \?\? 0\) > 0", "", 2),
     # loadTilesetsForScene: what the engine keeps of a manifest. Ours may say
     # which pictures have frames in the atlas (`frames`, written below from
-    # the art dir). Valour's has none: nothing of its village moves
-    "a tileset keeps the frames its manifest gives a picture": (
+    # the art dir) and which sway (`sway`, from SWAYING). Valour's has
+    # neither: nothing of its village moves
+    "a tileset keeps what its manifest says of pictures that move": (
         r"imageUrl: parsed\.image \?\? null,",
-        "imageUrl: parsed.image ?? null, frames: parsed.frames ?? null,", 1),
+        "imageUrl: parsed.image ?? null, frames: parsed.frames ?? null, sway: parsed.sway ?? null,", 1),
     # drawDecoration: an object is drawn from the rectangle of its
     # definition. One that has frames is drawn from the frame of the moment
     # instead: they lie in a row, `step` tiles apart, each shown `ms`
@@ -143,6 +145,42 @@ RULES = {
         "            sprite.sy = frames.y * tile;\n"
         "        }\n"
         r"\g<draw>", 1),
+    # The wind is the page's (web/wind.js), which sits one directory above
+    # the engine in the build
+    "the engine asks the page's script for the wind": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { drawSwaying, wind } from "../wind.js";\n', 1),
+    # drawDecoration: a picture the manifest says sways is drawn leaning, as
+    # far as the wind pushes on its tile at this moment. When nothing leans,
+    # drawSwaying draws nothing and the line after it runs, as upstream
+    "a plant that sways is drawn leaning with the wind": (
+        r"(?P<still> +ctx\.drawImage\(sprite\.image, sprite\.sx, sprite\.sy, sprite\.sw, sprite\.sh,\n"
+        r" +bounds\.x \* px - state\.renderCameraX, bounds\.y \* px - state\.renderCameraY,\n)",
+        "        const sway = state.tilesets.get(map.tilesetKey)?.sway?.[item.definitionKey];\n"
+        "        if (sway && drawSwaying(ctx, sprite, bounds.x * px - state.renderCameraX, bounds.y * px - state.renderCameraY,\n"
+        "            bounds.width * px, bounds.height * px, sway, wind(performance.now(), item.x, item.y),\n"
+        "            state.devicePixelRatio)) return;\n"
+        r"\g<still>", 1),
+}
+# Plants that lean with the wind: picture -> (tiles wide, tiles high, top,
+# rows, reach). The last three are of the picture itself, in its own pixels
+# and counted from its top: the rows from `top`, the first that holds
+# anything, to `rows` lean, the top one by `reach` pixels at most; row `rows`
+# and what is under it stand (the trunk, the planter). They were read on
+# LimeZu's pictures as Valour's manifest cuts them at this commit: a picture
+# of another size is another picture, and the build stops. A bush in a box
+# leans from far above where it ends: the corners of the box begin at its
+# row 12, and no row may move that holds a part of them
+SWAYING = {
+    "trees.large-tree": (3, 4, 9, 41, 2),
+    "trees.large-tree.with-grass": (3, 4, 7, 39, 2),
+    "trees.large-tree-planter": (3, 5, 9, 41, 2),
+    "large-tree-planter.square": (3, 5, 9, 41, 2),
+    "small-tree.with-grass": (2, 3, 3, 30, 1.5),
+    "small-tree-planter.square": (2, 4, 4, 32, 1.5),
+    "garden.planter.white": (2, 2, 9, 14, 1.4),
+    "garden.planter.yellow": (2, 2, 9, 14, 1.4),
+    "garden.planter.pink": (2, 2, 9, 14, 1.4),
 }
 # What the note of an art dir says of a picture that moves, all whole numbers
 FRAME = ("x", "y", "count", "step", "ms")
@@ -217,6 +255,25 @@ def frames_refused(manifest, key, frames, taken):
     if cells & taken:
         x, y = min(cells & taken)
         return f"over what the atlas is already drawn from, at ({x}, {y})"
+    return ""
+
+
+def sway_refused(manifest, key, said):
+    """Why a picture cannot lean as SWAYING says, or nothing."""
+    definition = next((d for d in manifest["definitions"] if d.get("Key") == key), None)
+    if definition is None or definition.get("Kind") != "Sprite":
+        return "not an object of this manifest"
+    if not (isinstance(said, tuple) and len(said) == 5 and all(type(n) is int for n in said[:4])
+            and type(said[4]) in (int, float)):
+        return "not four whole numbers and a reach"
+    wide, high, top, rows, reach = said
+    if (definition["Width"], definition["Height"]) != (wide, high):
+        return (f"a picture of {definition['Width']} x {definition['Height']} tiles, "
+                f"its rows were read on one of {wide} x {high}")
+    if not 0 <= top < rows <= high * manifest["tileSize"]:
+        return f"rows {top} to {rows} of a picture {high * manifest['tileSize']} high"
+    if not 0.5 <= reach <= 3:
+        return f"its top goes {reach} pixels: not between half a pixel, under which nothing moves, and three"
     return ""
 
 
@@ -305,6 +362,10 @@ def main():
         check(count == places, what, count)
     check("maxTouchPoints" not in text, "the engine asks for no count of touch points")
     files["engine/village.js"] = text
+    # The names the rule above makes the engine ask of web/wind.js
+    page = HERE / "web" / "wind.js"
+    has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
+    check({"drawSwaying", "wind"} <= has, "web/wind.js has what the engine asks of it", ", ".join(sorted(has)))
     with tempfile.TemporaryDirectory() as work:
         for name in MODULE_NAMES:
             module, error = strip_types(upstream / MODULES / f"Village{name}.ts", pathlib.Path(work))
@@ -322,6 +383,13 @@ def main():
     pictures = [manifest.get("image")] + [w.get("Image") for w in manifest.get("wallSets", [])]
     known = [p for p in pictures if isinstance(p, str) and ATLAS.fullmatch(p)]
     check(len(known) == len(pictures) == 7, "pictures the manifest names, all Valour's atlas", len(known))
+    # Pictures that sway: said of this commit's manifest, with or without art
+    swaying = {}
+    for key, said in SWAYING.items():
+        reason = sway_refused(manifest, key, said)
+        check(not reason, f"{key} is the picture its swaying rows were read on", reason)
+        if not reason:
+            swaying[key] = {"top": said[2], "rows": said[3], "reach": said[4]}
     picture = None   # the address of the atlas in the build, when there is art
     if art:
         print("art")
@@ -362,6 +430,8 @@ def main():
                 taken |= frame_cells(frames, max(1, definition["Width"]), max(1, definition["Height"]))
         if moving:
             manifest["frames"] = moving
+        if swaying:
+            manifest["sway"] = swaying
         encoded = envelope(png)
         back, error = decoded_by_engine(encoded, files["engine/VillageAtlasProtection.js"])
         check(back == png, "the engine's own decoder gives the picture back", error)
@@ -481,10 +551,12 @@ def main():
         "changed by village/build.py of https://github.com/CosmosOS/chat.gocosmos.org.\n", encoding="utf-8")
     for page in sorted((HERE / "web").iterdir()):
         shutil.copyfile(page, out / page.name)
+    alive = ([f"{len(manifest['frames'])} picture{'s' if len(manifest['frames']) > 1 else ''} that "
+              f"move{'' if len(manifest['frames']) > 1 else 's'}"] if manifest.get("frames") else []) \
+        + ([f"{len(manifest['sway'])} that sway"] if manifest.get("sway") else [])
     print(f"{len(files) + len(binaries) + 2} files made and {len(list((HERE / 'web').iterdir()))} of web/ in {out}, "
           + ("with the atlas of " + str(art) if art else "without artwork")
-          + (f" ({len(manifest['frames'])} picture{'s' if len(manifest['frames']) > 1 else ''} that move"
-             f"{'' if len(manifest['frames']) > 1 else 's'})" if manifest.get("frames") else "")
+          + (f" ({', '.join(alive)})" if alive else "")
           + (f", with LiveKit's client {LIVEKIT}" if client else ", without voice"))
 
 

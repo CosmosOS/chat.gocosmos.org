@@ -36,7 +36,7 @@ in to, and members meet there.
 - A guest walks alone: nobody is shown to them and they are shown to nobody.
 - Drawn with LimeZu's artwork when the build is given an atlas, and as plain
   shapes without one (see [Artwork](#artwork)). The water of the fountain
-  moves.
+  moves, and trees and bushes lean with the wind.
 
 Not there, and not written: owning a parcel, building and furnishing, rooms
 made for a building by its owner, and any moderation of its own. Whoever has
@@ -59,7 +59,7 @@ the only part replaced here.
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
 | `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `voice.js` (its call), `speech.js` (its lines, said aloud) |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `voice.js` (its call), `speech.js` (its lines, said aloud). And `wind.js`, the wind in the plants, which the engine asks |
 | `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, and has the lines a page shows said aloud. Valour's `VillagePresenceService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map |
 | `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
@@ -69,19 +69,20 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): fourteen
-  places, by seven rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): sixteen
+  places, by nine rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
-  any page. Three change what it does and two add what it does not do: see
+  any page. Three change what it does and four add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
   numbers as they are. Valour compiles them with `tsc`.
 - **The tileset's manifest** names our atlas in place of Valour's, or no
   picture when there is none. When the atlas has the frames of a picture
-  that moves, it says where they are (`frames`).
+  that moves, it says where they are (`frames`), and with an atlas it says
+  which pictures sway, and which of their rows (`sway`).
 
 Each rule states how many places it must change, and the build ends with a
 pass that refuses any path of Valour's site left in a script. When a newer
@@ -167,7 +168,7 @@ eight frames went to the cells (65, 10) and after.
 
 ## Where it differs from Valour
 
-Three things this village does not do as Valour's does. All are to be looked
+Four things this village does not do as Valour's does. All are to be looked
 at again with each newer commit: once Valour changes them, ours go.
 
 - **The porch of a house.** Valour's engine draws a building at the depth of
@@ -197,6 +198,24 @@ at again with each newer commit: once Valour changes them, ours go.
   screen like everything that stands, and asks nothing more of the network
   than a slightly larger atlas. Only objects move so: the ground is painted
   once and kept.
+- **Trees and bushes lean with the wind.** Valour's plants stand still, and
+  LimeZu's packs hold no tree in the wind: a plant is one picture. Here it
+  is drawn from that picture in bands. Its foot stands (the trunk, the
+  planter) and the rows above move to the side, the top one the most and
+  each row under it less, by whole pixels of the picture: every row shown is
+  a row LimeZu drew, moved (`web/wind.js`; two rules: the engine asks that
+  script, and `drawDecoration` draws through it a picture the manifest says
+  sways). When nothing leans, the picture is drawn by the engine's own line.
+  Which pictures, and which of their rows, is a table of `build.py`
+  (`SWAYING`), read on the pictures as this commit cuts them: the trees and
+  the bushes of the commons, nine pictures. Not the flower beds, whose
+  flowers are a few pixels each, and no plant indoors. A large tree's top
+  goes two pixels of the picture at most, a small one's one. A bush in a box
+  moves by its top three rows only: under them the corners of the box
+  begin. The wind is worked out from the page's clock and the plant's tile:
+  a gust crosses the commons from the left in five seconds, a row of trees
+  leans one after another, and two members do not see the same gust. Nothing
+  is sent, and the atlas is as it was.
 
 ## Who the player is
 
@@ -641,6 +660,44 @@ With the commit `build.py` names, in the browser of the test harness
     twelve pictures in a row eight differ, only where the water is. The
     chat site answered 502 for 11 seconds, Matrix never failed, and the two
     members who stood in the village were back in it by themselves.
+  - Not tried: a phone, and a slow machine.
+- **The wind**, on 26 December 2026, on a build served on this machine. Not
+  on chat.gocosmos.org.
+  - `web/wind.js` alone, under Node: 21 promises hold (the bands are the
+    whole picture, the foot never moves, a row goes what the rule says, each
+    band is the engine's own drawing moved by whole pixels of the screen, at
+    five densities of screen and seven zooms, the wind never jumps from one
+    picture to the next...). Twenty copies of the script with one of them
+    broken each fail.
+  - With the stand-in atlas, where a plant is one flat rectangle: from
+    twelve places of the commons, 6,513 drawings of 35 of its 39 plants were
+    read on the canvas, and each is the bands `wind.js` gives for that
+    plant's tile at that instant. The four others, large trees above the two
+    upper houses, are never whole there: in that atlas a house is a full
+    rectangle, which crosses theirs. The same holds on screens of 1.25, 1.5
+    and 2 pixels for one. Four engines with the rule written wrong (the
+    tile's x and y swapped, the still picture drawn over the leaning one, a
+    clock that stands, the screen's density not passed on) are caught, the
+    last one on a dense screen only.
+  - With the real atlas: at five places the canvas differs from that of the
+    commit before in the leaning rows of plants and by no pixel anywhere
+    else, the fountain apart, and the four rooms are the same pixel for
+    pixel. A build whose trunks move with their crowns fails that
+    comparison. The walk gives its 305 results and nothing is logged.
+  - In LibreWolf 162, without a window: twelve pictures taken in a row all
+    differ, at the fountain and at the five plants in view, nowhere else.
+  - What it costs, in Chromium with ten plants in view: 26 drawings for each
+    picture of the screen where there were 17, and 17 clips where there
+    were none; 0.43 ms of the page's time for 0.38. At a sixth of the
+    processor and a zoom of 50 %: 59.2 pictures a second where there were
+    60.0, in 1.4 ms of the page's time, where two readings of the build
+    before gave 0.6 and 1.3: too far apart to say what the wind adds there.
+    What the graphics card makes of the clips was not measured.
+  - `build.py` refuses each of seventeen wrong tables or sources (rows
+    under the picture, a reach under which nothing moves, a picture cut
+    otherwise upstream, the object drawn another way, no `wind.js`...) and
+    says why. Twelve copies of it with one check taken out each fail those
+    cases.
   - Not tried: a phone, and a slow machine.
 - **In LibreWolf 162** (Firefox's engine), without a window and with a new
   profile: the page loads with the artwork, a key press moves the player one
