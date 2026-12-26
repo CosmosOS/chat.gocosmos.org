@@ -1465,6 +1465,12 @@ With the commit `build.py` names, in the browser of the test harness
     the member in a window under 842 pixels wide and in small phones, since
     YouTube wants 200 pixels, and on a phone lying down the name of the place
     and the way into build mode.
+  - That on chat.gocosmos.org, after the deploy: the 35 files served are byte
+    for byte those of a build here. The chat site answered 502 for some 7
+    seconds, Matrix never failed. As a guest, in Chromium: the walk's 305
+    results, and the policy refuses nothing. In LibreWolf 162, as a guest, a
+    key press moves the guest. A guest reads no room: a video in its line was
+    not seen there.
   - The local stack has no way out: its live server asked a stand-in that
     gives what YouTube had answered. From the live server's container on the
     VPS, YouTube answers both questions.
