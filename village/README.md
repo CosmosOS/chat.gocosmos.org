@@ -593,6 +593,33 @@ With the commit `build.py` names, in the browser of the test harness
   - In LibreWolf 162, driven without a window through Marionette: the
     village is drawn with its artwork, a real key press moves the guest one
     tile, and no joystick shows.
+- **On chat.gocosmos.org**, the same day, once the others, the rooms and
+  voice were deployed:
+  - Before the push, on the server: both images built in ten seconds, the
+    page's 24 files the same as a build on this machine, the live server's
+    three files the repository's, and that server started alone, outside
+    the stack and without a key, healthy by its own check under Docker.
+    A dry run of the new `compose.yml` left every running container as it
+    was.
+  - The deploy's health check read this commit's name from both containers.
+    The chat site answered 502 for 11 seconds, Matrix never failed.
+  - The live server runs as nobody on a file system it cannot write, with
+    no port of its own, and says at start: 5 maps, 5 rooms, voice on. From
+    inside it, with its own code: Synapse answers the OpenID question, and
+    LiveKit takes the key it signs with (404 for someone who is not in a
+    call) and refuses another (401).
+  - `/village/live` answers 426 to a plain request, takes a WebSocket from a
+    page of the chat's site and refuses one from another site or from none
+    (403). From the village's page, under its policy, a connection that
+    shows a token nobody has is told so and closed.
+  - The 24 files served are byte for byte the build made here, the page
+    with the policy above.
+  - In Chromium, as a guest: the walk gives its 305 results, with and
+    without WizardChat's worker in charge; nothing is asked of the live
+    server, of the homeserver or outside `/village/`, and the policy refuses
+    nothing. WizardChat and Element load and ask for nothing of the village.
+  - In LibreWolf 162, as a guest: drawn with its artwork, the line that
+    invites to sign in above the hint, a key press moves the guest.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer
@@ -617,11 +644,15 @@ view, which reads it so in production. Nor a real phone, nor a whole
 walk in Firefox (one step was). Valour's handheld controls (a D-pad it can
 show on phones) belong to its page, not to the engine, and are not here.
 
-Of meeting, talking and voice, not tried: **two people with a microphone and
-ears**. The sound was measured in the engine's graph, never heard, and a
-tone is not a voice (echo, noise and how far sixteen tiles feel are for
-people to say). Nor voice in Firefox, nor more than two members at once, nor
-a network that drops for longer than the proxy took to come back.
+Of meeting, talking and voice, not tried: **a member on chat.gocosmos.org**.
+Everything a member does was tried in the local copy of the stack, and on
+the site only what a guest and the server itself can show: the first member
+who walks in there is the real test, of the rooms of `rooms.json` as of the
+rest. Nor **two people with a microphone and ears**: the sound was measured
+in the engine's graph, never heard, and a tone is not a voice (echo, noise
+and how far sixteen tiles feel are for people to say). Nor voice in Firefox,
+nor more than two members at once, nor a network that drops for longer than
+the proxy took to come back.
 
 A tab the browser hides stops its frames, and the player with them, as in
 Valour: the engine moves on `requestAnimationFrame`.
