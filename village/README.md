@@ -804,6 +804,37 @@ With the commit `build.py` names, in the browser of the test harness
     anything outside. It reaches the live server, which reaches it: that is
     the network they share, and the live server takes from there what it
     takes from any page.
+- **On chat.gocosmos.org**, the same day, once lines were read aloud:
+  - Before the push, on the server: the three images built, the speech
+    server's in 13 seconds with Debian's packages and voxpopuli fetched
+    from there. The page's 25 files are those of a build on this machine,
+    `speech.py` the repository's. The speech server, started alone with no
+    network at all, is healthy by its own check under Docker, says a line
+    in 0.2 s, gives `-f/etc/hostname` the sound of `f/etc/hostname`, and
+    two processes are left after its lines. A dry run of the new
+    `compose.yml` left every running container as it was but the live
+    server, made again.
+  - The deploy's health check read this commit's name from the three
+    containers. The chat site answered 502 for 12 seconds, Matrix never
+    failed.
+  - The speech server runs as nobody on a file system it cannot write,
+    with no port of its own, on a network marked internal that holds it and
+    the live server. From inside it neither Synapse, nor Caddy, nor LiveKit,
+    nor Postgres, nor an address outside is reached. The live server says
+    at start: voice on, speech on, and gets a line said in 0.2 s.
+  - No address of the site leads to the speech server (404 where one would
+    be), and the 25 files served are byte for byte the build made here.
+  - In Chromium, as a guest, with and without WizardChat's worker in
+    charge: no button, nothing asked of the live server, the walk's 305
+    results, and the policy refuses nothing. A connection that asks for a
+    line before it says who it is gets no answer. In LibreWolf 162, as a
+    guest: drawn, and a key press moves the guest.
+  - Four members stood in the village at the deploy and came back by
+    themselves. In the seven minutes that followed, 102 messages were
+    written in the room of the commons: the live server had 88 lines said
+    and handed their pages 330 sounds, the speech server failed none and
+    refused none, and two processes were left in it. Counted on the server:
+    what those pages played is theirs to say.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer
@@ -840,8 +871,10 @@ the proxy took to come back.
 
 Of the lines said aloud, not tried: **ears**. What a page plays was counted,
 never heard: that a voice is pleasant, or understood, is for people to say.
-Nor a call and the reading at the same time, where a microphone may pick up
-the voice that reads, nor a real phone, nor a room where many write at once.
+Nor **a member's page on chat.gocosmos.org**: there the sounds handed to
+pages were counted on the server, not what a page played of them. Nor a
+call and the reading at the same time, where a microphone may pick up the
+voice that reads, nor a real phone.
 
 A tab the browser hides stops its frames, and the player with them, as in
 Valour: the engine moves on `requestAnimationFrame`.
