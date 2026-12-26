@@ -56,11 +56,12 @@ jobs:
             docker compose build -q bridge \
               || echo "::warning::bridge: the build failed, the previous image keeps running"
             # The village is a page built from the source of Valour and from
-            # the artwork, which git does not carry (village/README.md), and
-            # its live server, another stage of the same build: only where
-            # its profile is on. Same rule as the two above.
+            # the artwork, which git does not carry (village/README.md), with
+            # its live server and its speech server, other stages of the
+            # same build: only where its profile is on. Same rule as the two
+            # above.
             if docker compose config --services | grep -qx village; then
-              docker compose build -q village village-live \
+              docker compose build -q village village-live village-speech \
                 || echo "::warning::village: the build failed, the previous images keep running"
             fi
             docker compose up -d --remove-orphans
@@ -97,11 +98,12 @@ jobs:
               echo "::error::bridge: not running"; failed=1
             fi
             # The village, where its profile is on, must run and be the
-            # build of this commit, its page and its live server: each
-            # image keeps the name id.sh gives to the files it was built from
+            # build of this commit, its page, its live server and its speech
+            # server: each image keeps the name id.sh gives to the files it
+            # was built from
             if docker compose config --services | grep -qx village; then
               want="$(sh village/id.sh)"
-              for service in village village-live; do
+              for service in village village-live village-speech; do
                 got="$(docker compose exec -T "$service" cat /village.id || true)"
                 echo "$service: $got"
                 if [ -z "$got" ] || [ "$got" != "$want" ]; then

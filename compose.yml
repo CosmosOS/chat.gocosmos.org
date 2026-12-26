@@ -4,6 +4,10 @@ networks:
   frontend:
   backend:
     internal: true
+  # The village's live server and its speech server, and nothing else: the
+  # second is reached by the first alone and has no way out
+  village-speech:
+    internal: true
 
 volumes:
   caddy-data:
@@ -111,8 +115,8 @@ services:
     # stays out of git: village/art, put on the server by hand. Only started
     # with COMPOSE_PROFILES including "village", once that directory is
     # there. After a change in village/: `docker compose build village
-    # village-live` before `up`. No `image:` name: compose would look for it
-    # on a registry first
+    # village-live village-speech` before `up`. No `image:` name: compose
+    # would look for it on a registry first
     profiles: [village]
     build: ./village
     cap_drop: [ALL]
@@ -135,10 +139,11 @@ services:
     # member where the others on their map stand, and hands out the token of
     # the map's call. Caddy sends it /village/live. Same profile and same
     # build as the page, another stage of its Dockerfile: after a change in
-    # village/, `docker compose build village village-live` before `up`.
-    # It keeps nothing: a restart empties the village until the pages come
-    # back, which they do by themselves. Voice also needs the voice profile
-    # (livekit/README.md): without LiveKit's key it offers none
+    # village/, `docker compose build village village-live village-speech`
+    # before `up`. It keeps nothing: a restart empties the village until the
+    # pages come back, which they do by themselves. Voice also needs the
+    # voice profile (livekit/README.md): without LiveKit's key it offers
+    # none. The lines it has said aloud are made by village-speech below
     profiles: [village]
     build:
       context: ./village
@@ -150,11 +155,36 @@ services:
       # The key LiveKit and its token service share: with it this server
       # signs the token of a map's call
       LIVEKIT_SECRET: ${LIVEKIT_API_SECRET:-}
-    networks: [frontend]
+    networks: [frontend, village-speech]
     mem_limit: 128m
     pids_limit: 64
     healthcheck:
       test: ["CMD", "python3", "-I", "/srv/village/live.py", "--healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  village-speech:
+    <<: *hardening
+    # The village's speech server (village/speech.py): says a line of a room
+    # aloud, with voxpopuli, espeak and MBROLA's voices, for the pages that
+    # show it. Same profile and same build as the page, the stage `speech`
+    # of its Dockerfile. What it is given is text that anybody wrote, handed
+    # to two old programs: so it holds no key and no token, keeps nothing,
+    # and stands on a network where only the live server reaches it and
+    # from which nothing leaves
+    profiles: [village]
+    build:
+      context: ./village
+      target: speech
+    user: "65534:65534"
+    cap_drop: [ALL]
+    read_only: true
+    networks: [village-speech]
+    mem_limit: 256m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python3", "-I", "/srv/village/speech.py", "--healthy"]
       interval: 30s
       timeout: 5s
       retries: 3

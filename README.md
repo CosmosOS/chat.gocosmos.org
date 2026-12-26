@@ -15,7 +15,7 @@ OWASP Docker Top 10.
 |---|---|
 | `https://chat.gocosmos.org` | WizardChat web client |
 | `https://chat.gocosmos.org/old/` | Element web client, at the root until December 2026 |
-| `https://chat.gocosmos.org/village/` | The village: a 2D world where members walk, meet, talk in the room of the place they stand in and hear each other, under their Matrix account |
+| `https://chat.gocosmos.org/village/` | The village: a 2D world where members walk, meet, talk in the room of the place they stand in, have it read aloud and hear each other, under their Matrix account |
 | `https://matrix.gocosmos.org` | Synapse (client API + federation over 443) |
 | `@user:gocosmos.org` | User IDs (delegated via `.well-known` on gocosmos.org) |
 
@@ -37,6 +37,7 @@ OWASP Docker Top 10.
 | lk-jwt-service | `ghcr.io/element-hq/lk-jwt-service` | Gives a member of a voice room the LiveKit token of its call; an application service of Synapse (`livekit/README.md`) |
 | Village | built from `caddy:2` | A static page at `/village`: the village of [Valour](https://github.com/Valour-Software/Valour) on Matrix accounts, built from its source at a pinned commit and from artwork kept on the server (`village/README.md`) |
 | Village live | built from `python:3.13-slim` | Tells each member's page of the village where the others stand, and hands out the LiveKit token of a map's call. It learns who a member is from Synapse, with an OpenID token, and keeps nothing (`village/README.md`) |
+| Village speech | built from `python:3.13-slim` | Says the lines of a room aloud for the village's pages, with voxpopuli, espeak and MBROLA's voices. Reached by the live server alone, on a network with no way out, and holds no key (`village/README.md`) |
 
 Security highlights: images pinned by sha256 digest, `cap_drop: ALL`,
 `no-new-privileges`, read-only root filesystems, memory/pid limits, an
