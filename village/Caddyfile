@@ -13,8 +13,10 @@
 	# is ('self' covers its WebSocket), the homeserver, and the voice
 	# server's signalling. blob: is how the atlas, once decoded, and the
 	# members' pictures reach the canvas. The homeserver is the one whose
-	# accounts walk here: a session of another one makes a guest
-	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org} {$VILLAGE_VOICE:wss://matrix.gocosmos.org}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	# accounts walk here: a session of another one makes a guest. The one
+	# other site it may show in a frame, where it reads nothing of this page,
+	# is YouTube's player without cookies, once a member presses play
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org} {$VILLAGE_VOICE:wss://matrix.gocosmos.org}; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 	# The atlas is asked for by the hash of its picture (?v=): kept for good.
 	# Everything else is asked again at each load, so a deploy reaches

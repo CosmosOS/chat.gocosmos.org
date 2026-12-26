@@ -52,7 +52,7 @@ const whole = (value) => Number.isInteger(value);
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
  * Returns { at(map, x, y, f), said(), askVoice(), speak(who, text), choices(), link(map, room), furnish(question),
- * sit(map, piece, place), use(map, piece), stop(), has(id), face(id), name(id), state, info }.
+ * sit(map, piece, place), use(map, piece), video(id), stop(), has(id), face(id), name(id), state, info }.
  */
 export function goLive(session, { address, start, on = {} }) {
     const people = new Map();   // user id -> what the engine draws of them
@@ -297,6 +297,7 @@ export function goLive(session, { address, start, on = {} }) {
         case "link":
         case "furnish":
         case "sit":
+        case "video":
             if (whole(message.n)) answered(message.n, message);
             break;
         case "lost":
@@ -425,6 +426,8 @@ export function goLive(session, { address, start, on = {} }) {
         sit: (map, piece, place) => question({ t: "sit", map, id: piece, at: place }),
         /** The player does something with that piece: the others are told. */
         use: (map, piece) => send({ t: "use", map, id: piece }),
+        /** What YouTube says of a video: a promise of { title, picture } or of { error }. The picture may be missing. */
+        video: (id) => question({ t: "video", id }),
         stop() {
             over = true;
             clearTimeout(timer);

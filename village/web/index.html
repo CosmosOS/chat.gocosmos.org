@@ -92,6 +92,19 @@
              joystick of a touch screen clear of this element, which it finds
              by this class among the canvas's siblings, and measures -->
         <section id="village-chat" class="village-chat-composer" aria-label="Room" data-state="alone">
+            <!-- The video being watched. YouTube's player is put in it by
+                 host.js once someone presses play, and taken out after -->
+            <div id="village-video" class="village-video" hidden>
+                <p>
+                    <span id="village-video-name"></span>
+                    <button type="button" id="village-video-close" aria-label="Close the video" title="Close the video">
+                        <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false">
+                            <path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M5 5 19 19M19 5 5 19"/>
+                        </svg>
+                    </button>
+                </p>
+                <div id="village-video-frame"></div>
+            </div>
             <ol id="village-chat-log" class="village-chat-log" aria-live="polite" hidden></ol>
             <button type="button" id="village-chat-join" class="village-chat-join" hidden></button>
             <!-- A picture pasted, until it is sent with the line under it -->

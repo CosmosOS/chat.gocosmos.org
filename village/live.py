@@ -39,6 +39,8 @@ Then, in JSON, one object per message:
       id: a piece, or null to get up <-   {t: sit, n} or {t: sit, n, error}
                                      <-   {t: stand}     that seat is gone
     {t: use, map, id}                ->   others on the map: {t: used, id, piece}
+    {t: video, n, id}                ->
+                                     <-   {t: video, n, title, picture} or {t: video, n, error}
                                      <-   {t: lost}      a move was not taken
                                      <-   {t: bye, why}  then the connection closes
 
@@ -98,6 +100,12 @@ somebody sits on is neither moved nor removed. What one does with the other
 pieces (ACTS) is told to those on the map and kept nowhere: the page has the
 words, the server only says who and with what.
 
+Videos: for a YouTube link in a room, a page asks for the title of the video
+and its small picture (a JPEG, in base64), by the video's id. This server
+asks YouTube, so that YouTube learns that a video is shown here and not to
+whom, and keeps the answer for a while. The two addresses it asks are those
+of the settings, with nothing of a member's in them but that id.
+
 One member, one connection: a second one takes the place of the first.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -107,6 +115,7 @@ import base64
 import collections
 import hashlib
 import hmac
+import http.client
 import json
 import os
 import pathlib
@@ -150,6 +159,10 @@ SETTINGS = {
     "VILLAGE_LINKS": "/data/links.json",
     # What members changed of the furniture
     "VILLAGE_FURNITURE": "/data/furniture.json",
+    # Where YouTube says the title of a video, and where its pictures are.
+    # One of them empty: nothing is asked, and a video shows without either
+    "VILLAGE_YOUTUBE": "https://www.youtube.com",
+    "VILLAGE_YOUTUBE_PICTURES": "https://i.ytimg.com",
 }
 
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"     # RFC 6455
@@ -180,12 +193,19 @@ SPACE_DEPTH = 4             # spaces inside spaces
 PIECES = 400                # pieces of furniture on one map
 JOURNAL_BYTES = 4 << 20     # then a new one is begun, and the one before is kept
 BANNED_SECONDS = 60         # how long the space's word on one member is good for
+STILL_BYTES = 1 << 16       # the largest picture of a video, 320 by 180: most have 10 to 25 kB
+VIDEOS = 128                # videos kept, the oldest dropped first
+VIDEO_SECONDS = 6 * 3600    # how long what YouTube said of one is good for
+NO_VIDEO_SECONDS = 600      # that there is none to show
+RETRY_SECONDS = 60          # and that it did not answer
 RUG, FLOOR, SURFACE = -10, 0, 5     # the depth of a piece: under all, standing, on a desk
 
 TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{1,512}")
 USER_ID = re.compile(r"@[^\s:]+:[^\s]+")
 # From room version 12 on, a room's id names no server
 ROOM_ID = re.compile(r"![^\s:]{1,200}(?::[^\s]{1,200})?")
+
+VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 
 
 class Gone(Exception):
@@ -567,6 +587,78 @@ def sound_of(speech, who, text, timeout=12):
         return 0, b""
 
 
+class Straight(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+STRAIGHT = urllib.request.build_opener(Straight)
+
+
+def fetched(url, most, timeout=8):
+    """(status, bytes) of an address outside the stack: no redirect is
+    followed, and 0 stands for no answer or one longer than `most`."""
+    try:
+        with STRAIGHT.open(url, timeout=timeout) as response:
+            body = response.read(most + 1)
+            return (response.status, body) if len(body) <= most else (0, b"")
+    except urllib.error.HTTPError as error:
+        return error.code, b""
+    except (OSError, ValueError, http.client.HTTPException):
+        return 0, b""
+
+
+class Videos:
+    """What YouTube says to anyone of a video, asked once for every page."""
+
+    def __init__(self):
+        self.titles, self.pictures = (setting(name).rstrip("/") for name in ("VILLAGE_YOUTUBE", "VILLAGE_YOUTUBE_PICTURES"))
+        self.on = bool(self.titles and self.pictures)
+        self.kept = collections.OrderedDict()   # id -> (good until, what is told of it), the oldest first
+        self.asking = {}                        # id -> the question being asked for it
+        self.turn = asyncio.Semaphore(4)
+
+    def read(self, video):
+        """(how long it is good for, what is told of it)."""
+        link = urllib.parse.quote("https://www.youtube.com/watch?v=" + video, safe="")
+        status, body = fetched(f"{self.titles}/oembed?format=json&url={link}", ANSWER_BYTES)
+        # None, a private one, or one its owner lets nobody show elsewhere
+        if status in (400, 401, 403, 404):
+            return NO_VIDEO_SECONDS, {"error": "unknown"}
+        try:
+            title = json.loads(body)["title"] if status == 200 else None
+        except (ValueError, TypeError, KeyError):
+            title = None
+        if not isinstance(title, str):
+            return RETRY_SECONDS, {"error": "unreachable"}
+        told = {"title": title[:200]}
+        status, picture = fetched(f"{self.pictures}/vi/{video}/mqdefault.jpg", STILL_BYTES)
+        if status != 200 or picture[:3] != b"\xff\xd8\xff":
+            return RETRY_SECONDS, told
+        return VIDEO_SECONDS, {**told, "picture": base64.b64encode(picture).decode()}
+
+    async def ask(self, video):
+        try:
+            async with self.turn:
+                seconds, told = await asyncio.to_thread(self.read, video)
+        finally:
+            del self.asking[video]
+        self.kept.pop(video, None)
+        self.kept[video] = (time.monotonic() + seconds, told)
+        while len(self.kept) > VIDEOS:
+            self.kept.popitem(last=False)
+        return told
+
+    async def about(self, video):
+        until, told = self.kept.get(video, (0, None))
+        if time.monotonic() < until:
+            return told
+        if video not in self.asking:
+            self.asking[video] = asyncio.ensure_future(self.ask(video))
+        # Whoever stops waiting does not stop it for the others
+        return await asyncio.shield(self.asking[video])
+
+
 def signed(key, secret, claims, seconds):
     """A LiveKit token: a JWT signed with the key LiveKit and this server share."""
     now = int(time.time())
@@ -721,6 +813,7 @@ class Connection:
         self.seat = None                # (piece id, place) while they sit: they keep the tile they came from
         self.sits = Budget(8, 1)
         self.uses = Budget(4, 0.5)
+        self.videos = Budget(12, 0.5)
 
     def send(self, message):
         if self.closed:
@@ -805,6 +898,7 @@ class Village:
         self.server_name = setting("VILLAGE_SERVER_NAME")
         self.livekit = LiveKit()
         self.speech = setting("VILLAGE_SPEECH").rstrip("/")
+        self.videos = Videos()
         try:
             self.id = pathlib.Path(setting("VILLAGE_ID")).read_text(encoding="utf-8").strip()
         except OSError:
@@ -1201,6 +1295,28 @@ class Village:
             finally:
                 connection.sounding = False
 
+    # --- videos ---
+
+    def about_video(self, connection, message):
+        n, video = message.get("n"), message.get("id")
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < 1 << 31:
+            return
+        why = None
+        if not self.videos.on:
+            why = "off"
+        elif not isinstance(video, str) or not VIDEO_ID.fullmatch(video):
+            why = "refused"
+        elif connection.map is None:
+            why = "lost"
+        elif not connection.videos.take():
+            why = "slow down"
+        if why:
+            return connection.send({"t": "video", "n": n, "error": why})
+        self.own(asyncio.ensure_future(self.tell_video(connection, n, video)))
+
+    async def tell_video(self, connection, n, video):
+        connection.send({"t": "video", "n": n, **await self.videos.about(video)})
+
     # --- one connection ---
 
     async def hello(self, connection):
@@ -1278,6 +1394,8 @@ class Village:
                 self.sit(connection, message)
             elif kind == "use":
                 self.use(connection, message)
+            elif kind == "video":
+                self.about_video(connection, message)
             # Anything else is from a page newer than this server: let be
 
     async def serve(self, reader, writer):
@@ -1370,7 +1488,7 @@ class Village:
         return {"ok": True, "id": self.id, "up": int(time.time() - self.started), "members": len(self.members),
                 "maps": {map_id: len(there) for map_id, there in self.maps.items()},
                 "rooms": len(self.rooms), "voice": self.livekit.on, "speech": bool(self.speech),
-                "sounds": len(self.kept), "changed": sum(len(changes) for changes in self.furniture.changes.values()),
+                "sounds": len(self.kept), "videos": len(self.videos.kept), "changed": sum(len(changes) for changes in self.furniture.changes.values()),
                 **self.counts}
 
     async def watch(self):

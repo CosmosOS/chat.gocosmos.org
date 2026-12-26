@@ -11,6 +11,7 @@
  *   live.js      who else is on the map, through the village's live server
  *   rooms.js     the Matrix room said on each map, read and written as the member
  *   clipboard.js the picture in what is pasted on the page, to send there
+ *   video.js     the YouTube video a line links to, played for whoever asks
  *   links.js     the addresses in what is said there, to click
  *   voice.js     the call of the map, which the engine plays from where each one stands
  *   speech.js    the lines of the room, said aloud
@@ -25,11 +26,12 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { init } from "./engine/village.js";
-import { ACCOUNTS_KEY, CHAT, identify, readSession, sentPicture, upload } from "./account.js";
+import { ACCOUNTS_KEY, CHAT, identify, oneLine, readSession, sentPicture, upload } from "./account.js";
 import { goLive } from "./live.js";
 import { bubble, watchRoom } from "./rooms.js";
 import { pasted } from "./clipboard.js";
 import { pieces } from "./links.js";
+import { playerOf, stillOf, videoOf } from "./video.js";
 import { makeVoice } from "./voice.js";
 import { makeSpeech, TOGETHER } from "./speech.js";
 import * as ghosts from "./ghosts.js";
@@ -534,6 +536,70 @@ async function start() {
         item.remove();
     }
 
+    // --- the videos of the room ---
+
+    const watched = { box: $("village-video"), name: $("village-video-name"), frame: $("village-video-frame"), close: $("village-video-close") };
+
+    /** The video a line links to, under its words: a card to press, for which nothing was asked of YouTube by this page. */
+    function addVideo(item, video) {
+        const card = document.createElement("button");
+        const still = document.createElement("span");
+        const name = document.createElement("span");
+        card.type = "button";
+        card.className = "village-chat-video";
+        still.className = "village-chat-video-still";
+        name.className = "village-chat-video-name";
+        name.textContent = "YouTube video";
+        card.title = "Play it here, from YouTube";
+        card.append(still, name);
+        card.addEventListener("click", () => watch(video, name.textContent));
+        item.append(card);
+        async function ask() {
+            seen.unobserve(item);
+            const { title, picture, error } = await live?.video(video.id) ?? {};
+            if (!item.isConnected) return;
+            // Nothing to play: the link is all there is. Without an answer
+            // the card stays as it is, and plays
+            if (error === "unknown") return card.remove();
+            name.textContent = oneLine(title, 120) || name.textContent;
+            const found = stillOf(picture);
+            if (!found) return;
+            const image = document.createElement("img");
+            const address = URL.createObjectURL(found);
+            pictures.set(item, address);
+            image.alt = "";
+            image.src = address;
+            still.append(image);
+        }
+        let asked = null;
+        waiting.set(item, () => asked ??= ask());
+        seen.observe(item);
+    }
+
+    /** Plays a video over the lines, in place of the one there. It goes on when one walks to another map. */
+    function watch(video, name) {
+        const frame = document.createElement("iframe");
+        frame.title = watched.name.textContent = watched.name.title = name;
+        frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+        // YouTube plays nothing for a site that does not say its name. The
+        // player may open a tab, and never move this page
+        frame.referrerPolicy = "strict-origin-when-cross-origin";
+        frame.sandbox = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation";
+        frame.src = playerOf(video);
+        watched.box.toggleAttribute("data-tall", video.tall);
+        watched.box.hidden = false;
+        watched.frame.replaceChildren(frame);
+    }
+
+    // The keys stay in the line's box when they are there. From the player,
+    // or the map, they go back to walking
+    watched.close.addEventListener("mousedown", (event) => event.preventDefault());
+    watched.close.addEventListener("click", () => {
+        watched.frame.replaceChildren();
+        watched.box.hidden = true;
+        if (document.activeElement !== chat.input) canvas.focus({ preventScroll: true });
+    });
+
     const large = { box: $("village-picture"), image: $("village-picture-image"), name: $("village-picture-name"), note: $("village-picture-note") };
     let opened = null;      // the picture shown large: { address } once it came whole
 
@@ -580,7 +646,9 @@ async function start() {
         const image = said.picture;
         if (said.emote) item.append("* ");
         item.append(who, " ", wordsOf(image ? image.words : said.text, said.links));
+        const video = image ? null : videoOf(said.links);
         if (image) addPicture(item, said);
+        if (video) addVideo(item, video);
         if (said.mine) item.dataset.mine = "";
         item.title = said.sender;
         chat.log.append(item);
@@ -1033,7 +1101,7 @@ async function start() {
     // leaves the focus on it, where Space and Enter would press it again.
     // Not those of the line to write: the focus stays in its box. Nor the one
     // of a large picture, which gives it back to where it was
-    for (const button of document.querySelectorAll("button[type=button]:not(dialog *, .village-chat-held *)")) {
+    for (const button of document.querySelectorAll("button[type=button]:not(dialog *, .village-chat-held *, .village-video *)")) {
         button.addEventListener("click", () => canvas.focus({ preventScroll: true }));
     }
     canvas.focus({ preventScroll: true });

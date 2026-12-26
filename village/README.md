@@ -65,8 +65,8 @@ the only part replaced here.
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
 | `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens. And four the engine asks: `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
-| `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, has the lines a page shows said aloud, and keeps the furniture. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens. And four the engine asks: `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
+| `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -414,7 +414,7 @@ encrypted room. A page that is not shown leaves the room alone.
 
 Only plain messages are shown, as plain text: the `body` of a message, never
 its HTML, cut at 400 characters in the log and 120 above a head. A video or
-a file is named, not loaded. An edit, a reaction, a redaction are passed by:
+a file sent in the room is named, not loaded. An edit, a reaction, a redaction are passed by:
 the line stays as it was first read.
 
 In the log, an address written in full is a link, opened in another tab
@@ -450,9 +450,25 @@ often comes with words: the address of the page it is from, or its path, are
 left out, and any other words win over it, so that the cells of a spreadsheet
 are pasted as text.
 
-A link and a picture are the only parts of the log that take a click, the
-rest goes to the map, and neither moves the player nor takes the keys from
-the line being written.
+A link to a YouTube video (`web/video.js`: a video, a short, a live, with the
+time it starts at) has a card under its line, with the title and a small
+picture. A click plays it over the lines, one at a time, while one walks and
+talks on, and from one map to another; a cross closes it. In a low window it
+stands at the bottom right, in a narrow one under the top bar, so as not to
+cover the member. Of several links in a line the first has a card, and a
+playlist has none.
+
+Nobody is shown to YouTube for having read a room. The title and the picture
+are asked by the live server, once for everyone, and kept for six hours; the
+page gets them from it. The player, youtube-nocookie.com's, is loaded for
+whoever clicks: from then on YouTube sees that visitor, as on any site that
+shows its videos. Without an answer from YouTube the card has neither title
+nor picture, and plays. A video that is private, gone, or that its owner lets
+no other site show has no card, only its link.
+
+A link, a picture and a video are the only parts of the log that take a
+click, the rest goes to the map, and none moves the player nor takes the keys
+from the line being written.
 
 ### Links
 
@@ -678,6 +694,8 @@ as WizardChat's and the bridge's are:
   site's Caddy sends `/village/live` to it. It runs as nobody, on a file
   system it cannot write but for its volume, which holds the rooms managers
   chose and what members changed of the furniture, and reaches Synapse and LiveKit inside the stack.
+  Outside it, it asks YouTube alone (`VILLAGE_YOUTUBE`,
+  `VILLAGE_YOUTUBE_PICTURES`, empty for nothing asked), with a video's id.
 - `village-speech`, the speech server: `speech.py`, voxpopuli as
   `voxpopuli.sh` fetched it, and from Debian espeak, MBROLA and three of its
   voices, in the same Python image. No address of the site leads to it: the
@@ -687,12 +705,15 @@ as WizardChat's and the bridge's are:
 
 A page that reads a token is served with a policy that lets it load its own
 files and nothing else, and talk to three places: its own site, where the
-live server is, the homeserver, and the voice server's signalling. The
+live server is, the homeserver, and the voice server's signalling. One other
+site may show in a frame, YouTube's player, which the browser keeps from
+reading anything of the page. The
 village's own `Caddyfile` sets it, so that it travels with the page:
 
 ```
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:;
 connect-src 'self' https://matrix.gocosmos.org wss://matrix.gocosmos.org;
+frame-src https://www.youtube-nocookie.com;
 frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 ```
 
@@ -1413,6 +1434,29 @@ With the commit `build.py` names, in the browser of the test harness
     keyboard may not paste a picture in a line of text, a picture copied from
     another program, and what Discord shows of one. The bridge's source sends
     the words as the message and the name as the file's.
+- **YouTube videos**, the same day, in the local copy of the stack.
+  - `video.js` under Node: 61 checks (the forms of a link, addresses that
+    look like YouTube's, playlists, times, the player's address). `live.py`
+    against a stand-in YouTube: 46 (two pages at once, a title or a picture
+    that is not one, an answer too long or elsewhere, ids that are none,
+    twelve questions in a row). Each of 49 copies with one rule broken fails.
+  - In Chromium, as a member, with YouTube's own player: a link sent from the
+    chat has its card, and until the click the page asks nothing but its own
+    site and the homeserver. Pressed, the video plays with its sound from the
+    second the link says, goes on while one walks, when a line comes and in
+    another map, and stops with the cross. Half a line being written is
+    still there, and its keys. The walk gives its 305 results with a video
+    open, and the policy refuses nothing.
+  - In thirteen windows from 1920 by 950 to 360 by 560, a video and a short
+    each: inside the window, the cross in reach. On phones 360 wide it covers
+    the member: YouTube wants 200 pixels.
+  - In LibreWolf 162, as a member: the card, then the video with its sound,
+    from the one click.
+  - The local stack has no way out: its live server asked a stand-in that
+    gives what YouTube had answered. From the live server's container on the
+    VPS, YouTube answers both questions.
+  - Not tried: a real phone, a short filmed upright, a video that starts with
+    an advertisement.
 - **Links**, the same day, in the local copy of the stack, whose Synapse is
   the version of the site's.
   - `live.py` against a stand-in homeserver, 64 checks: who is a manager, by
