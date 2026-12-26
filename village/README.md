@@ -969,7 +969,7 @@ With the commit `build.py` names, in the browser of the test harness
     real phone, and each of the 31 seats in the village itself (they were
     looked at one by one on the pictures).
 - **The parcels**, on 26 December 2026, on a copy of the stack with a real
-  Synapse. Not online yet when this was written.
+  Synapse, then on the site.
   - The live server alone: 75 checks (one each, two who ask for the same one
     at once, who furnishes where to the last tile, no way walled off, a file
     that cannot be written or read, a guest who is told no name).
@@ -990,6 +990,14 @@ With the commit `build.py` names, in the browser of the test harness
   - How smooth it is, walking, in a window of 1920 by 1000: as the map of 52
     by 40 on this laptop. With its processor slowed four times, 52 pictures a
     second at 100% zoom where there were 119, and no less at the others.
+  - On the site, after the deploy: every file served is the one built, the 97
+    changes members had made to the furniture were all kept, and a member had
+    claimed a parcel and furnished it within minutes, nobody else on it. As
+    a guest, a walk to the front of each of the twelve, the card of a free
+    one and of the one taken. The chat answered 502 for about eight seconds,
+    Synapse never stopped.
+  - The recorded walk stops there on a plant a member put on its way: it is
+    drawn up for the world as built.
   - Not tried: a real phone.
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145
