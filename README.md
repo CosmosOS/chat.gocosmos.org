@@ -36,7 +36,7 @@ OWASP Docker Top 10.
 | LiveKit | `livekit/livekit-server` | Media server of the voice rooms; its two media ports are the only ones open besides Caddy's (`livekit/README.md`) |
 | lk-jwt-service | `ghcr.io/element-hq/lk-jwt-service` | Gives a member of a voice room the LiveKit token of its call; an application service of Synapse (`livekit/README.md`) |
 | Village | built from `caddy:2` | A static page at `/village`: the village of [Valour](https://github.com/Valour-Software/Valour) on Matrix accounts, built from its source at a pinned commit and from artwork kept on the server (`village/README.md`) |
-| Village live | built from `python:3.13-slim` | Tells each member's page of the village where the others stand, and hands out the LiveKit token of a map's call. It learns who a member is from Synapse, with an OpenID token, and keeps nothing (`village/README.md`) |
+| Village live | built from `python:3.13-slim` | Tells each member's page of the village where the others stand, and hands out the LiveKit token of a map's call. It learns who a member is from Synapse, with an OpenID token, and who may link a building to a room from the space's power levels, read by the plain account `@village`. It keeps those links and nothing else (`village/README.md`) |
 | Village speech | built from `python:3.13-slim` | Says the lines of a room aloud for the village's pages, with voxpopuli, espeak and MBROLA's voices. Reached by the live server alone, on a network with no way out, and holds no key (`village/README.md`) |
 
 Security highlights: images pinned by sha256 digest, `cap_drop: ALL`,
@@ -191,6 +191,7 @@ wellknown/                # files served at gocosmos.org/.well-known/matrix/
 scripts/gen-secrets.sh    # creates .env + homeserver.yaml with random secrets
 scripts/setup-draupnir.sh # one-time Draupnir account, management room, space address
 scripts/setup-voice.sh    # one-time key and registration file of the voice rooms' services
+scripts/setup-village.sh  # one-time account the village reads the space's managers with
 scripts/voice-room.sh     # creates a voice room in a bridged category
 docs/secure-chat-zone.md  # architecture & threat-model documentation
 ```

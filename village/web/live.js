@@ -23,6 +23,9 @@ const PROFILES_AT_ONCE = 4;
 const PROFILES_KEPT = 400;
 // How long the sound of a line is waited for
 const SOUND_WAIT_MS = 20000;
+// How long an answer about the rooms is waited for: the server asks the
+// homeserver for them, page after page
+const LINK_WAIT_MS = 30000;
 // What is sent of a line to have it said: the server says less, and takes
 // no message longer than a few of these
 const SPOKEN_LENGTH = 240;
@@ -39,10 +42,13 @@ const whole = (value) => Number.isInteger(value);
  *               people([{ userId, name, avatarUrl, x, y, facing }])   who else is on the map, at each change
  *               here(mapId)        the server has the member on that map
  *               said(userId)       someone on the map just wrote in its room
+ *               rooms(rooms)       a manager linked a room to a map: the whole list again
+ *               manager()          this member may link rooms
  *               voice(answer)      the answer to askVoice
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
- * Returns { at(map, x, y, f), said(), askVoice(), speak(who, text), stop(), has(id), face(id), name(id), state, info }.
+ * Returns { at(map, x, y, f), said(), askVoice(), speak(who, text), choices(), link(map, room), stop(),
+ * has(id), face(id), name(id), state, info }.
  */
 export function goLive(session, { address, start, on = {} }) {
     const people = new Map();   // user id -> what the engine draws of them
@@ -63,6 +69,8 @@ export function goLive(session, { address, start, on = {} }) {
     let pending = false;
     const sounds = new Map();   // the number of a line asked to be said -> what waits for its sound
     let spoken = 0;
+    const links = new Map();    // the number of a question about the rooms -> what waits for its answer
+    let linked = 0;
 
     function tell(next) {
         if (next === state) return;
@@ -106,6 +114,24 @@ export function goLive(session, { address, start, on = {} }) {
         if (!send({ t: "speak", n, who, text: text.slice(0, SPOKEN_LENGTH) })) return Promise.resolve(null);
         return new Promise((resolve) => {
             sounds.set(n, { resolve, timer: setTimeout(sound, SOUND_WAIT_MS, n, null) });
+        });
+    }
+
+    // --- the rooms of the maps, for whoever may link them ---
+
+    function answered(n, answer) {
+        const waiting = links.get(n);
+        if (!waiting) return;
+        links.delete(n);
+        clearTimeout(waiting.timer);
+        waiting.resolve(answer);
+    }
+
+    function askLinks(question) {
+        const n = ++linked;
+        if (!info || !send({ ...question, n })) return Promise.resolve({ error: "unreachable" });
+        return new Promise((resolve) => {
+            links.set(n, { resolve, timer: setTimeout(answered, LINK_WAIT_MS, n, { error: "unreachable" }) });
         });
     }
 
@@ -240,6 +266,18 @@ export function goLive(session, { address, start, on = {} }) {
             // The line will not be said, and why
             if (whole(message.n)) sound(message.n, null);
             break;
+        case "manager":
+            on.manager?.();
+            break;
+        case "rooms":
+            if (!info || !message.rooms || typeof message.rooms !== "object") break;
+            info.rooms = message.rooms;
+            on.rooms?.(info.rooms);
+            break;
+        case "choices":
+        case "link":
+            if (whole(message.n)) answered(message.n, message);
+            break;
         case "lost":
             // A step that was not taken, or the place just said: the next
             // step says where the player is. Not at once: a tile the server
@@ -314,6 +352,7 @@ export function goLive(session, { address, start, on = {} }) {
         placed = false;
         serverMap = null;
         for (const n of [...sounds.keys()]) sound(n, null);
+        for (const n of [...links.keys()]) answered(n, { error: "unreachable" });
         if (people.size) {
             people.clear();
             changed();
@@ -355,6 +394,10 @@ export function goLive(session, { address, start, on = {} }) {
         said: () => send({ t: "said" }),
         askVoice: () => send({ t: "voice" }),
         speak,
+        /** The rooms one may link, for a manager: a promise of { rooms: [{ room, name, under }] } or of { error }. */
+        choices: () => askLinks({ t: "choices" }),
+        /** Links a room to a map, or none with null: a promise of {} or of { error }. */
+        link: (map, room) => askLinks({ t: "link", map, room }),
         stop() {
             over = true;
             clearTimeout(timer);

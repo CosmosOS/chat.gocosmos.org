@@ -37,6 +37,16 @@
             <p id="village-place-hint"></p>
             <p id="village-place-room" hidden></p>
             <button type="button" id="village-place-enter" hidden>Go in</button>
+            <!-- For a manager: which room is said inside. The button opens the
+                 form, which is filled then -->
+            <button type="button" id="village-place-link" class="village-quiet" hidden>Change room</button>
+            <form id="village-link" class="village-link" hidden>
+                <label for="village-link-room">Room inside</label>
+                <select id="village-link-room"></select>
+                <p id="village-link-note" role="status" hidden></p>
+                <button type="submit" id="village-link-save">Save</button>
+                <button type="button" id="village-link-cancel" class="village-quiet">Cancel</button>
+            </form>
         </aside>
 
         <!-- The room of the map one stands on, and its call: host.js fills

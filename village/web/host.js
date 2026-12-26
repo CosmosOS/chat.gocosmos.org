@@ -43,7 +43,7 @@ const PICTURE_BOX = [200, 72], PICTURE_UNSAID = [96, 72];
 // What the page shows, and what a test can read. Never the token
 const view = {
     mapId: null, x: null, y: null, facing: 0, zoom: null, building: null, plot: null, account: null, calls: [],
-    live: null, people: 0, room: null, voice: { state: "off", people: 0, mic: null, why: "", speaking: [] },
+    live: null, people: 0, room: null, manager: false, voice: { state: "off", people: 0, mic: null, why: "", speaking: [] },
     speech: { offered: false, on: false, ready: false, saying: false },
 };
 
@@ -83,6 +83,14 @@ const NOT_SENT = {
     slow: "Too fast: wait a moment.",
     unreachable: "Not sent: the chat's server does not answer.",
     refused: "Not sent.",
+};
+// Why a room was not linked
+const NOT_LINKED = {
+    refused: "You may no longer change rooms here.",
+    unknown: "That room is no longer one of the community's.",
+    "not kept": "The village could not keep that: nothing changed.",
+    "slow down": "Too fast: wait a moment.",
+    unreachable: "No answer from the chat's server: try again.",
 };
 const NO_MIC = {
     muted: "you are muted",
@@ -158,6 +166,7 @@ async function start() {
     let voice = null;
     let voiceOffered = false;   // the live server hands out calls, and the build has LiveKit's client
     let speech = null;          // what says the lines of the room, where the live server has them said
+    let linking = null;         // the building whose room is being chosen, by its id
 
     function drawPlace() {
         const building = find(view.mapId, "buildings", view.building);
@@ -173,7 +182,101 @@ async function start() {
         $("village-place-room").textContent = inside?.name ? "Inside, one talks in " + inside.name + "." : "";
         $("village-place-room").hidden = !inside?.name;
         $("village-place-enter").hidden = !(building && building.interiorMapId);
+        // The form is of the building it was opened on, for who may still use it
+        if (linking !== null && (linking !== building?.id || !view.manager)) linking = null;
+        $("village-place-link").hidden = !(view.manager && building?.interiorMapId) || linking !== null;
+        $("village-link").hidden = linking === null;
     }
+
+    // --- the room of a building, for a manager ---
+
+    const link = {
+        form: $("village-link"), room: $("village-link-room"), note: $("village-link-note"), save: $("village-link-save"),
+    };
+
+    function linkNote(words) {
+        link.note.textContent = words;
+        link.note.hidden = !words;
+    }
+
+    function closeLink() {
+        linking = null;
+        drawPlace();
+    }
+
+    /** The rooms to choose from, under the space each is in, the building's own chosen. */
+    function fillLink(choices, current) {
+        const groups = new Map();
+        const option = (value, words) => {
+            const made = document.createElement("option");
+            made.value = value;
+            made.textContent = words;
+            return made;
+        };
+        link.room.replaceChildren(option("", "No room"));
+        for (const choice of choices) {
+            let group = link.room;
+            if (choice.under) {
+                group = groups.get(choice.under);
+                if (!group) {
+                    group = document.createElement("optgroup");
+                    group.label = choice.under;
+                    groups.set(choice.under, group);
+                    link.room.append(group);
+                }
+            }
+            group.append(option(choice.room, choice.name));
+        }
+        // Linked, and not among those offered: by invitation, or gone from
+        // the space. It is shown as it is and may be kept
+        if (current && !choices.some((choice) => choice.room === current.room)) {
+            const kept = option(current.room, (current.name || current.room) + " (no longer offered)");
+            kept.disabled = true;
+            link.room.prepend(kept);
+        }
+        link.room.value = current?.room ?? "";
+    }
+
+    $("village-place-link").addEventListener("click", async () => {
+        const building = find(view.mapId, "buildings", view.building);
+        if (!building?.interiorMapId || !live) return;
+        const mine = linking = building.id;
+        link.room.replaceChildren();
+        link.room.disabled = link.save.disabled = true;
+        linkNote("Reading the rooms…");
+        drawPlace();
+        const answer = await live.choices();
+        if (linking !== mine) return;
+        if (!Array.isArray(answer.rooms)) return linkNote(NOT_LINKED[answer.error] ?? NOT_LINKED.unreachable);
+        fillLink(answer.rooms, rooms[building.interiorMapId]);
+        link.room.disabled = link.save.disabled = false;
+        linkNote("");
+        link.room.focus({ preventScroll: true });
+    });
+    $("village-link-cancel").addEventListener("click", closeLink);
+    link.form.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape") return;
+        closeLink();
+        canvas.focus({ preventScroll: true });
+    });
+    link.form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const mine = linking;
+        const map = find(view.mapId, "buildings", mine)?.interiorMapId;
+        if (!map || link.save.disabled) return;
+        // As it is already: nothing to ask
+        if ((link.room.value || null) !== (rooms[map]?.room ?? null)) {
+            link.save.disabled = true;
+            linkNote("Saving…");
+            const answer = await live.link(map, link.room.value || null);
+            if (linking !== mine) return;
+            link.save.disabled = false;
+            linkNote(answer.error ? NOT_LINKED[answer.error] ?? NOT_LINKED.unreachable : "");
+            if (answer.error) return;
+        }
+        closeLink();
+        canvas.focus({ preventScroll: true });
+    });
 
     function drawMap() {
         const name = maps.get(view.mapId)?.name ?? "";
@@ -206,7 +309,8 @@ async function start() {
         if (!member) note = ALONE[view.account?.state] ?? "";
         else if (state !== "live") note = LIVE[state] ?? "";
         else if (notice) note = notice;
-        else if (room && room.state !== "open" && room.state !== "outside") note = ROOM[room.state] ?? "";
+        else if (!room) note = "No room is linked to this place.";
+        else if (room.state !== "open" && room.state !== "outside") note = ROOM[room.state] ?? "";
         chat.note.textContent = note;
         chat.note.hidden = !note;
         if (state === "elsewhere") {
@@ -472,7 +576,7 @@ async function start() {
     });
     // Enter starts a line, from the map
     addEventListener("keydown", (event) => {
-        const busy = event.target instanceof Element && event.target.matches("input, textarea, button, a, [contenteditable]");
+        const busy = event.target instanceof Element && event.target.matches("input, textarea, select, button, a, [contenteditable]");
         if (event.key !== "Enter" || busy || chat.form.hidden || event.ctrlKey || event.metaKey || event.altKey) return;
         event.preventDefault();
         chat.input.focus();
@@ -564,9 +668,21 @@ async function start() {
             start: { map: view.mapId, x: view.x, y: view.y, f: view.facing },
             on: {
                 welcome(info) {
+                    // Whether they manage is said again after each welcome
+                    view.manager = false;
                     rooms = info.rooms;
                     readyVoice(info.voice);
                     readySpeech(info.speech);
+                    openRoom();
+                    drawPlace();
+                },
+                manager() {
+                    view.manager = true;
+                    drawPlace();
+                },
+                rooms(list) {
+                    // Those who stand in that house change room with it
+                    rooms = list;
                     openRoom();
                     drawPlace();
                 },
@@ -593,6 +709,10 @@ async function start() {
                     // dropped comes back, and the call with it
                     if (name === "elsewhere" || name === "refused") voice?.leave();
                     else if (name !== "live") voice?.offline();
+                    if (name !== "live") {
+                        view.manager = false;
+                        drawPlace();
+                    }
                     openRoom();
                     drawMap();
                 },

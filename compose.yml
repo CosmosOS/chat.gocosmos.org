@@ -18,6 +18,7 @@ volumes:
   onboarding-data:
   forum-data:
   draupnir-data:
+  village-data:
 
 x-hardening: &hardening
   restart: unless-stopped
@@ -140,10 +141,11 @@ services:
     # the map's call. Caddy sends it /village/live. Same profile and same
     # build as the page, another stage of its Dockerfile: after a change in
     # village/, `docker compose build village village-live village-speech`
-    # before `up`. It keeps nothing: a restart empties the village until the
-    # pages come back, which they do by themselves. Voice also needs the
-    # voice profile (livekit/README.md): without LiveKit's key it offers
-    # none. The lines it has said aloud are made by village-speech below
+    # before `up`. A restart empties the village until the pages come back,
+    # which they do by themselves: all it keeps is which room managers
+    # linked to which map, in its volume. Voice also needs the voice profile
+    # (livekit/README.md): without LiveKit's key it offers none. The lines
+    # it has said aloud are made by village-speech below
     profiles: [village]
     build:
       context: ./village
@@ -155,6 +157,12 @@ services:
       # The key LiveKit and its token service share: with it this server
       # signs the token of a map's call
       LIVEKIT_SECRET: ${LIVEKIT_API_SECRET:-}
+      # The access token of @village, a plain member of the community's
+      # space that reads who its managers are (scripts/setup-village.sh).
+      # Without it nobody may link a room
+      VILLAGE_TOKEN: ${VILLAGE_TOKEN:-}
+    volumes:
+      - village-data:/data
     networks: [frontend, village-speech]
     mem_limit: 128m
     pids_limit: 64

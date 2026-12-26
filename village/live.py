@@ -25,6 +25,11 @@ Then, in JSON, one object per message:
     {t: speak, n, who, text}         ->
                                      <-   a binary message: n as four bytes, then a wav
                                      <-   or {t: spoken, n, error}
+                                     <-   {t: manager}   this member may link rooms
+    {t: choices, n}                  ->
+                                     <-   {t: choices, n, rooms: [{room, name, under}]} or {t: choices, n, error}
+    {t: link, n, map, room}          ->   everyone: {t: rooms, rooms}
+                                     <-   {t: link, n} or {t: link, n, error}
                                      <-   {t: lost}      a move was not taken
                                      <-   {t: bye, why}  then the connection closes
 
@@ -52,6 +57,17 @@ wrote it, and gets the sound: a wav the speech server makes (speech.py), in
 the voice it gives that writer. The page reads the line in the room itself:
 this server is only asked to say it, and says it to the page that asked. A
 sound is kept for a while, since every page on a map asks for the same line.
+
+Links: which Matrix room is said on a map. rooms.json says it for a village
+nobody touched; a manager changes it from the page, and this server keeps
+what they chose (VILLAGE_LINKS) and tells every page. A manager is whoever
+may change what the community's space holds: the level `m.space.child` asks
+for in the space's own power levels. An account of the village's own reads
+them, a plain member of that space (VILLAGE_TOKEN): it is no server admin
+and writes nothing. The rooms offered are those the homeserver shows that
+account under the space, so one that is by invitation is never named to the
+village, and an encrypted one, which the village cannot show, is left out.
+Both are asked again at each link, never remembered from before.
 
 One member, one connection: a second one takes the place of the first.
 
@@ -97,6 +113,12 @@ SETTINGS = {
     # The speech server (speech.py), by its name in the stack. Empty: no
     # line is said aloud
     "VILLAGE_SPEECH": "http://village-speech:8082",
+    # Links. The space whose power levels say who may change them, the access
+    # token of the account that reads it (scripts/setup-village.sh), and the
+    # file they are kept in. Without the token nobody may change any
+    "VILLAGE_SPACE": "!qBXLlZPmvJwemdrrBn:gocosmos.org",
+    "VILLAGE_TOKEN": "",
+    "VILLAGE_LINKS": "/data/links.json",
 }
 
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"     # RFC 6455
@@ -119,10 +141,16 @@ SOUND_SECONDS = 30          # for a page to take a sound it asked for
 SAYING = 4                  # questions to the speech server at once
 HANDING = 16                # sounds on their way to pages at once
 WAITING_SOUNDS = 4          # lines one page may be waiting for
+LEVELS_SECONDS = 60         # the space's levels, as told to a member who comes in
+ANSWER_BYTES = 1 << 16      # the longest answer read from the homeserver or LiveKit
+PAGE_BYTES = 1 << 20        # and the longest page of a space's rooms
+SPACE_PAGES = 20            # pages of fifty rooms, the most the homeserver gives at once
+SPACE_DEPTH = 4             # spaces inside spaces
 
 TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{1,512}")
 USER_ID = re.compile(r"@[^\s:]+:[^\s]+")
-ROOM_ID = re.compile(r"![^\s:]{1,200}:[^\s]{1,200}")
+# From room version 12 on, a room's id names no server
+ROOM_ID = re.compile(r"![^\s:]{1,200}(?::[^\s]{1,200})?")
 
 
 class Gone(Exception):
@@ -187,6 +215,37 @@ def load_rooms(path, world):
     return rooms
 
 
+def load_links(path, world):
+    """What managers chose: map id -> {"room", "name"}, or None for no room.
+    No file means nobody chose anything. A file that cannot be read stops the
+    server, rather than start without what is in it and write over it. A map
+    the world no longer has is left out, and forgotten at the next change."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            kept = json.load(f)["links"]
+    except FileNotFoundError:
+        return {}
+    links = {}
+    for map_id, entry in kept.items():
+        room = entry["room"]
+        if room is not None and (not isinstance(room, str) or not ROOM_ID.fullmatch(room)):
+            raise ValueError(f"links: {map_id!r} is not a map with a room")
+        if map_id in world:
+            links[map_id] = {**entry, "name": str(entry.get("name") or "")[:80]}
+    return links
+
+
+def save_links(path, links):
+    """Whole or not at all: written beside the file, then put in its place."""
+    beside = path + ".new"
+    with open(beside, "w", encoding="utf-8") as f:
+        json.dump({"about": "The rooms managers linked to the maps of the village, over rooms.json (live.py)",
+                   "links": links}, f, indent=1, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(beside, path)
+
+
 def walkable(world, map_id, x, y):
     known = world.get(map_id)
     return bool(known) and 0 <= x < known[0] and 0 <= y < known[1] and (x, y) not in known[2]
@@ -205,7 +264,7 @@ def place_of(message):
 
 # --- the homeserver and LiveKit, asked from a thread ---
 
-def ask(url, body=None, bearer=None, timeout=8):
+def ask(url, body=None, bearer=None, timeout=8, most=ANSWER_BYTES):
     """(status, JSON or None). 0 when nothing answered."""
     headers = {"Accept": "application/json"}
     if body is not None:
@@ -216,7 +275,7 @@ def ask(url, body=None, bearer=None, timeout=8):
                                      headers=headers, method="POST" if body is not None else "GET")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            text = response.read(1 << 16)
+            text = response.read(most)
             return response.status, json.loads(text) if text else {}
     except urllib.error.HTTPError as error:
         return error.code, None
@@ -294,6 +353,71 @@ class LiveKit:
             "canPublishData": False, "canPublishSources": ["microphone"]}}, VOICE_SECONDS)
 
 
+class Space:
+    """The community's space, as the village's own account sees it. Every
+    answer is None when the homeserver gave none: nobody is let through on
+    a question it did not answer."""
+
+    def __init__(self):
+        self.synapse = setting("VILLAGE_SYNAPSE").rstrip("/")
+        self.id, self.token = setting("VILLAGE_SPACE").strip(), setting("VILLAGE_TOKEN").strip()
+        self.on = bool(self.id and self.token)
+
+    def get(self, version, what, most=ANSWER_BYTES):
+        status, body = ask(f"{self.synapse}/_matrix/client/{version}/rooms/{urllib.parse.quote(self.id, safe='')}/{what}",
+                           bearer=self.token, most=most)
+        if status == 200 and isinstance(body, dict):
+            return body
+        print(f"links: the space's {what.split('?')[0]} not read ({status or 'no answer'})", flush=True)
+        return None
+
+    def levels(self):
+        return self.get("v3", "state/m.room.power_levels")
+
+    @staticmethod
+    def may(levels, user):
+        """Whether these levels let that member change what the space holds."""
+        whole = lambda value: isinstance(value, int) and not isinstance(value, bool)
+        events, users = levels.get("events"), levels.get("users")
+        needed = events.get("m.space.child") if isinstance(events, dict) else None
+        if needed is None:
+            needed = levels.get("state_default", 50)
+        has = users.get(user) if isinstance(users, dict) else None
+        if has is None:
+            has = levels.get("users_default", 0)
+        # Above zero whatever the space says: a space anyone may fill does
+        # not make everyone who walks in a manager
+        return whole(needed) and whole(has) and has >= max(needed, 1)
+
+    def rooms(self):
+        """The rooms one can talk in under the space, in its order: a list of
+        {"room", "name", "under"}, the last being the space each is in."""
+        found, over, seen, since = [], {}, set(), ""
+        for _ in range(SPACE_PAGES):
+            page = self.get("v1", f"hierarchy?limit=50&max_depth={SPACE_DEPTH}" + since, PAGE_BYTES)
+            if page is None or not isinstance(page.get("rooms"), list):
+                return None
+            for entry in page["rooms"]:
+                room = entry.get("room_id") if isinstance(entry, dict) else None
+                if not isinstance(room, str) or not ROOM_ID.fullmatch(room) or room in seen:
+                    continue
+                seen.add(room)
+                name = entry.get("name") or entry.get("canonical_alias")
+                name = " ".join(name.split())[:80] if isinstance(name, str) else ""
+                if entry.get("room_type") == "m.space":
+                    # The space itself needs no title over its own rooms
+                    for child in entry.get("children_state") or []:
+                        if isinstance(child, dict):
+                            over.setdefault(child.get("state_key"), "" if room == self.id else name)
+                elif not entry.get("room_type") and not entry.get("encryption"):
+                    found.append({"room": room, "name": name or room})
+            following = page.get("next_batch")
+            if not isinstance(following, str) or not following:
+                break
+            since = "&from=" + urllib.parse.quote(following, safe="")
+        return [{**entry, "under": over.get(entry["room"], "")} for entry in found]
+
+
 # --- the WebSocket ---
 
 def frame(opcode, payload=b""):
@@ -325,6 +449,8 @@ class Connection:
         self.waiting = 0                # lines asked for and not yet answered
         self.sounds = asyncio.Lock()    # one sound at a time, in the order asked
         self.sounding = False           # a sound is on its way: `hand` waits for it, with its own limit
+        self.links = Budget(10, 0.2)    # questions about the rooms, asked and written
+        self.linking = False            # one of them is being answered
 
     def send(self, message):
         if self.closed:
@@ -393,7 +519,12 @@ class Connection:
 class Village:
     def __init__(self):
         self.world = load_world(setting("VILLAGE_WALK"))
-        self.rooms = load_rooms(setting("VILLAGE_ROOMS"), self.world)
+        self.first_rooms = load_rooms(setting("VILLAGE_ROOMS"), self.world)
+        self.links_path = setting("VILLAGE_LINKS")
+        self.links = load_links(self.links_path, self.world)
+        self.space = Space()
+        self.levels, self.levels_at = None, 0.0             # as last read, for whoever comes in
+        self.writing = asyncio.Lock()                       # one change of the links at a time
         self.origins = {origin.strip().rstrip("/") for origin in setting("VILLAGE_ORIGINS").split(",") if origin.strip()}
         self.path = setting("VILLAGE_PATH")
         self.synapse = setting("VILLAGE_SYNAPSE").rstrip("/")
@@ -415,8 +546,91 @@ class Village:
         self.making = {}                                    # the same -> the question being asked for it
         self.saying = asyncio.Semaphore(SAYING)
         self.handing = asyncio.Semaphore(HANDING)
-        self.counts = {"hello": 0, "refused": 0, "lost": 0, "calls": 0, "spoken": 0, "made": 0}
+        self.counts = {"hello": 0, "refused": 0, "lost": 0, "calls": 0, "spoken": 0, "made": 0, "links": 0}
         self.started = time.time()
+
+    # --- the rooms, and who may link them ---
+
+    @property
+    def rooms(self):
+        """map id -> {"room", "name"}: what managers chose, and rooms.json
+        for the maps they left alone."""
+        rooms = {**self.first_rooms, **self.links}
+        return {map_id: {"room": entry["room"], "name": entry["name"]} for map_id, entry in rooms.items() if entry["room"]}
+
+    async def manager(self, user, fresh=False):
+        """Whether that member may link rooms: True, False, or None when the
+        homeserver did not say. `fresh` asks it now, whatever it said before."""
+        if not self.space.on:
+            return False
+        if fresh or self.levels is None or time.monotonic() - self.levels_at > LEVELS_SECONDS:
+            async with self.asking:
+                self.levels = await asyncio.to_thread(self.space.levels)
+            self.levels_at = time.monotonic()
+        return None if self.levels is None else self.space.may(self.levels, user)
+
+    async def tell_manager(self, connection):
+        if await self.manager(connection.user):
+            connection.send({"t": "manager"})
+
+    def about_links(self, connection, message):
+        """A question about the rooms, answered on its own: the homeserver is
+        asked, and the member may walk meanwhile."""
+        n, kind = message.get("n"), message["t"]
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < 1 << 31:
+            return
+        if connection.linking or not connection.links.take():
+            return connection.send({"t": kind, "n": n, "error": "slow down"})
+        connection.linking = True
+        self.own(asyncio.ensure_future(self.answer_links(connection, n, kind, message)))
+
+    async def answer_links(self, connection, n, kind, message):
+        try:
+            may = await self.manager(connection.user, fresh=True)
+            if not may:
+                return connection.send({"t": kind, "n": n, "error": "unreachable" if may is None else "refused"})
+            map_id = message.get("map")
+            if kind == "link" and not (isinstance(map_id, str) and map_id in self.maps):
+                return connection.send({"t": kind, "n": n, "error": "unknown"})
+            async with self.asking:
+                choices = await asyncio.to_thread(self.space.rooms)
+            if choices is None:
+                return connection.send({"t": kind, "n": n, "error": "unreachable"})
+            if kind == "choices":
+                return connection.send({"t": kind, "n": n, "rooms": choices})
+            error = await self.link(connection.user, map_id, message.get("room"), choices)
+            connection.send({"t": kind, "n": n, **({"error": error} if error else {})})
+        finally:
+            connection.linking = False
+
+    async def link(self, user, map_id, room, choices):
+        """Puts a room on a map, or none, for a manager. What went wrong, or None."""
+        name = ""
+        if room is not None:
+            name = next((choice["name"] for choice in choices if choice["room"] == room), None)
+            if name is None:
+                return "unknown"
+        async with self.writing:
+            links = {**self.links, map_id: {"room": room, "name": name, "by": user, "at": int(time.time())}}
+            try:
+                await asyncio.to_thread(save_links, self.links_path, links)
+            except OSError as error:
+                print(f"links: not kept: {type(error).__name__}: {error}", flush=True)
+                return "not kept"
+            self.links = links
+        self.counts["links"] += 1
+        print(f"link {map_id} -> {room or 'no room'} by {user}", flush=True)
+        for connection in list(self.members.values()):
+            connection.send({"t": "rooms", "rooms": self.rooms})
+
+    async def first_look(self):
+        """Said once at the start: whether the space can be read, and how many
+        may link rooms, which nothing else shows until a manager comes."""
+        self.levels, self.levels_at = await asyncio.to_thread(self.space.levels), time.monotonic()
+        if self.levels is not None:
+            users = self.levels.get("users")
+            count = sum(1 for user in users if self.space.may(self.levels, user)) if isinstance(users, dict) else 0
+            print(f"links: the space is read, {count} accounts may link rooms", flush=True)
 
     # --- who stands where ---
 
@@ -614,6 +828,8 @@ class Village:
         connection.send({"t": "welcome", "you": user, "rooms": self.rooms, "voice": self.livekit.on,
                          "speech": bool(self.speech)})
         self.arrive(connection, message)
+        if self.space.on:
+            self.own(asyncio.ensure_future(self.tell_manager(connection)))
         print(f"in  {user} ({len(self.members)} here)", flush=True)
 
     def arrive(self, connection, message, allowed=True):
@@ -652,6 +868,8 @@ class Village:
                     connection.send({"t": "voice", "error": "slow down"})
             elif kind == "speak":
                 self.speak(connection, message)
+            elif kind in ("choices", "link"):
+                self.about_links(connection, message)
             # Anything else is from a page newer than this server: let be
 
     async def serve(self, reader, writer):
@@ -768,7 +986,10 @@ async def main():
     watch = asyncio.ensure_future(village.watch())
     print(f"village live {village.id or '(no id)'}: {len(village.world)} maps, {len(village.rooms)} rooms, "
           f"voice {'on' if village.livekit.on else 'off'}, speech {'on' if village.speech else 'off'}, "
+          f"links {'on' if village.space.on else 'off'} ({len(village.links)} kept), "
           f"for {sorted(village.origins)}, on {host}:{port}", flush=True)
+    if village.space.on:
+        village.own(asyncio.ensure_future(village.first_look()))
     await stop.wait()
     watch.cancel()
     server.close()

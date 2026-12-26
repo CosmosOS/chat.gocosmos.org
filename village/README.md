@@ -28,6 +28,8 @@ in to, and members meet there.
   written there shows above the head of whoever wrote it, and one writes
   there from the village. Walking into a building changes room (see
   [Rooms and bubbles](#rooms-and-bubbles)).
+- A manager of the community's space chooses, from the card of a building,
+  the room said inside (see [Links](#links)).
 - Each map has a call one may join: the others are heard from where they
   stand, louder as one walks up to them (see [Voice](#voice)).
 - What is written in the room of a map is read aloud, each writer in a
@@ -61,7 +63,7 @@ the only part replaced here.
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
 | `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `voice.js` (its call), `speech.js` (its lines, said aloud). And three the engine asks: `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, and has the lines a page shows said aloud. Valour's `VillagePresenceService`, for Matrix accounts: see [The others](#the-others) |
-| `rooms.json` | The Matrix room of each map |
+| `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
 | `voxpopuli.sh` | Fetches voxpopuli, the version and the sum it names |
@@ -347,7 +349,9 @@ name and the picture of each member it meets, as it does for its own.
   left, asleep, for the way back, with its connection open: the page closes
   it when it is left, and opens it again if one comes back.
 - **It keeps nothing and logs little**: a line when a member comes in or
-  goes out, with their user id. Never a token, never a position. Of the
+  goes out, with their user id. Never a token, never a position. The rooms
+  managers chose are the exception ([Links](#links)): they are in a file,
+  each with who chose it and when, and make a line of the log. Of the
   lines it has said aloud ([Lines said aloud](#lines-said-aloud)) it keeps
   the sounds for a while, 8 MB of them at most, in memory and under a hash:
   not the text, which it logs no more than the rest.
@@ -418,6 +422,43 @@ words that name it.
 A link and a picture are the only parts of the log that take a click, the
 rest goes to the map, and neither moves the player nor takes the keys from
 the line being written.
+
+### Links
+
+`rooms.json` is what a village nobody touched starts with. A manager changes
+the room of a building from the page: a click on it, **Change room**, a
+choice in the list, **Save**. Everyone's page follows at once, without being
+loaded again, that of whoever stands inside too: they are then in the other
+room, and stay in the call, which is the map's and not the room's. A building
+may also have no room. The commons have no card, so their room is changed in
+`rooms.json` only.
+
+**Who is a manager** is not a list kept here: it is whoever may change what
+the community's space, `#cosmos:gocosmos.org`, holds. Matrix writes that in
+the space's power levels, as the level asked for `m.space.child` (50 there).
+A moderator named in the space is a manager of the village, and is no longer
+one when the space says so. The levels of the bridge's rooms do not count,
+nor does being an admin of the homeserver.
+
+An account of the village's own reads those levels, `@village`. It is a
+plain member of the space, no server admin, and can change nothing there.
+Its token (`VILLAGE_TOKEN`) is known to the live server alone, which sends it
+to Synapse inside the stack, in a header. **The rooms offered** are those the
+homeserver shows that account under the space: a room by invitation, the
+staff's, is not among them, so the village cannot name it to anyone. Nor are
+encrypted rooms, which the page cannot show, and calls.
+
+The page's word counts for nothing. At each link the server asks the
+homeserver again who the managers are and which rooms there are, whatever it
+was told before, and refuses when it gets no answer. A page is told that its
+member is a manager when they come in: someone named meanwhile gets the
+button the next time they open the village.
+
+What was chosen is in `/data/links.json`, on the volume `village-data`: the
+room, its name that day, who chose it and when. It goes over `rooms.json`,
+map by map. The file is written whole or not at all, and a server that
+cannot read it does not start, rather than forget it. Deleting an entry, with
+the server stopped, gives the map its room of `rooms.json` back.
 
 ## Voice
 
@@ -523,7 +564,8 @@ as WizardChat's and the bridge's are:
 - `village-live`, the live server: `live.py`, `walk.json` as that same build
   made it, and `rooms.json`, in the Python image the stack already uses. The
   site's Caddy sends `/village/live` to it. It runs as nobody, on a file
-  system it cannot write, and reaches Synapse and LiveKit inside the stack.
+  system it cannot write but for its volume, which holds the rooms managers
+  chose, and reaches Synapse and LiveKit inside the stack.
 - `village-speech`, the speech server: `speech.py`, voxpopuli as
   `voxpopuli.sh` fetched it, and from Debian espeak, MBROLA and three of its
   voices, in the same Python image. No address of the site leads to it: the
@@ -565,7 +607,10 @@ To set it up, once:
    its envelope only.
 2. Add `village` to `COMPOSE_PROFILES` in `.env`. For voice, `voice` must be
    there too (`livekit/README.md`).
-3. Deploy. The workflow builds the three images where that profile is on. A
+3. Run `./scripts/setup-village.sh`: it makes the account `@village`, puts it
+   in the space and its token in `.env`, and says who may link a room (see
+   [Links](#links)). Without it the village runs, and nobody may.
+4. Deploy. The workflow builds the three images where that profile is on. A
    build that fails (a rule of `build.py` that no longer fits, the artwork
    missing or packed for another commit, a client or a voxpopuli that is
    not the one pinned, a package Debian no longer has) leaves the images
@@ -1165,6 +1210,29 @@ With the commit `build.py` names, in the browser of the test harness
     key press moves the guest.
   - Not tried: what a member's page there draws above a head, and a real
     phone.
+- **Links**, the same day, in the local copy of the stack, whose Synapse is
+  the version of the site's.
+  - `live.py` against a stand-in homeserver, 64 checks: who is a manager, by
+    the space's levels as written and as nobody should write them; which
+    rooms are offered; that a manager put down is refused with the page
+    still open; that no answer from the homeserver lets nobody through; a
+    file that cannot be written or read; no token in the log. Fifteen copies
+    of `live.py` with one of those rules changed fail them. The 142 checks
+    there were still pass.
+  - `setup-village.sh` made the account, run a second time changed nothing.
+    A plain member of the space does read its levels. A room by invitation
+    and an encrypted one, both in the space, are not offered.
+  - In Chromium, as a manager and a member side by side: the one who stands
+    in Town Hall changes room without a reload, what they write goes to the
+    new one, and the call they are in goes on. No room at all, a manager put
+    down with the form open, the homeserver stopped: each says so. The live
+    server made again: the link is there, and both pages come back.
+  - The card with its form stays in windows of 1280, 360 and 320 and on a
+    phone of 390, with the longest name chosen. The walk gives its 305
+    results, and the policy refuses nothing.
+  - In LibreWolf 162, as a manager: a building clicked, a room chosen from
+    the keyboard, saved, nothing refused.
+  - Not tried: chat.gocosmos.org, where the list is some 150 rooms long.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer

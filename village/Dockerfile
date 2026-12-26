@@ -41,11 +41,14 @@ COPY Dockerfile Caddyfile id.sh live.py speech.py ./
 RUN sh id.sh > /village.id
 
 # The live server: live.py, the tiles one can stand on as the build above
-# worked them out, and the rooms. Nothing else, and nobody's token
+# worked them out, and the rooms. Nothing else, and nobody's token. /data is
+# where it keeps the rooms managers linked: a volume of compose.yml, which
+# takes its owner from here the first time
 FROM ${PYTHON} AS live
 COPY --from=build /dist/walk.json /srv/village/walk.json
 COPY --from=build /village.id /village.id
 COPY rooms.json live.py /srv/village/
+RUN install -d -o 65534 -g 65534 /data
 USER 65534:65534
 CMD ["python3", "-I", "-u", "/srv/village/live.py"]
 
