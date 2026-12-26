@@ -1078,6 +1078,12 @@ With the commit `build.py` names, in the browser of the test harness
   - On a phone-sized touch screen, 390 pixels wide: claimed, taken down, built.
   - In LibreWolf, without a window: claimed, built over a chair, in, out,
     taken down, given back. The policy refuses nothing.
+  - On the site, after the deploy: every file served is the one built, the 140
+    changes members had made to the furniture, the three parcels claimed and
+    the linked room are as they were. As a guest, a walk to the front of each
+    of the twelve, and the page in LibreWolf. The chat answered 502 for about
+    eight seconds, Synapse never stopped. No house had been built there yet:
+    building one, and walking into it, was seen on the copy of the stack only.
   - Not tried: a real phone, nor twelve houses at once.
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145
