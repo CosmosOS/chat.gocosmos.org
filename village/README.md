@@ -2099,8 +2099,17 @@ from before it was taken out.
   - Two members: the one who stands sees the other sprint without a stop, 4.7
     pixels at most from one picture to the next.
   - LibreWolf 162, with real keys: the same distances.
+  - On chat.gocosmos.org, after the deploy: the 41 files served are byte for
+    byte those of a build here with the server's artwork, and the 231 changes
+    of furniture, 5 houses and 6 parcels of before are there, none changed.
+    The chat site answered 502 for some 7 seconds, Matrix never failed, and
+    two members were back in the village within the minute. As a guest, with
+    real keys: 3.33 tiles a second aslant and 5.79 at a sprint in Chromium,
+    with nothing logged, and in LibreWolf 162 the distances of the local copy
+    aslant. To the right of where one starts a member's plant stops one after
+    a tile, so a line was tried there over that tile alone.
   - Not tried: a real phone, a real slow connection, many members sprinting at
-    once, and chat.gocosmos.org.
+    once, and a member's page on chat.gocosmos.org.
 - **The calls taken out**, on 27 December 2026, in the local copy of the
   stack.
   - A page that was in a call, its microphone sent, when the new live server
