@@ -17,7 +17,7 @@
 	# reads nothing of this page, is YouTube's player without cookies, once a
 	# member presses play
 	@world not path /village/login.html
-	header @world Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org}; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	header @world Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org}; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 	# The page one signs in from on a phone takes the password of an account:
 	# its own files and the homeserver, and what the captcha of /join needs

@@ -786,7 +786,8 @@ async function start() {
         close.title = "Close the video";
         close.setAttribute("aria-label", close.title);
         // The cross of a large picture is the same one
-        close.append(document.querySelector(".village-picture-close svg").cloneNode(true));
+        close.className = "village-bare";
+        close.append(document.querySelector(".village-picture-close i").cloneNode(true));
         close.addEventListener("click", () => {
             stopVideo();
             // The keys stay in the line's box when they are there. From the

@@ -39,9 +39,10 @@ tiles the live server lets a member stand on (walk.json, for live.py).
 
 The artwork is not in Valour's repository and is not Valour's to give: it
 draws with two packs bought from LimeZu (Modern Interiors and Modern
-Exteriors), which may be used in a project and not handed on. Without an art
-dir the manifest is written without its picture, and the engine draws every
-object as a plain shape, as it does while a picture loads.
+Exteriors), and the page around it with a third (Modern User Interface),
+which may be used in a project and not handed on. Without an art dir the
+manifest is written without its picture, and the engine draws every object as
+a plain shape, as it does while a picture loads; the page has plain borders.
 
 An art dir holds the atlas packed from packs bought for this site:
 
@@ -54,6 +55,8 @@ An art dir holds the atlas packed from packs bought for this site:
                            the first is, how many, how far apart (in
                            tiles) and how long each is shown (ms),
                            "forest": where each picture of the forest is}
+    gui/                  the frames, buttons and icons of the page, cut by
+                          gui.py, and gui.json, which says what they are
 
 It stays out of the repository. The build serves the atlas as Valour does, as
 a `.vtex.bin` the engine decodes, so the readable picture is not a file of the
@@ -77,7 +80,7 @@ import tempfile
 COMMIT = "fe3d137dc421d69f2f718712e92340b6c0f0cbf5"   # 11 December 2026
 HERE = pathlib.Path(__file__).resolve().parent
 
-# scene.py, quarter.py, houses.py, sayings.py and the forest's, by their path: run with `python3 -I`, this directory is not searched
+# scene.py, quarter.py, houses.py, sayings.py, the forest's and gui.py, by their path: run with `python3 -I`, this directory is not searched
 def _beside(name):
     spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -87,7 +90,7 @@ def _beside(name):
 
 scene, quarter, houses = _beside("scene"), _beside("quarter"), _beside("houses")
 forest, forest_pictures = _beside("forest"), _beside("forest_pictures")
-sayings = _beside("sayings")
+sayings, gui = _beside("sayings"), _beside("gui")
 
 ENGINE = "Valour/Client/Components/Windows/Villages/VillageWindowComponent.razor.js"
 MODULES = "Valour/Client/wwwroot/ts"
@@ -1017,6 +1020,9 @@ def main():
     walls_asked = {"getWallNeighborMask", "makeWallDefinitionKey", "parseWallDefinitionKey", "renderRoomWall", "resolveWallFrame"}
     has |= set(re.findall(r"^export function (\w+)\(", files["engine/VillageWallRendering.js"], re.M))
     check(asked | walls_asked <= has, "the engine's modules have what the page paints with", ", ".join(sorted((asked | walls_asked) - has)))
+    # A picture the page asks for and nothing cuts is a frame that is not there
+    asked = set(re.findall(r'url\("gui/([\w-]+)\.png"\)', (HERE / "web" / "village.css").read_text(encoding="utf-8")))
+    check(asked == set(gui.NAMES), "village.css draws with the pictures gui.py cuts, all of them", ", ".join(sorted(asked ^ set(gui.NAMES))) or len(asked))
     picture = None   # the address of the atlas in the build, when there is art
     if art:
         print("art")
@@ -1060,6 +1066,11 @@ def main():
         binaries[PICTURE] = encoded
         picture = f"{PICTURE}?v={sha[:16]}"
         manifest["imageSha256"] = sha
+        # What the page around the canvas is drawn with (gui.py)
+        reason = gui.refused(art / "gui")
+        check(not reason, "the frames and buttons of the page are those gui.py cut", reason or len(gui.NAMES))
+        if not reason:
+            binaries.update({f"gui/{name}.png": (art / "gui" / f"{name}.png").read_bytes() for name in gui.NAMES})
     manifest["image"] = picture
     for wall_set in manifest.get("wallSets", []):
         wall_set["Image"] = picture or ""

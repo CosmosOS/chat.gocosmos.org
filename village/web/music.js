@@ -355,7 +355,8 @@ export function makeMusic({ where, me, may, ask, lasts, look, called, back, chan
             off.title = "Take it off the list";
             off.setAttribute("aria-label", "Take " + nameOf(entry) + " off the list");
             off.disabled = asking || !may();
-            off.append(document.querySelector(".village-picture-close svg").cloneNode(true));
+            off.className = "village-bare";
+            off.append(document.querySelector(".village-picture-close i").cloneNode(true));
             off.addEventListener("click", () => {
                 back();
                 request({ do: "drop", k: entry.k });

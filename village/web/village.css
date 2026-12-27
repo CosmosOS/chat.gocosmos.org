@@ -2,28 +2,48 @@
  * The page around the village canvas. The engine draws everything inside the
  * canvas; this is only the frame and the few things shown over it.
  *
+ * It is drawn with LimeZu's frames, buttons and icons, whose pictures gui.py
+ * cuts out of the pack (gui/, not in the repository): two pixels of the page
+ * for one of theirs, everywhere. A border here is what a frame takes from the
+ * room inside it, and the picture of its edge, thicker, goes over that. The
+ * colours given to borders and grounds are for a build without the pictures.
+ *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 :root {
-    color-scheme: dark;
-    --hud: rgba(24, 27, 32, 0.92);
-    --hud-soft: rgba(24, 27, 32, 0.72);
-    --hud-line: rgba(255, 255, 255, 0.12);
-    --hud-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
-    --field: rgba(255, 255, 255, 0.06);
-    --text: #f2f3f5;
-    --text-dim: #b5bac1;
-    --accent: #5a8dee;
-    --accent-soft: rgba(90, 141, 238, 0.22);
-    --accent-text: #cfe0ff;
+    color-scheme: light;
+    /* The pack's own colours: its paper, its wood and its outlines */
+    --paper: #d0be9c;
+    --paper-low: #c3ac90;
+    --wood: #c07850;
+    --ink: #3a3a50;
+    --ink-dim: #4f3a3e;
+    --ink-link: #26407a;
+    --ink-wrong: #7a1a1f;
+    --light: #daa463;
+    /* Over the map itself, where one walks: it shows through */
+    --glass: rgba(45, 43, 60, 0.8);
+    --glass-text: #fbf6ea;
+    --glass-dim: #d9cdb8;
+    --glass-link: #a9d4ff;
+}
+
+/* Fusion Pixel, 12 pixels high: drawn at 12 or at 24, or its pixels are not
+   all as large. Letters it does not have, and emoji, are the system's */
+@font-face {
+    font-family: "Fusion Pixel";
+    src: url("fusion-pixel.woff2") format("woff2");
+    font-display: swap;
 }
 
 html, body {
     height: 100%;
     margin: 0;
     overflow: hidden;
-    font: 14px/1.4 system-ui, sans-serif;
-    color: var(--text);
+    font: 12px/16px "Fusion Pixel", system-ui, sans-serif;
+    /* It has one weight: a bolder one would be smeared out of it */
+    font-synthesis: none;
+    color: var(--ink);
     background: #638c56;
 }
 
@@ -66,33 +86,120 @@ html, body {
     pointer-events: none;
 }
 
-.village-brand, .village-account, .village-zoom, .village-place, .village-status, .village-movement-hint,
-.village-build, .village-build-open, .village-object, .village-hand, .village-music,
-.village-chat-head, .village-chat-form, .village-chat-join {
-    border: 1px solid var(--hud-line);
-    border-radius: 10px;
-    background: var(--hud);
-    box-shadow: var(--hud-shadow);
+strong, b {
+    font-weight: inherit;
+}
+
+/* Logs around a sheet of paper: what opens over the map */
+.village-place, .village-build, .village-music {
+    border: 12px solid var(--wood);
+    border-image: url("gui/frame.png") 16 fill / 16px;
+    background: var(--paper-low) padding-box;
     pointer-events: auto;
 }
 
-/* The room and the hint stand over the middle of the map, where one walks:
-   the map shows through them, and they cast no shadow on it */
-.village-movement-hint, .village-chat-head, .village-chat-form {
-    background: var(--hud-soft);
-    box-shadow: none;
+/* The same on two posts, for the name of the place */
+.village-brand {
+    border: solid var(--wood);
+    border-width: 12px 14px 10px;
+    border-image: url("gui/sign.png") 16 18 14 fill / 16px 18px 14px;
+    background: var(--paper) padding-box;
+    pointer-events: auto;
+}
+
+/* Paper with an edge of wood: what is small */
+.village-account, .village-status, .village-object, .village-hand, .village-chat-head, .village-chat-held,
+.village-chat-form, .village-build-item {
+    border: 6px solid var(--wood);
+    border-image: url("gui/card.png") 8 fill / 8px;
+    background: var(--paper) padding-box;
+    pointer-events: auto;
+}
+
+/* What one writes in or chooses from, hollow, in a frame */
+.village-link select, .village-build-find select, .village-build-find input, .village-music-form input {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    height: 32px;
+    padding: 0 6px;
+    border: 4px solid var(--ink-dim);
+    border-radius: 0;
+    border-image: url("gui/field.png") 4 fill / 4px;
+    outline: 0;
+    background: var(--paper-low) padding-box;
+    color: var(--ink);
+    font: inherit;
+}
+
+.village-link select, .village-build-find select {
+    padding-right: 24px;
+    appearance: none;
+    /* Not filled by its frame, whose picture would go over the arrow */
+    border-image: url("gui/field.png") 4 / 4px;
+    background: var(--paper-low) url("gui/arrow.png") right -4px center no-repeat;
+    text-overflow: ellipsis;
+}
+
+.village-link select:focus-visible, .village-build-find select:focus-visible,
+.village-build-find input:focus-visible, .village-music-form input:focus-visible {
+    box-shadow: 0 0 0 2px var(--ink);
+}
+
+input::placeholder {
+    color: var(--ink-dim);
+    opacity: 1;
+}
+
+option, optgroup {
+    background: var(--paper);
+    color: var(--ink);
+}
+
+/* The icons of the pack, in one row (gui.py): the middle 12 of its pixels of
+   each cell of 16, which hold them all */
+.gui-icon {
+    flex: none;
+    display: block;
+    width: 24px;
+    height: 24px;
+    background: url("gui/icons.png") calc(var(--n) * -32px - 4px) -4px;
+    image-rendering: pixelated;
+}
+
+/* A button is no higher for its icon than for a word */
+button > .gui-icon {
+    margin: -4px 0;
+}
+
+.gui-icon[data-icon="close"] { --n: 0; }
+.gui-icon[data-icon="plus"] { --n: 1; }
+.gui-icon[data-icon="minus"] { --n: 2; }
+.gui-icon[data-icon="send"] { --n: 3; }
+.gui-icon[data-icon="down"] { --n: 4; }
+.gui-icon[data-icon="note"] { --n: 5; }
+.gui-icon[data-icon="sound"] { --n: 6; }
+.gui-icon[data-icon="mute"] { --n: 7; }
+
+/* The pictures of a button one has not touched yet are asked for with the
+   others: it would blink the first time it is pressed */
+.village-window::after {
+    content: url("gui/button-over.png") url("gui/button-down.png") url("gui/main-over.png") url("gui/main-down.png") url("gui/slot.png");
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
 }
 
 .village-brand {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding: 8px 12px;
+    padding: 0 6px 2px;
 }
 
 .village-brand span {
-    color: var(--text-dim);
-    font-size: 12px;
+    color: var(--ink-dim);
 }
 
 /* On a narrow screen a name is cut, never folded over two lines */
@@ -110,9 +217,8 @@ html, body {
     flex-shrink: 0;
     align-items: center;
     margin-left: auto;
-    padding: 9px 12px;
-    font-size: 12px;
     white-space: nowrap;
+    padding: 2px 6px;
 }
 
 /* So much more willing to shrink than the place's name that it takes all of
@@ -123,11 +229,11 @@ html, body {
 }
 
 .village-account[data-state="unreachable"] {
-    color: var(--text-dim);
+    color: var(--ink-dim);
 }
 
 .village-account a {
-    color: #9dbcf7;
+    color: var(--ink-link);
 }
 
 .village-zoom {
@@ -135,30 +241,85 @@ html, body {
     flex-shrink: 0;
     gap: 2px;
     margin-left: auto;
-    padding: 4px;
+    pointer-events: auto;
 }
 
 .village-account:not([hidden]) + .village-zoom {
     margin-left: 0;
 }
 
+/* A button of the pack goes down in three pictures, two pixels each: at rest,
+   under the pointer, pressed. So does one that stays pressed */
 button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: 32px;
+    /* What it holds goes down with it: up when at rest, by the height of the
+       edge under it */
+    padding: 0 4px 4px;
+    border: 6px solid var(--ink-dim);
+    border-width: 4px 6px 6px;
+    border-image: url("gui/button.png") 10 6 fill / 10px 6px;
+    background: var(--paper-low) padding-box;
+    color: var(--ink);
     font: inherit;
-    color: var(--text);
-    background: transparent;
-    border: 0;
-    border-radius: 7px;
-    padding: 6px 10px;
     cursor: pointer;
 }
 
-button:hover {
-    background: rgba(255, 255, 255, 0.08);
+button:where([aria-pressed="true"], :active:not(:disabled)) {
+    padding: 4px 4px 0;
+    border-image-source: url("gui/button-down.png");
+}
+
+button:where([aria-pressed="true"]) {
+    border-image-source: url("gui/main-down.png");
+}
+
+/* What one most likely came for */
+.village-main {
+    border-image-source: url("gui/main.png");
+    background-color: var(--light);
+}
+
+.village-main:active:not(:disabled) {
+    border-image-source: url("gui/main-down.png");
+}
+
+/* A finger leaves the look of one under a pointer behind it */
+@media (hover: hover) {
+    button:where(:hover:not([aria-pressed="true"], :active, :disabled)) {
+        padding: 2px 4px;
+        border-image-source: url("gui/button-over.png");
+    }
+
+    .village-main:hover:not(:active, :disabled) {
+        border-image-source: url("gui/main-over.png");
+    }
+}
+
+button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+/* One that is its icon alone */
+.village-bare {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+
+.village-bare:hover .gui-icon {
+    filter: brightness(0.7);
 }
 
 button:focus-visible, .village-canvas:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline: 2px solid var(--glass-text);
+    outline-offset: 0;
 }
 
 .village-place {
@@ -168,34 +329,20 @@ button:focus-visible, .village-canvas:focus-visible {
     right: 12px;
     width: min(300px, calc(100% - 24px));
     box-sizing: border-box;
-    padding: 12px 14px;
+    padding: 2px 4px 4px;
 }
 
 .village-place p {
     margin: 4px 0 0;
-    color: var(--text-dim);
+    color: var(--ink-dim);
 }
 
 .village-place .village-place-note {
-    color: #ffb1a8;
+    color: var(--ink-wrong);
 }
 
 .village-place button {
-    margin-top: 10px;
-    background: var(--accent);
-}
-
-.village-place button.village-quiet {
-    background: var(--field);
-}
-
-.village-place button.village-quiet:hover {
-    background: rgba(255, 255, 255, 0.13);
-}
-
-.village-place button:disabled {
-    opacity: 0.5;
-    cursor: default;
+    margin-top: 8px;
 }
 
 .village-link {
@@ -205,27 +352,7 @@ button:focus-visible, .village-canvas:focus-visible {
 .village-link label {
     display: block;
     margin-bottom: 4px;
-    color: var(--text-dim);
-    font-size: 12px;
-}
-
-/* The names of forum posts are long: the box keeps the card's width */
-.village-link select {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    height: 32px;
-    padding: 0 8px;
-    border: 1px solid var(--hud-line);
-    border-radius: 7px;
-    background: #24282f;
-    color: var(--text);
-    font: inherit;
-}
-
-.village-link select:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    color: var(--ink-dim);
 }
 
 /* Build mode. The way in is under the name of the place, on the left: the
@@ -235,12 +362,6 @@ button:focus-visible, .village-canvas:focus-visible {
     z-index: 5;
     top: 76px;
     left: 12px;
-    padding: 6px 14px;
-    font-weight: 600;
-}
-
-.village-build-open:hover {
-    background: #343a44;
 }
 
 .village-build {
@@ -255,7 +376,7 @@ button:focus-visible, .village-canvas:focus-visible {
     box-sizing: border-box;
     width: 292px;
     max-height: 620px;
-    padding: 10px 12px 12px;
+    padding: 2px 4px 4px;
 }
 
 .village-build header {
@@ -264,18 +385,10 @@ button:focus-visible, .village-canvas:focus-visible {
     justify-content: space-between;
 }
 
-.village-build header button, .village-build-tools button, .village-build-item {
-    background: var(--field);
-}
-
-.village-build header button:hover, .village-build-tools button:hover, .village-build-item:hover {
-    background: rgba(255, 255, 255, 0.13);
-}
-
 .village-build-tools {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
-    gap: 6px;
+    gap: 4px;
 }
 
 /* What one does with a piece, then what one paints */
@@ -287,55 +400,27 @@ button:focus-visible, .village-canvas:focus-visible {
     grid-column: span 3;
 }
 
-/* The tool one has in hand, or the piece */
-.village-build [aria-pressed="true"], .village-build [aria-pressed="true"]:hover {
-    color: var(--accent-text);
-    background: var(--accent-soft);
-    box-shadow: inset 0 0 0 1px var(--accent);
-}
-
 /* Two lines whatever it says: the pieces under it do not move */
 .village-build-note {
     flex: none;
-    height: 2.7em;
+    height: 32px;
     margin: 0;
     overflow: hidden;
-    color: var(--text-dim);
-    font-size: 12px;
-    line-height: 1.35;
+    color: var(--ink-dim);
 }
 
 .village-build-note[data-wrong] {
-    color: #ffb1a8;
+    color: var(--ink-wrong);
 }
 
 .village-build-sure {
     flex: none;
-    background: var(--accent);
 }
 
 .village-build-find {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 6px;
-}
-
-.village-build-find select, .village-build-find input {
-    box-sizing: border-box;
-    min-width: 0;
-    width: 100%;
-    height: 32px;
-    padding: 0 8px;
-    border: 1px solid var(--hud-line);
-    border-radius: 7px;
-    background: #24282f;
-    color: var(--text);
-    font: inherit;
-}
-
-.village-build-find select:focus-visible, .village-build-find input:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
 }
 
 .village-build-items {
@@ -346,13 +431,14 @@ button:focus-visible, .village-canvas:focus-visible {
        room there is */
     grid-auto-rows: max-content;
     align-content: start;
-    gap: 6px;
     min-height: 0;
-    padding: 1px;
     overflow-y: auto;
     overscroll-behavior: contain;
-    color: var(--text-dim);
-    font-size: 12px;
+    gap: 4px;
+    padding: 0;
+    color: var(--ink-dim);
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-dim) transparent;
 }
 
 .village-build-item {
@@ -360,9 +446,20 @@ button:focus-visible, .village-canvas:focus-visible {
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 4px;
     min-height: 104px;
-    padding: 8px 4px 6px;
+    padding: 2px 0 0;
+    border-width: 6px;
+    border-image: url("gui/slot.png") 8 fill / 8px;
+}
+
+.village-build-item:hover, .village-build-item[aria-pressed="true"] {
+    border-image-source: url("gui/card.png");
+}
+
+/* The piece one has in hand */
+.village-build-item[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 100px rgba(218, 164, 99, 0.55);
 }
 
 .village-build-item canvas {
@@ -372,8 +469,7 @@ button:focus-visible, .village-canvas:focus-visible {
 
 /* No ground of its own: the one that was there */
 .village-build-item canvas[data-none] {
-    border: 1px dashed var(--text-dim);
-    border-radius: 4px;
+    border: 2px dashed var(--ink-dim);
 }
 
 /* Smaller than it is: every other pixel left out would break its windows */
@@ -388,10 +484,9 @@ button:focus-visible, .village-canvas:focus-visible {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     max-width: 100%;
-    height: 2.5em;
+    height: 28px;
     overflow: hidden;
-    font-size: 11px;
-    line-height: 1.25;
+    line-height: 14px;
     text-align: center;
 }
 
@@ -407,7 +502,6 @@ button:focus-visible, .village-canvas:focus-visible {
     box-sizing: border-box;
     width: min(292px, calc(100% - 24px));
     max-height: calc(100% - 92px);
-    padding: 4px;
 }
 
 .village-window[data-building] .village-music {
@@ -421,10 +515,11 @@ button:focus-visible, .village-canvas:focus-visible {
     gap: 8px;
     min-width: 0;
     text-align: left;
-}
-
-.village-music-fold svg {
-    flex: none;
+    width: 100%;
+    min-height: 28px;
+    padding: 0 4px 0 0;
+    border: 0;
+    background: none;
 }
 
 /* What plays, while the rest is folded away */
@@ -432,8 +527,7 @@ button:focus-visible, .village-canvas:focus-visible {
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    color: var(--text-dim);
-    font-size: 12px;
+    color: var(--ink-dim);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -445,7 +539,7 @@ button:focus-visible, .village-canvas:focus-visible {
 /* YouTube wants its player 200 pixels high at least, and in sight */
 .village-music-player {
     flex: none;
-    margin: 2px 8px 8px;
+    margin: 2px 4px 8px;
 }
 
 .village-music-player iframe {
@@ -453,7 +547,6 @@ button:focus-visible, .village-canvas:focus-visible {
     width: 100%;
     height: 200px;
     border: 0;
-    border-radius: 6px;
     background: #000;
 }
 
@@ -462,9 +555,11 @@ button:focus-visible, .village-canvas:focus-visible {
     flex-direction: column;
     gap: 8px;
     min-height: 0;
-    padding: 2px 8px 8px;
     overflow-y: auto;
     overscroll-behavior: contain;
+    padding: 0 4px 4px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-dim) transparent;
 }
 
 .village-music-body > * {
@@ -485,8 +580,8 @@ button:focus-visible, .village-canvas:focus-visible {
 
 .village-music small {
     display: block;
-    color: var(--text-dim);
-    font-size: 11px;
+    color: var(--ink-dim);
+    font-size: 12px;
 }
 
 .village-music-do, .village-music-form {
@@ -495,27 +590,46 @@ button:focus-visible, .village-canvas:focus-visible {
     gap: 6px;
 }
 
-.village-music-body button {
-    background: var(--field);
-}
-
-.village-music-body button:hover {
-    background: rgba(255, 255, 255, 0.13);
-}
-
-.village-music-body .village-music-listen, .village-music-body .village-music-listen:hover {
-    background: var(--accent);
-}
-
-.village-music-body button:disabled {
-    opacity: 0.5;
-    cursor: default;
-}
-
 .village-music-do input {
     flex: 1;
     min-width: 0;
-    accent-color: var(--accent);
+    height: 24px;
+    margin: 0;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+}
+
+/* Each engine has a name of its own for the two parts, and drops a rule
+   that holds another's */
+.village-music-do input::-webkit-slider-runnable-track {
+    height: 10px;
+    border: 4px solid var(--ink-dim);
+    border-image: url("gui/track.png") 4 fill / 4px;
+    box-sizing: border-box;
+}
+
+.village-music-do input::-moz-range-track {
+    height: 10px;
+    border: 4px solid var(--ink-dim);
+    border-image: url("gui/track.png") 4 fill / 4px;
+    box-sizing: border-box;
+}
+
+.village-music-do input::-webkit-slider-thumb {
+    appearance: none;
+    width: 26px;
+    height: 24px;
+    margin-top: -11px;
+    background: url("gui/knob.png") center no-repeat;
+}
+
+.village-music-do input::-moz-range-thumb {
+    width: 26px;
+    height: 24px;
+    border: 0;
+    border-radius: 0;
+    background: url("gui/knob.png") center no-repeat;
 }
 
 /* Four of them in sight, the rest behind */
@@ -525,7 +639,6 @@ button:focus-visible, .village-canvas:focus-visible {
     padding: 0;
     overflow-y: auto;
     list-style: none;
-    font-size: 12px;
 }
 
 .village-music-next li {
@@ -533,7 +646,7 @@ button:focus-visible, .village-canvas:focus-visible {
     align-items: center;
     gap: 6px;
     min-height: 36px;
-    border-top: 1px solid var(--hud-line);
+    border-top: 2px solid rgba(79, 58, 62, 0.3);
 }
 
 .village-music-next span {
@@ -549,52 +662,20 @@ button:focus-visible, .village-canvas:focus-visible {
     text-overflow: ellipsis;
 }
 
-.village-music-next button {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    background: transparent;
-}
-
 .village-music-form input {
     flex: 1;
-    box-sizing: border-box;
-    min-width: 0;
-    height: 32px;
-    padding: 0 8px;
-    border: 1px solid var(--hud-line);
-    border-radius: 7px;
-    background: #24282f;
-    color: var(--text);
-    font: inherit;
-}
-
-.village-music-form input:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
 }
 
 .village-music-note {
-    color: var(--text-dim);
-    font-size: 12px;
+    color: var(--ink-dim);
 }
 
 .village-music-note[data-wrong] {
-    color: #ffb1a8;
+    color: var(--ink-wrong);
 }
 
 .village-music-lights {
     align-self: flex-start;
-    font-size: 12px;
-}
-
-.village-music .village-music-lights[aria-pressed="true"] {
-    color: var(--accent-text);
-    background: var(--accent-soft);
-    box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 /* What one can do with a piece, where it was clicked: objects.js places it */
@@ -603,48 +684,32 @@ button:focus-visible, .village-canvas:focus-visible {
     z-index: 6;
     box-sizing: border-box;
     max-width: calc(100% - 16px);
-    padding: 8px;
+    padding: 2px;
 }
 
 .village-object strong {
     display: block;
-    margin: 0 4px 6px;
-    font-size: 12px;
+    margin: 0 4px 4px;
 }
 
 .village-object-do {
     display: flex;
-    gap: 6px;
+    gap: 2px;
 }
 
 .village-object button {
     flex: 1;
-    background: var(--field);
     white-space: nowrap;
 }
 
-.village-object button:hover {
-    background: rgba(255, 255, 255, 0.13);
-}
-
-.village-object .village-object-use, .village-object .village-object-use:hover {
-    background: var(--accent);
-}
-
 .village-object .village-object-delete {
-    color: #ffb1a8;
-}
-
-.village-object button:disabled {
-    opacity: 0.5;
-    cursor: default;
+    color: var(--ink-wrong);
 }
 
 .village-object p {
     max-width: 230px;
-    margin: 6px 4px 0;
-    color: #ffb1a8;
-    font-size: 12px;
+    margin: 4px 4px 0;
+    color: var(--ink-wrong);
 }
 
 /* Under the bar of the window, in its middle */
@@ -660,15 +725,11 @@ button:focus-visible, .village-canvas:focus-visible {
     box-sizing: border-box;
     width: max-content;
     max-width: calc(100% - 24px);
-    padding: 7px 12px;
+    padding: 2px 6px;
 }
 
 .village-hand [data-wrong] {
-    color: #ffb1a8;
-}
-
-.village-hand button {
-    background: var(--field);
+    color: var(--ink-wrong);
 }
 
 /* The engine marks its canvas: walking waits, the pointer has a tool */
@@ -726,8 +787,8 @@ button:focus-visible, .village-canvas:focus-visible {
     transform: translate(-50%, -50%);
     max-width: min(420px, calc(100% - 32px));
     margin: 0;
-    padding: 14px 18px;
     text-align: center;
+    padding: 8px 12px;
 }
 
 /* Between the line to write and the room's bar, and as wide: how to move on
@@ -737,11 +798,12 @@ button:focus-visible, .village-canvas:focus-visible {
     display: flex;
     align-items: center;
     gap: 5px;
-    height: 30px;
-    padding: 0 10px;
-    color: var(--text-dim);
-    font-size: 12px;
     white-space: nowrap;
+    height: 26px;
+    padding: 0 8px;
+    color: var(--glass-dim);
+    background: var(--glass);
+    pointer-events: auto;
 }
 
 /* One line whatever the width. In a window too narrow for all of it, how to
@@ -795,17 +857,13 @@ button:focus-visible, .village-canvas:focus-visible {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
     box-sizing: border-box;
-    min-height: 32px;
-    padding: 2px 3px 2px 12px;
-    font-size: 12px;
+    gap: 2px 8px;
+    padding: 0 0 0 6px;
 }
 
 .village-chat-room {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text);
+    color: var(--ink);
     text-decoration: none;
 }
 
@@ -814,47 +872,38 @@ button:focus-visible, .village-canvas:focus-visible {
 }
 
 .village-chat-note {
-    color: var(--text-dim);
+    color: var(--ink-dim);
 }
 
 .village-chat-note a {
-    color: #9dbcf7;
+    color: var(--ink-link);
 }
 
-/* Small and round, on the right, so that it reads as a switch and not as
-   the line to write */
+/* On the right, without the edge of a button: it is a switch */
 .village-speech {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+    gap: 0;
+    min-height: 0;
+    height: 24px;
     margin-left: auto;
-    padding: 3px 10px;
-    border: 1px solid var(--hud-line);
-    border-radius: 999px;
-    background: var(--field);
-    font-size: 12px;
+    padding: 0 4px 0 0;
+    border: 0;
+    background: none;
+}
+
+.village-speech .gui-icon {
+    margin-right: 0;
 }
 
 .village-speech:hover {
-    background: rgba(255, 255, 255, 0.13);
-}
-
-/* A light says whether the lines are read aloud: on, or an empty ring */
-.village-speech::before {
-    content: "";
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #6fd08c;
+    text-decoration: underline;
 }
 
 .village-speech[aria-pressed="false"] {
-    color: var(--text-dim);
+    color: var(--ink-dim);
 }
 
-.village-speech[aria-pressed="false"]::before {
-    background: transparent;
-    box-shadow: inset 0 0 0 1.5px currentColor;
+.village-speech[aria-pressed="false"] .gui-icon {
+    --n: 7;
 }
 
 /* The last lines, the newest at the bottom, each on a ground of its own
@@ -866,7 +915,6 @@ button:focus-visible, .village-canvas:focus-visible {
     flex-direction: column;
     justify-content: flex-end;
     align-items: flex-start;
-    gap: 3px;
     box-sizing: border-box;
     max-height: min(240px, 100vh - 276px);
     margin: 0;
@@ -874,18 +922,19 @@ button:focus-visible, .village-canvas:focus-visible {
     overflow: hidden;
     list-style: none;
     mask-image: linear-gradient(to bottom, transparent, #000 26px);
+    gap: 4px;
 }
 
 .village-chat-log li {
     flex: none;
     box-sizing: border-box;
     max-width: 100%;
-    padding: 2px 9px;
-    border-radius: 9px;
-    background: var(--hud-soft);
-    font-size: 13px;
-    line-height: 1.4;
+    padding: 3px 8px 5px;
+    background: var(--glass);
+    color: var(--glass-text);
     overflow-wrap: anywhere;
+    /* Its corners are a pixel of the artwork less */
+    clip-path: polygon(2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px), 0 2px, 2px 2px);
 }
 
 /* Air above the first line while they are few, as tall as the fade: it
@@ -896,12 +945,11 @@ button:focus-visible, .village-canvas:focus-visible {
 }
 
 .village-chat-log b {
-    color: #9dbcf7;
-    font-weight: 600;
+    color: #ffcb6b;
 }
 
 .village-chat-log li[data-mine] b {
-    color: #b7e3a0;
+    color: #b5e48c;
 }
 
 /* Of a line, only what there is to open takes a click: the rest of it goes
@@ -911,10 +959,9 @@ button:focus-visible, .village-canvas:focus-visible {
 }
 
 .village-chat-log a {
-    color: #a9c7ff;
     text-decoration: underline;
-    text-decoration-color: rgba(169, 199, 255, 0.5);
     text-underline-offset: 2px;
+    color: var(--glass-link);
 }
 
 .village-chat-log a:hover {
@@ -925,13 +972,13 @@ button:focus-visible, .village-canvas:focus-visible {
 /* A picture sent in the room, small, under the name of who sent it */
 .village-chat-picture {
     display: block;
+    min-height: 0;
     max-width: 100%;
-    margin: 2px 0 4px;
+    margin: 4px 0 2px;
     padding: 0;
     overflow: hidden;
     border: 0;
-    border-radius: 6px;
-    background: var(--field);
+    background: rgba(255, 255, 255, 0.08);
     cursor: zoom-in;
 }
 
@@ -952,17 +999,15 @@ button:focus-visible, .village-canvas:focus-visible {
 /* A video linked in the room: its picture under a play mark, and its title */
 .village-chat-video {
     display: flex;
-    align-items: center;
-    gap: 9px;
+    justify-content: flex-start;
+    gap: 8px;
     max-width: 100%;
-    margin: 2px 0 4px;
-    padding: 0 10px 0 0;
+    margin: 4px 0 2px;
+    padding: 0 8px 0 0;
     overflow: hidden;
     border: 0;
-    border-radius: 6px;
-    background: var(--field);
-    font-size: 12px;
-    line-height: 1.35;
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
     text-align: left;
 }
 
@@ -994,8 +1039,7 @@ button:focus-visible, .village-canvas:focus-visible {
 
 .village-chat-video-still::before {
     width: 32px;
-    height: 23px;
-    border-radius: 7px;
+    height: 24px;
     background: rgba(12, 14, 17, 0.78);
 }
 
@@ -1046,7 +1090,7 @@ button:focus-visible, .village-canvas:focus-visible {
     width: 100%;
     margin: 0;
     padding-bottom: 9px;
-    background: #181b20;
+    background: #2d2b3c;
 }
 
 /* What was said with it, on one line */
@@ -1068,7 +1112,6 @@ button:focus-visible, .village-canvas:focus-visible {
     align-items: center;
     gap: 8px;
     margin: 0;
-    font-size: 12px;
 }
 
 .village-video p span {
@@ -1079,13 +1122,16 @@ button:focus-visible, .village-canvas:focus-visible {
 }
 
 .village-video button {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
     margin-right: -6px;
-    padding: 0;
+}
+
+/* The cross is drawn for paper, and here it lies on the dark of a line */
+.village-video .gui-icon {
+    filter: brightness(1.9);
+}
+
+.village-video button:hover .gui-icon {
+    filter: brightness(2.6);
 }
 
 .village-video iframe {
@@ -1095,7 +1141,6 @@ button:focus-visible, .village-canvas:focus-visible {
     min-height: 200px;
     max-height: calc(var(--log) - 63px);
     border: 0;
-    border-radius: 6px;
     background: #000;
 }
 
@@ -1140,7 +1185,7 @@ button:focus-visible, .village-canvas:focus-visible {
     padding: 0;
     overflow: hidden;
     border: 0;
-    color: var(--text);
+    color: var(--glass-text);
     background: transparent;
     cursor: zoom-out;
 }
@@ -1154,58 +1199,43 @@ button:focus-visible, .village-canvas:focus-visible {
     max-width: 94vw;
     max-height: 82vh;
     margin: 0 auto;
-    border-radius: 8px;
     object-fit: contain;
 }
 
 .village-picture p {
     max-width: 94vw;
     margin: 8px auto 0;
-    font-size: 13px;
     text-align: center;
     overflow-wrap: anywhere;
 }
 
 .village-picture-note {
-    color: var(--text-dim);
+    color: var(--glass-dim);
 }
 
 .village-picture-close {
     position: fixed;
     top: 14px;
     right: 14px;
-    display: grid;
-    place-items: center;
     width: 36px;
-    height: 36px;
-    padding: 0;
-    border: 1px solid var(--hud-line);
-    border-radius: 50%;
-    background: var(--hud);
+    padding-right: 0;
+    padding-left: 0;
 }
 
 /* A picture pasted, over the line it goes with: small, its name, and a cross
-   to take it off. Dark as that line is while one writes: it is looked at
-   before it is sent */
+   to take it off */
 .village-chat-held {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     box-sizing: border-box;
-    padding: 6px;
-    border: 1px solid var(--hud-line);
-    border-radius: 10px;
-    background: var(--hud);
-    font-size: 12px;
-    pointer-events: auto;
+    padding: 2px;
 }
 
 .village-chat-held img {
     flex: none;
     max-width: 120px;
     max-height: 64px;
-    border-radius: 6px;
-    background: var(--field);
 }
 
 .village-chat-held[data-sending] img {
@@ -1225,67 +1255,44 @@ button:focus-visible, .village-canvas:focus-visible {
     white-space: nowrap;
 }
 
-.village-chat-held button {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-}
-
-/* The line to write, with its arrow. While one writes in it the field is
-   as dark as the rest of the page's boxes, to be read, and ringed: that is
-   all the focus shows */
+/* The line to write, with its arrow: worn paper, and a new sheet with an edge
+   of light while one writes on it. That is all the focus shows */
 .village-chat-form {
     display: flex;
     align-items: center;
     box-sizing: border-box;
+    height: 40px;
+    border-width: 4px;
+    border-image-source: url("gui/slot.png");
 }
 
 .village-chat-form:focus-within {
-    border-color: var(--accent);
-    background: var(--hud);
-    box-shadow: 0 0 0 1px var(--accent);
+    border-image-source: url("gui/card.png");
+    box-shadow: 0 0 0 2px var(--glass-text);
 }
 
 .village-chat-form input {
     flex: 1;
     min-width: 0;
     height: 32px;
-    padding: 0 6px 0 12px;
+    padding: 0 6px 0 8px;
     border: 0;
     outline: 0;
     background: transparent;
-    color: var(--text);
+    color: var(--ink);
     font: inherit;
 }
 
-.village-chat-form input::placeholder {
-    color: var(--text-dim);
-}
-
 .village-chat-send {
-    display: grid;
     flex: none;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    margin-right: 3px;
-    padding: 0;
-    border-radius: 8px;
-    color: var(--accent-text);
-    background: var(--accent-soft);
-}
-
-.village-chat-send:hover {
-    color: #fff;
-    background: var(--accent);
+    width: 36px;
+    padding-right: 0;
+    padding-left: 0;
 }
 
 /* Nothing written yet, and no picture above: nothing to send */
 .village-chat-held[hidden] + .village-chat-form input:placeholder-shown + .village-chat-send {
-    opacity: 0.35;
+    opacity: 0.5;
     pointer-events: none;
 }
 
@@ -1293,14 +1300,7 @@ button:focus-visible, .village-canvas:focus-visible {
 .village-chat-join {
     align-self: flex-start;
     max-width: 100%;
-    padding: 7px 14px;
-    border-color: transparent;
-    background: var(--accent);
-    font-weight: 600;
-}
-
-.village-chat-join:hover {
-    background: #6a9af1;
+    pointer-events: auto;
 }
 
 /* A phone held upright: less air around the top bar, so its three parts fit */
@@ -1311,7 +1311,7 @@ button:focus-visible, .village-canvas:focus-visible {
     }
 
     .village-account {
-        padding: 9px 8px;
+        padding: 2px;
     }
 }
 
@@ -1349,10 +1349,6 @@ button:focus-visible, .village-canvas:focus-visible {
         max-height: none;
     }
 
-    .village-chat-log li {
-        font-size: 12px;
-    }
-
     .village-chat-picture img {
         width: auto;
         max-height: 54px;
@@ -1373,11 +1369,13 @@ button:focus-visible, .village-canvas:focus-visible {
 }
 
 kbd {
-    min-width: 1.2em;
-    padding: 1px 5px;
-    border: 1px solid var(--hud-line);
-    border-radius: 4px;
+    min-width: 8px;
+    padding: 0 4px 1px;
+    background: var(--paper);
+    box-shadow: 0 2px 0 var(--ink-dim);
+    color: var(--ink);
     font: inherit;
+    line-height: 14px;
     text-align: center;
 }
 

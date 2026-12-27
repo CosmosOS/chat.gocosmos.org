@@ -77,6 +77,7 @@ the only part replaced here.
 | `upstream.sh` | Fetches the fifteen files used from Valour's repository, at the commit `build.py` names |
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
 | `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves and the pictures of the forest: see [Artwork](#artwork) |
+| `gui.py` | Cuts the frames, buttons and icons of the page out of a third pack of LimeZu's: see [The page around the map](#the-page-around-the-map) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
 | `quarter.py` | Adds the quarter of parcels to Valour's world, and says why a world so made could not be used: see [Parcels](#parcels) |
 | `forest.py`, `forest.json` | Puts the forest around the village, and says why a world so made could not be used. Its plan, which ground and which tree on each tile, is the JSON file: see [The forest](#the-forest) |
@@ -134,10 +135,12 @@ engine draws each object as a plain shape in its place, as it does while a
 picture loads: the world can be walked and tested, and looks like a floor
 plan.
 
-With the two packs unzipped, each in a folder of its own:
+The page around the map is drawn with a third, *Modern User Interface*, under
+the same terms. With the three unzipped, each in a folder of its own:
 
 ```bash
 python3 -I art.py upstream <Modern Interiors> <Modern Exteriors> art
+python3 -I gui.py <Modern User Interface> art
 python3 -I build.py upstream dist art
 ```
 
@@ -194,7 +197,28 @@ artwork.
 
 The art dir, the packs and anything made of them stay out of this repository,
 which is public (`.gitignore` refuses `art/`, `*.png` and `*.vtex.bin` here).
-`art.py` needs Pillow.
+`art.py` and `gui.py` need Pillow.
+
+### The page around the map
+
+The name of the place, the room, the panels and the buttons are HTML over the
+canvas, drawn with the wooden frames of *Modern User Interface* (its first
+style). `gui.py` cuts six frames, two buttons in the three positions they go
+down by, a knob and eight icons out of one sheet, into `art/gui`. A frame is
+its corners and one pixel of each side: `village.css` stretches it with
+`border-image`. One pixel of the artwork is two of the page, everywhere.
+
+`build.py` refuses an art dir where one of them is missing or is not what
+`gui.json` says, and a `village.css` that asks for a picture `gui.py` does not
+cut, or leaves one out. Unlike the atlas, these are plain PNG files of the
+site: CSS cannot decode an envelope. Without an art dir the page has plain
+borders in the same colours, and no icon.
+
+Words are in [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font)
+(SIL Open Font License, `web/fusion-pixel-OFL.txt`), 12 pixels high, cut down
+to the Latin, Greek and Cyrillic letters it has: 11 KB. A letter it does not
+have, an emoji for one, is the system's. What the engine writes on the canvas,
+names and bubbles, is as it was.
 
 **Run on the packs as sold on 26 December 2026.** Their eight sheets are the
 ones Valour packed (same sha256), the lock accepted every object, and the
@@ -1067,7 +1091,7 @@ village's own `Caddyfile` sets it, so that it travels with the page:
 
 ```
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:;
-connect-src 'self' https://matrix.gocosmos.org;
+font-src 'self'; connect-src 'self' https://matrix.gocosmos.org;
 frame-src https://www.youtube-nocookie.com;
 frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 ```
