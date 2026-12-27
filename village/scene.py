@@ -127,6 +127,48 @@ BASES = {
     "small-tree-planter": ((1, -4, 6, 6),),
     "small-tree-planter.square": ((0, -4, 8, 6),),
     "trees.large-tree-planter": ((3, -4, 6, 6),),
+    # Those of the forest, read the same way (forest_pictures.py)
+    **dict.fromkeys(("forest.oak.wide", "forest.oak.wide.blue", "forest.oak.wide.orange", "forest.oak.wide.gold", "forest.oak.low",
+                     "forest.oak.low.blue", "forest.oak.low.orange", "forest.oak.round", "forest.oak.round.blue", "forest.oak.round.orange",
+                     "forest.oak.round.gold", "forest.beech", "forest.beech.blue", "forest.beech.orange", "forest.beech.gold", "forest.beech.tall",
+                     "forest.beech.tall.blue", "forest.beech.tall.orange", "forest.tree.birdhouse"), ((6, 1, 4, 2),)),
+    **dict.fromkeys(("forest.hazel", "forest.hazel.blue"), ((7, 1, 2, 2),)),
+    "forest.hawthorn": ((8, 1, 4, 2),),
+    **dict.fromkeys(("forest.maple", "forest.maple.orange", "forest.dead"), ((4, 1, 3, 2),)),
+    **dict.fromkeys(("forest.elder", "forest.elder.blue"), ((6, 1, 6, 2),)),
+    **dict.fromkeys(("forest.pine", "forest.pine.blue", "forest.pine.tall", "forest.pine.tall.blue", "forest.pine.small",
+                     "forest.pine.small.blue"), ((3, 1, 2, 2),)),
+    **dict.fromkeys(("forest.sapling", "forest.sapling.orange"), ((3, 2, 2, 2),)),
+    **dict.fromkeys(("forest.bush", "forest.bush.blue", "forest.bush.orange", "forest.bush.low", "forest.fishing"), ((2, 2, 4, 2),)),
+    "forest.dead.small": ((3, 1, 3, 2),),
+    **dict.fromkeys(("forest.mushrooms.brown", "forest.mushrooms.red"), ((1, 2, 3, 2),)),
+    **dict.fromkeys(("forest.rock", "forest.rock.flat", "forest.backpack.red", "forest.backpack.blue"), ((0, 2, 4, 2),)),
+    "forest.stump": ((2, 2, 5, 2),),
+    "forest.log.pile": ((1, 1, 6, 2),),
+    "forest.log.bench": ((1, 2, 6, 2),),
+    "forest.log.bench.long": ((2, 2, 9, 2),),
+    "forest.picnic.table": ((0, 2, 12, 6),),
+    **dict.fromkeys(("forest.tent.blue", "forest.tent.green", "forest.tent.cream"), ((0, 2, 16, 6),)),
+    "forest.board": ((1, 3, 6, 1),),
+    "forest.camp.sign": ((5, 2, 2, 1), (20, 2, 2, 1)),
+    "forest.crate.fish": ((0, 2, 7, 2),),
+    "forest.treehouse": ((6, 1, 20, 5),),
+    "forest.statue.angel": ((4, 1, 11, 7),),
+    **dict.fromkeys(("forest.statue.bear", "forest.pillar.broken", "forest.menhir.tall", "forest.menhir.leaning", "forest.menhir.broad",
+                     "forest.pillar.ivy"), ((1, 1, 6, 3),)),
+    "forest.pillar.leaning": ((2, 1, 5, 3),),
+    "forest.campfire": ((0, 1, 4, 3),),
+    "forest.campfire.pot": ((2, 1, 8, 3),),
+    "forest.lantern.stump": ((4, 2, 4, 2),),
+    "forest.log.mossy": ((0, 2, 11, 2),),
+    "forest.menhir.split": ((0, 1, 8, 3),),
+    "forest.arch.stone": ((0, 1, 4, 3), (12, 1, 4, 3)),
+    "forest.boulder": ((1, 1, 14, 7),),
+    **dict.fromkeys(("forest.signpost", "forest.signpost.crow"), ((1, 2, 2, 2),)),
+    "forest.tree.lanterns": ((10, 5, 6, 2),),
+    "forest.tree.old": ((6, 1, 5, 2),),
+    "forest.house.mushroom": ((4, 1, 16, 6),),
+    "forest.fountain.dry": ((1, 1, 14, 10),),
 }
 
 # What one can sit on: key -> (lift, behind, places). Valour's manifest has
@@ -149,6 +191,7 @@ SEATS = {
     **dict.fromkeys(("kitchen.barstool.blue", "kitchen.barstool.cream", "kitchen.barstool.gold"), (0.5, False, None)),
     **dict.fromkeys(("studio.stool.linen", "studio.stool.oak"), (0.35, False, None)),
     **dict.fromkeys(("music.piano-bench", "living.ottoman.linen", "living.ottoman.oat"), (0.35, False, (0.5,))),
+    "forest.log.bench": (0.3, False, (0.5,)), "forest.log.bench.long": (0.3, False, (0.5, 1.5)),
 }
 
 # What one can do with the others: how a key begins -> (the button, what is
@@ -180,6 +223,14 @@ ACTS = (
     ("decor.stove", "Warm up", "warms up by the stove"),
     ("garden.flowers", "Smell", "smells the flowers"), ("garden.planter", "Smell", "smells the flowers"),
     ("commerce.market-stall", "Browse", "browses the stall"),
+    ("forest.mushrooms.brown", "Pick one", "picks a mushroom"), ("forest.mushrooms.red", "Pick one", "picks a mushroom, a red one"),
+    ("forest.picnic.table", "Have a bite", "has a picnic"), ("forest.tent", "Rest", "takes a nap in the tent"),
+    ("forest.backpack", "Look inside", "looks for a snack in the backpack"), ("forest.board", "Read", "reads the notice board"),
+    ("forest.signpost", "Read", "reads the signpost"), ("forest.treehouse", "Climb up", "climbs up to the tree house"),
+    ("forest.statue.bear", "Pet", "pets the moss bear"), ("forest.campfire.pot", "Taste", "tastes the soup"),
+    ("forest.campfire", "Warm up", "warms up by the fire"), ("forest.fishing", "Fish", "is fishing"),
+    ("forest.tree.old", "Listen", "listens to the old tree"), ("forest.tree.lanterns", "Make a wish", "makes a wish under the lanterns"),
+    ("forest.house.mushroom", "Knock", "knocks at the mushroom's door"),
 )
 
 
@@ -337,7 +388,7 @@ def bases_refused(tileset):
 # GetCatalogCategory, by how a key begins. Bushes are Valour's "Decor"
 CATEGORIES = (("office.", "Office"), ("living.", "Living room"), ("bedroom.", "Bedroom"), ("kitchen.", "Kitchen"),
               ("bathroom.", "Bathroom"), ("studio.", "Studio"), ("music.", "Music"), ("recreation.", "Recreation"),
-              ("furniture.", "Furniture"), ("garden.", "Nature"), ("bushes.", "Nature"), ("commerce.", "Activities"))
+              ("furniture.", "Furniture"), ("forest.", "Forest"), ("garden.", "Nature"), ("bushes.", "Nature"), ("commerce.", "Activities"))
 
 
 def category(key):
@@ -571,6 +622,8 @@ class CollisionMap:
                                 for x, y in facade_cells(definition, building["Width"], building["Height"]))
             for x, y in entrances(tileset, own, building)[0]:
                 self.fixed.discard((x, y))
+        # The thicket, the water and what stands in the forest (forest.py)
+        self.fixed.update((x + dx, y) for x, y, many in shut_by_forest(world_map) for dx in range(many))
         # After the doors: a door of one building is never a wall of another
         doors = {door for b in buildings for door in entrances(tileset, own, b)[0]}
         self.facades -= doors
@@ -591,6 +644,11 @@ class CollisionMap:
     def way(self, x, y, dx, dy):
         """Whether one can walk from a place to the next tile, that way."""
         return all(self.walkable(x + dx * n / QUARTERS, y + dy * n / QUARTERS) for n in range(1, QUARTERS + 1))
+
+
+def shut_by_forest(world_map):
+    """Where nobody walks in the forest of a map, as [x, y, how many tiles]."""
+    return (world_map.get("Forest") or {}).get("shut", [])
 
 
 def entrances(tileset, tileset_key, building):
@@ -719,6 +777,8 @@ def walk(world, tileset):
         doors     the doors one must be able to walk to from the entry, the
                   first of `clear`
         parcels   the parcels a member may claim: id -> [x, y, width, height]
+        rooted    the pieces nobody moves nor removes, by their ids: those the
+                  forest was made with
 
     with the catalog: key -> its ground (w, h), its depth (z), whether a
     surface piece may stand on it (holds), what it stands on (base, in
@@ -749,12 +809,14 @@ def walk(world, tileset):
             "fixed": rows(CollisionMap(tileset, m, fixed, here)),
             "pieces": {ident(o["Id"]): [o["DefinitionKey"], o["X"], o["Y"], bool(o.get("BlocksMovement"))] for o in moved},
             "taken": [[b["X"], b["Y"], b["Width"], b["Height"]] for b in here]
-            + [[o["X"], o["Y"], *tileset.footprint(o["DefinitionKey"])] for o in fixed if o["ZIndex"] > -100],
+            + [[o["X"], o["Y"], *tileset.footprint(o["DefinitionKey"])] for o in fixed if o["ZIndex"] > -100]
+            + [[x, y, many, 1] for x, y, many in shut_by_forest(m)],
             "walls": [[o["X"], o["Y"], wall_style(o["DefinitionKey"])] for o in walls],
             "clear": [list(tile) for tile in dict.fromkeys(clear)],
             "doors": [list(primary) for _, primary in doors],
             "parcels": {ident(p["Id"]): [p["X"], p["Y"], p["Width"], p["Height"]]
                         for p in world["Plots"] if p["MapId"] == m["Id"] and p.get("ForSale")},
+            "rooted": [ident(o["Id"]) for o in moved if o.get("Rooted")],
         }
     return {"maps": maps, "paint": {"grounds": [ground["key"] for ground in paint(tileset)["grounds"]],
                                     "walls": [wall["key"] for wall in tileset.wall_sets]}, "catalog": {key: {
@@ -829,7 +891,9 @@ def build_scene(world, tileset, member, title="Village", rooms=None):
             "width": m["Width"],
             "height": m["Height"],
             "tileSize": m["TileSize"],
-            "backgroundColor": "#9fcf81" if is_outdoor else "#d8c9a8",
+            # Past the edge of a map there is this colour alone: with a forest,
+            # that of the ground under its trees (grass.flat-grass-dark)
+            "backgroundColor": "#479757" if m.get("Forest") else "#9fcf81" if is_outdoor else "#d8c9a8",
             "accentColor": "#5d8f4c",
             "baseTileTextureUrl": None,
             "baseTileDefinitionKey": "grass.short-grass" if is_outdoor else "floor.oak",
@@ -844,8 +908,13 @@ def build_scene(world, tileset, member, title="Village", rooms=None):
             # Not Valour's: the cells inside a front wall (facade_cells). The
             # engine blocks what a map lists here
             "blockedTiles": [{"x": x, "y": y, "width": 1, "height": 1}
-                             for x, y in sorted(collisions[m["Id"]].facades, key=lambda c: (c[1], c[0]))],
+                             for x, y in sorted(collisions[m["Id"]].facades, key=lambda c: (c[1], c[0]))]
+            + [{"x": x, "y": y, "width": many, "height": 1} for x, y, many in shut_by_forest(m)],
             "portals": [],
+            # Not Valour's either: the forest around it (web/forest.js), with
+            # the ground each of its trees takes
+            "forest": {**m["Forest"], "sizes": {key: list(tileset.footprint(key)) for key in sorted(
+                {key for key, _, _ in m["Forest"]["standing"] + m["Forest"]["beyond"]["trees"]})}} if m.get("Forest") else None,
         }
         for plot in by_map(world["Plots"], m):
             out["plots"].append({
@@ -878,6 +947,7 @@ def build_scene(world, tileset, member, title="Village", rooms=None):
                 "rotation": item.get("Rotation", 0),
                 "ownerMemberId": None,
                 "isOwnedByLocalMember": False,
+                **({"rooted": True} if item.get("Rooted") else {}),
             }
             out["groundTiles" if item["ZIndex"] < 0 else "decorations"].append(decoration)
         for building in by_map(world["Buildings"], m):

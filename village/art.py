@@ -29,8 +29,14 @@ lays them out in one atlas. What is added here:
     frames go into cells of the atlas nothing is drawn from. The note says
     where, and the engine is given a rule to draw from them (build.py)
 
-The art dir it writes (library-atlas.png and its note) is what build.py takes
-as its third argument. Needs Pillow and Node.
+  - last: the pictures of the forest (forest_pictures.py), which are of Modern
+    Exteriors too, as they are or put together. They go under the atlas, on
+    a second half as large as the first: village-atlas.png, whose first half
+    is the atlas pixel for pixel, and its note, which says where each is
+
+The art dir it writes is what build.py takes as its third argument. Its
+library-atlas.png is what the village was built with before the forest: a
+build of that time still finds it. Needs Pillow and Node.
 """
 import hashlib
 import importlib.util
@@ -49,6 +55,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("build", HERE / "build.py")
 build = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(build)
+forest_pictures = build.forest_pictures
 
 TOOLS = "Tools/Villages"
 TOOL_FILES = ("pack-library.py", "library_art.py", "curation.json", "curation.lock.json")
@@ -242,6 +249,51 @@ def animate(manifest, png, exteriors):
     return noted, out.getvalue()
 
 
+def add_forest(png, exteriors):
+    """The atlas with the pictures of the forest under it. Returns where each
+    is, in tiles (the first frame of one that moves), and the picture."""
+    from PIL import Image
+    atlas = Image.open(io.BytesIO(png)).convert("RGBA")
+    tile, across = forest_pictures.TILE, atlas.width // forest_pictures.TILE
+    half = atlas.height // tile
+    whole = Image.new("RGBA", (atlas.width, atlas.height * 2), (0, 0, 0, 0))
+    whole.paste(atlas, (0, 0))
+    opened = {}
+
+    def open_picture(source):
+        if source not in opened:
+            path = exteriors / forest_pictures.path(source)
+            if not path.is_file():
+                raise Refused(f"Modern Exteriors has no {forest_pictures.path(source)}, which the forest is made of")
+            opened[source] = Image.open(path).convert("RGBA")
+        return opened[source]
+
+    # On shelves, the highest first, a free cell around each
+    places, x, y, shelf = {}, 1, half + 1, 0
+    every = forest_pictures.PICTURES + forest_pictures.FLOOR
+    size = lambda item: forest_pictures.SIZE[item["key"]]
+    for item in sorted(every, key=lambda item: (-size(item)[1], -size(item)[0], item["key"])):
+        width, height = size(item)
+        frames = forest_pictures.compose(item, open_picture, lambda w, h: Image.new("RGBA", (w, h), (0, 0, 0, 0)))
+        if not all(frame.getchannel("A").getbbox() for frame in frames):
+            raise Refused(f"{item['key']} has nothing on it")
+        wide = len(frames) * (width + 1)
+        if x + wide > across:
+            x, y, shelf = 1, y + shelf + 1, 0
+        if x + wide > across or y + height >= 2 * half:
+            raise Refused(f"the second half of the atlas has no place left for {item['key']}")
+        places[item["key"]] = [x, y]
+        for n, frame in enumerate(frames):
+            paste(whole, frame, (x + n * (width + 1)) * tile, y * tile)
+        x, shelf = x + wide, max(shelf, height)
+    if whole.crop((0, 0, atlas.width, atlas.height)).tobytes() != atlas.tobytes():
+        raise Refused("adding the forest changed the atlas above it")
+    print(f"  ok  {len(places)} pictures of the forest under the atlas, down to row {y + shelf} of {2 * half}")
+    out = io.BytesIO()
+    whole.save(out, "PNG", optimize=True)
+    return places, out.getvalue()
+
+
 def without_pictures(manifest, hashes=True):
     """A manifest without what names or fingerprints its pictures. With
     hashes=False, also without the fingerprints of the sheets it was packed
@@ -322,13 +374,16 @@ def main():
 
         print("frames")
         frames, png = animate(packed, png, exteriors)
+
+        print("forest")
+        places, village = add_forest(png, exteriors)
     except Refused as refused:
         print(f"\nNO art: {refused}", file=sys.stderr)
         sys.exit(1)
 
     art.mkdir(parents=True)
     (art / "library-atlas.png").write_bytes(png)
-    (art / "library-atlas.json").write_text(json.dumps({
+    note = {
         "commit": build.COMMIT,
         "sha256": hashlib.sha256(png).hexdigest(),
         "packedBy": f"{TOOLS}/pack-library.py of Valour",
@@ -336,8 +391,12 @@ def main():
         "sheets": listed,
         "frames": frames,
         "credits": packed.get("credits", []),
-    }, indent=2) + "\n", encoding="utf-8")
-    print(f"atlas of {len(png):,} bytes in {art}"
+    }
+    (art / "library-atlas.json").write_text(json.dumps(note, indent=2) + "\n", encoding="utf-8")
+    (art / "village-atlas.png").write_bytes(village)
+    (art / "village-atlas.json").write_text(json.dumps(
+        {**note, "sha256": hashlib.sha256(village).hexdigest(), "forest": places}, indent=1) + "\n", encoding="utf-8")
+    print(f"atlas of {len(village):,} bytes in {art}, {len(png):,} without the forest"
           + ("" if exact else ": packed from other sheets than Valour's, look at the village before serving it"))
 
 

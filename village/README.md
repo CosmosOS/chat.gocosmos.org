@@ -17,7 +17,8 @@ in to, and members meet there.
 - The world Valour bundles: a commons of 52 by 40 tiles with four buildings
   (Town Hall, Voice Lounge, Maker House, Studio), a room inside each, and
   five parcels. East of it, a quarter of our own: twelve empty parcels along
-  the same road, which makes the map 132 by 40.
+  the same road. Around it all, a forest to walk in, which makes the map 166
+  by 82 and leaves no edge to see (see [The forest](#the-forest)).
 - A member claims a parcel there, one each, and is then the only one to
   furnish it (see [Parcels](#parcels)). They build a house on it, of six, with
   a furnished room inside that is theirs to furnish and everyone's to visit
@@ -51,7 +52,8 @@ in to, and members meet there.
 - A guest walks alone: nobody is shown to them and they are shown to nobody.
 - Drawn with LimeZu's artwork when the build is given an atlas, and as plain
   shapes without one (see [Artwork](#artwork)). The water of the fountain
-  moves, and trees and bushes lean with the wind.
+  moves, the fires of the forest burn, and trees and bushes lean with the
+  wind.
 
 Not there, and not written: changing the size of the map, its parcels or
 Valour's buildings from the page, and any moderation of its own beyond
@@ -74,11 +76,14 @@ the only part replaced here.
 | --- | --- |
 | `upstream.sh` | Fetches the fifteen files used from Valour's repository, at the commit `build.py` names |
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
-| `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves: see [Artwork](#artwork) |
+| `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves and the pictures of the forest: see [Artwork](#artwork) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
 | `quarter.py` | Adds the quarter of parcels to Valour's world, and says why a world so made could not be used: see [Parcels](#parcels) |
+| `forest.py`, `forest.json` | Puts the forest around the village, and says why a world so made could not be used. Its plan, which ground and which tree on each tile, is the JSON file: see [The forest](#the-forest) |
+| `forest_pictures.py` | What the pictures of the forest are made of, and the ground each takes |
+| `forest_plan.py` | Draws the plan. Run by hand, never by a build |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And nine the engine asks: `bases.js`, what the pieces stand on, `club.js`, the lights there, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And ten the engine asks: `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted and what plays in the club. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -87,12 +92,13 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 44
-  places, by thirty-seven rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 74
+  places, by sixty-seven rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
-  any page. Four change what it does and thirty-one add what it does not do: see
+  any page. Thirty change what it does, twenty-six of them
+  for the quarters of a tile, and thirty-five add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
@@ -161,12 +167,23 @@ a free cell around and between them, each with its edge repeated one pixel
 out as the packer does. Around them the atlas stays the packer's, pixel for
 pixel.
 
-It writes an art dir: `library-atlas.png` and `library-atlas.json`, a note
-with the commit it was packed for, the sha256 of the picture, the sheets it
-came from and where the frames are. `build.py` refuses a picture that is not
+Last come the pictures of the forest, which are of *Modern Exteriors* too
+(`forest_pictures.py`): 85 that stand and 74 tiles of ground. Fifteen are in
+no pack, put together from several of its pictures: a lantern on a stump, a
+trunk with moss and mushrooms, standing stones made of the rocks of its
+seaside without the foam. They go under the atlas, on a second half as large
+as the first, which stays pixel for pixel what it was.
+
+It writes an art dir of two pictures, each with a note. `village-atlas.png`
+and `village-atlas.json` are what the village is built from.
+`library-atlas.png` and `library-atlas.json` are the atlas without the
+forest: a deploy of a commit from before it asks for them, and finds them.
+A note has the commit it was packed for, the sha256 of the picture, the
+sheets it came from, where the frames are, and where each picture of the
+forest is. `build.py` refuses a picture that is not
 the one of its note, was packed for another commit or another manifest, or
-has another size, and frames that lie outside the atlas or over anything the
-manifest draws from. An art dir packed before `art.py` added frames is taken
+has another size, and frames or pictures of the forest that lie outside the
+atlas or over anything else that is drawn from. An art dir packed before `art.py` added frames is taken
 as it is, and nothing moves. It
 then serves the atlas the way Valour does, as `media/library-atlas.vtex.bin`,
 which the engine decodes in the browser: the readable picture is not a file
@@ -285,6 +302,9 @@ at again with each newer commit: once Valour changes them, ours go.
   a gust crosses the commons from the left in five seconds, a row of trees
   leans one after another, and two members do not see the same gust. Nothing
   is sent, and the atlas is as it was.
+- **There is no edge to see.** Valour's map ends on a plain colour. Here the
+  engine asks `web/forest.js` what stands near the window, past the edge of
+  the map as well (four rules). See [The forest](#the-forest).
 - **Ghosts.** Valour's village shows who is in it. Here the room of a map is
   a room of the chat, and most of what is said there is written from the
   chat, or from Discord through the bridge. Whoever writes in the room of a
@@ -597,10 +617,61 @@ map by map. The file is written whole or not at all, and a server that
 cannot read it does not start, rather than forget it. Deleting an entry, with
 the server stopped, gives the map its room of `rooms.json` back.
 
+## The forest
+
+The roads of the village go on into a wood: two to the south, one to the
+east. There one finds a camp with its fires, a pond under a waterfall with a
+pier to fish from, a tree hung with lanterns, a wood in autumn, a mushroom one
+can knock at, a tree house, a ring of standing stones, ruins, an old tree with
+a face and a place to picnic. What one can do something with is used as any
+piece is (see [What one does with a piece](#what-one-does-with-a-piece)).
+
+**Nothing of the village moved.** The map grew to the right and downward
+only, so every tile keeps its place, and with it what members put there. The
+build compares the two worlds and stops if one thing of the village differs.
+
+**Where one walks** are the ways and the clearings. All the rest is thicket
+and blocks, for the page and for the live server alike: nobody gets to the
+right or the lower edge, and the build refuses a plan where one could, or
+where a clearing cannot be walked to. On the left and above, the village
+still goes to the edge of the map, and trees stand right behind it. The
+thicket blocks whole tiles. A piece in a clearing blocks its base, as one of
+the village does (`BASES` in `scene.py`).
+
+**There is no edge to see.** Around the map the plan has ten more tiles of
+wood, and past them a square of 46 by 38 tiles, planted so that its sides
+meet, is repeated for as far as the window shows. Only the trees near the
+window are handed to the engine. The ground of the map is painted once, at
+the artwork's own size, whatever the zoom: painted as large as it shows, as
+Valour does, it would be too large a picture at most zooms.
+
+**What members do there.** They furnish the clearings as they do the commons.
+The 47 pieces the forest was made with stay: nobody moves them or takes them
+away, and a manager does not either (`rooted`). A piece that would leave no
+way to walk to one of them is refused, as before a door: a few pieces across
+the way were enough to close the ruins. The same pictures are in the panel, for members to
+put where they like, but for the waterfall and the fish.
+
+### Before a change
+
+The plan is drawn once and kept (`forest.json`), and a build only reads it. A
+member's piece is known by its place: with a tree moved from one plan to the
+next, somebody's bench would stand in it. So before drawing another
+
+```bash
+python3 -I forest_plan.py <Modern Exteriors> forest.json <picture.png>
+```
+
+know that the wood is planted again whole, whatever was changed, in
+`forest_plan.py` or in a picture. Look at the result, then try the furniture
+the server holds on the new build. New pictures also mean a new art dir, on
+the server before the push.
+
 ## Furniture
 
 A member presses **Build**, under the name of the place. The panel has the
-192 pieces Valour's tileset has beside its houses, by kind or by name, and
+192 pieces Valour's tileset has beside its houses and 83 of the forest, under
+a kind of their own, to find by kind or by name, and
 three tools: look around, move, remove. The engine shows the piece under the
 pointer, green where it fits and red where it does not. While one builds one
 does not walk; Escape or **Done** ends it. A change shows on everyone's page
@@ -625,7 +696,8 @@ moved nor removed; a rug lies under anything but another rug; not on
 somebody. Since anyone may furnish, two more. A piece blocks none of the
 tiles the engine puts a member on by itself (where a map is entered, in front
 of a door), and a piece that would leave a door no way to walk to is refused.
-A map holds 400 pieces, and each parcel 100 of its own. One member makes thirty changes in a row, then two a
+A map holds 400 pieces, not counting those the forest was made with, and each
+parcel 100 of its own. One member makes thirty changes in a row, then two a
 second.
 
 What blocks is the piece's base, the same for the page, the build and the
@@ -994,7 +1066,7 @@ included: `/village` is among the paths it now leaves alone
 To set it up, once:
 
 1. Pack the artwork ([Artwork](#artwork)) and put the art dir on the server
-   as `village/art`: `library-atlas.png` and `library-atlas.json`. Git
+   as `village/art`, its four files. Git
    ignores it, a deploy leaves it there, and the image holds the atlas in
    its envelope only.
 2. Add `village` to `COMPOSE_PROFILES` in `.env`.
@@ -1950,6 +2022,46 @@ from before it was taken out.
     Matrix never failed. As a guest: no button on the card of a building,
     the walk's 305 results, nothing refused; in LibreWolf 162 a key press
     moves the guest. Not tried there: a room linked by a manager.
+- **The forest**, on 27 December 2026, on builds with the artwork and on a
+  copy of the stack with a real Synapse:
+  - `forest.py` and `live.py` alone: 168 checks. Thirteen plans or worlds
+    with one thing wrong are each refused for that reason. No piece of the
+    forest is moved or removed, and pieces put one by one all around each, or
+    across the way to it, never close it. `forest.js` alone, on the scene of a
+    build: 76, among them that the thicket is the same tiles for the page and
+    for the server, and that there is a wood wherever one looks, two thousand
+    tiles away too. Sixteen copies with one rule taken out each fail them.
+  - Each of the 217,792 quarters of a tile of the map asked of the engine:
+    one can stand on 119,670, the same as for the live server.
+  - A walk through the world and to what one uses in the forest, by quarters,
+    10,189 actions long: 5,941 of them were played, in four stretches, none
+    failed and nothing was logged. The rest was not.
+  - The live server keeps what blocks by rows (`Blocked` in `live.py`): with
+    the 90,000 quarters of the thicket one by one, each piece placed took it
+    77 ms. It takes 2.
+  - The four corners at 3840 by 2160, zoomed out as far as it goes: trees
+    everywhere. Seen before one walked by quarters of a tile, as were the
+    phone, the mouse and the slowed processor below.
+  - Members together: what one does with a piece is told to the other, for
+    the 29 pieces of the forest that offer something, and one sits by the
+    fire on the other's page. A tent goes in a clearing, at a quarter of a
+    tile. A chair on the pond,
+    in the trees or off the map is refused. The live server made again: the
+    tent is there. With a real mouse, a mushroom house from the panel stands
+    in the village.
+  - What members had on the server that day, handed to the new live server:
+    223 changes of furniture, 5 houses and 371 painted tiles, all taken, and
+    no way closed.
+  - In LibreWolf 162, without a window, signed in as a member: down the south
+    road with real keys, sixty pictures a second at six places and zoomed
+    out, and nothing refused by the policy. On a phone-sized touch screen it
+    is drawn, with the joystick, and nothing is wider than the screen.
+  - What it costs: with the processor slowed four times, about 30 pictures a
+    second in the forest at the zoom the page opens with, in a window of 1920
+    by 1080, where the village had 60 before. Not slowed, 60. The atlas goes
+    from 190 to 414 KB, the scene from 35 to 58 KB as sent.
+  - Not tried: a real phone, a computer that is really slow, and
+    chat.gocosmos.org.
 - **The calls taken out**, on 27 December 2026, in the local copy of the
   stack.
   - A page that was in a call, its microphone sent, when the new live server

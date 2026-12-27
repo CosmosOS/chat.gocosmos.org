@@ -1055,6 +1055,7 @@ async function start() {
             who: () => me?.userId,
             where: () => ({ map: view.mapId, x: view.x, y: view.y }),
             kept(map, piece) {
+                if (piece.rooted) return "rooted";
                 const plot = houses.plotOfRoom(map);
                 if (plot) return { mine: null, theirs: "home", free: "empty" }[parcels.state(plot)] ?? null;
                 return parcels.kept(map, piece) ? "parcel" : null;

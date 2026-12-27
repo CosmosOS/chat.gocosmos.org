@@ -12,6 +12,6 @@
 set -eu
 cd "$(dirname "$0")"
 {
-    cat Dockerfile Caddyfile upstream.sh voxpopuli.sh build.py scene.py quarter.py houses.py live.py speech.py rooms.json id.sh
+    cat Dockerfile Caddyfile upstream.sh voxpopuli.sh build.py scene.py quarter.py houses.py forest.py forest_pictures.py forest.json live.py speech.py rooms.json id.sh
     find web -type f | LC_ALL=C sort | xargs cat
 } | sha256sum | cut -c1-12

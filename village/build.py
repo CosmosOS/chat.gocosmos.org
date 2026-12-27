@@ -33,8 +33,8 @@ named below, with three changes:
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py) with a quarter of parcels beside it
-(quarter.py) and the houses members may put there (houses.py), the tileset's
-definitions, and the
+(quarter.py), the houses members may put there (houses.py) and the forest
+around it all (forest.py), the tileset's definitions, and the
 tiles the live server lets a member stand on (walk.json, for live.py).
 
 The artwork is not in Valour's repository and is not Valour's to give: it
@@ -45,13 +45,15 @@ object as a plain shape, as it does while a picture loads.
 
 An art dir holds the atlas packed from packs bought for this site:
 
-    library-atlas.png     the atlas, laid out as this commit's manifest says
-    library-atlas.json    {"commit": the Valour commit it was packed for,
+    village-atlas.png     the atlas, laid out as this commit's manifest says,
+                          and under it the pictures of the forest
+    village-atlas.json    {"commit": the Valour commit it was packed for,
                            "sha256": that of the png,
                            "frames": the pictures that move, when art.py
                            put their frames in the atlas: for each, where
                            the first is, how many, how far apart (in
-                           tiles) and how long each is shown (ms)}
+                           tiles) and how long each is shown (ms),
+                           "forest": where each picture of the forest is}
 
 It stays out of the repository. The build serves the atlas as Valour does, as
 a `.vtex.bin` the engine decodes, so the readable picture is not a file of the
@@ -75,7 +77,7 @@ import tempfile
 COMMIT = "fe3d137dc421d69f2f718712e92340b6c0f0cbf5"   # 11 December 2026
 HERE = pathlib.Path(__file__).resolve().parent
 
-# scene.py, quarter.py and houses.py, by their path: run with `python3 -I`, this directory is not searched
+# scene.py, quarter.py, houses.py and the forest's, by their path: run with `python3 -I`, this directory is not searched
 def _beside(name):
     spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -84,6 +86,7 @@ def _beside(name):
 
 
 scene, quarter, houses = _beside("scene"), _beside("quarter"), _beside("houses")
+forest, forest_pictures = _beside("forest"), _beside("forest_pictures")
 
 ENGINE = "Valour/Client/Components/Windows/Villages/VillageWindowComponent.razor.js"
 MODULES = "Valour/Client/wwwroot/ts"
@@ -280,6 +283,29 @@ RULES = {
         "            draw(state);\n"
         "        },\n"
         r"\g<interact>", 1),
+    # The forest is the page's too (web/forest.js)
+    "the engine asks the page's script for the forest": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { drawFloor, floorSize, standing } from "../forest.js";\n', 1),
+    # draw: the ground of a map is painted once, as large as it shows, unless
+    # that takes too large a picture. A map with a forest is that large at
+    # most zooms: its ground is painted in the artwork's own pixels, and the
+    # line that puts it on the screen stretches it, as it does while one zooms
+    "the ground of a map with a forest is painted once, small": (
+        r"const layer = ensureStaticLayer\(state, map, px\);",
+        r"const layer = ensureStaticLayer(state, map, floorSize(map, px));", 1),
+    # ensureStaticLayer: the ground of the forest goes over the grass every
+    # map has and under the ground laid tile by tile
+    "the ground of the forest is painted over the grass": (
+        r"(?P<grass>                layerCtx\.drawImage\(baseSprite\.image, baseSprite\.sx, baseSprite\.sy, baseSprite\.sw, baseSprite\.sh,\n"
+        r" +x \* px, y \* px, px, px\);\n    \}\n\n)",
+        r"\g<grass>    drawFloor(layerCtx, map, px, (key) => resolveStaticSprite(state, map, key, invalidate));\n\n", 1),
+    # drawWorldSorted: what stands is the furniture, and the trees of the
+    # forest that are near the window, past the edge of the map as well
+    "the trees of the forest stand among the rest": (
+        r"for \(const item of map\.decorations \?\? \[\]\) \{(?P<seen>\n        if \(!isDecorationVisible\(state, map, item, px\)\) \{)",
+        r"for (const item of standing(map, state.renderCameraX / px, state.renderCameraY / px,\n"
+        r"        (state.renderCameraX + state.viewportWidth) / px, (state.renderCameraY + state.viewportHeight) / px)) {\g<seen>", 1),
     # drawPlots: a parcel is a dashed line, whoever has it. Whose it is, on a
     # sign before it, is the page's to draw (web/parcels.js), under all that
     # stands
@@ -610,6 +636,12 @@ SWAYING = {
 # behind, as the top of a wardrobe is, and does not block
 GROUNDS = dict.fromkeys(("bedroom.bed.green", "bedroom.bed.blue", "bedroom.bed.slate", "bedroom.bed.double.rose",
                          "bedroom.bed.double.gold"), (2, 3, 2))
+# Those of the forest lean too: as far as forest_pictures.py says, from the top
+# of the picture down to the foot of the trunk, its last rows
+for _item in forest_pictures.PICTURES:
+    if _item["sway"]:
+        _high = _item["height"] * forest_pictures.TILE
+        SWAYING[_item["key"]] = (_item["width"], _item["height"], 0, _high - (14 if _item["height"] > 2 else 8), _item["sway"])
 # What the note of an art dir says of a picture that moves, all whole numbers
 FRAME = ("x", "y", "count", "step", "ms")
 # What must not be left in any script of the build: a path of Valour's site
@@ -683,6 +715,32 @@ def frames_refused(manifest, key, frames, taken):
     if cells & taken:
         x, y = min(cells & taken)
         return f"over what the atlas is already drawn from, at ({x}, {y})"
+    return ""
+
+
+def forest_frames(places):
+    """The pictures of the forest that move, as `frames` of the manifest."""
+    return {item["key"]: {"x": places[item["key"]][0], "y": places[item["key"]][1], "count": item["count"], "step": item["width"] + 1, "ms": item["ms"]}
+            for item in forest_pictures.PICTURES if item["count"] > 1}
+
+
+def forest_refused(manifest, places, taken):
+    """Why the pictures of the forest cannot be drawn from where an art dir
+    has them, or nothing. `taken`: the cells of the atlas that are Valour's."""
+    if not isinstance(places, dict) or set(places) != set(forest_pictures.SIZE):
+        return "an art dir packed without them, or with others: pack it again (art.py)"
+    if any(not (isinstance(at, list) and len(at) == 2 and all(type(n) is int for n in at)) for at in places.values()):
+        return "a place that is not two whole numbers"
+    tile, taken, counts = manifest["tileSize"], set(taken), {item["key"]: item["count"] for item in forest_pictures.PICTURES}
+    across, down = manifest["atlas"]["width"] // tile, manifest["atlas"]["height"] // tile
+    for key, (x, y) in places.items():
+        width, height = forest_pictures.SIZE[key]
+        cells = frame_cells({"x": x, "y": y, "count": counts.get(key, 1), "step": width + 1}, width, height)
+        if any(not (0 <= cx < across and 0 <= cy < down) for cx, cy in cells):
+            return f"{key} is outside the atlas of {across} x {down} tiles"
+        if cells & taken:
+            return f"{key} is over another picture"
+        taken |= cells
     return ""
 
 
@@ -774,6 +832,7 @@ def main():
     art = pathlib.Path(args[2]).resolve() if len(args) == 3 else None
     if out.exists() and any(out.iterdir()):
         sys.exit(f"{out} is not empty: the build writes a new directory")
+    plan = json.loads((HERE / "forest.json").read_text(encoding="utf-8"))
     needed = [ENGINE, TILESET, WORLD, LICENSE] + [f"{MODULES}/Village{n}.ts" for n in MODULE_NAMES]
     missing = [path for path in needed if not (upstream / path).is_file()]
     if missing:
@@ -782,9 +841,9 @@ def main():
     if head.stdout.strip() != COMMIT:
         sys.exit(f"{upstream} is at {head.stdout.strip() or 'no commit'}, the rules are for {COMMIT}")
     if art:
-        for name in ("library-atlas.png", "library-atlas.json"):
+        for name in ("village-atlas.png", "village-atlas.json"):
             if not (art / name).is_file():
-                sys.exit(f"{art} is not an art dir, it has no {name}")
+                sys.exit(f"{art} is not an art dir with the forest, it has no {name}: pack it with art.py")
 
     files = {}      # path in the build -> text
     binaries = {}   # path in the build -> bytes
@@ -816,7 +875,7 @@ def main():
     for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("club.js", {"drawClubFloor", "drawClubLights"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
                           ("bubbles.js", {"drawPictured"}), ("seats.js", {"drawSeated", "seatedAt"}),
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
-                          ("paint.js", {"paintAreas", "paintFits"}),
+                          ("paint.js", {"paintAreas", "paintFits"}), ("forest.js", {"drawFloor", "inThicket", "standing"}),
                           ("bases.js", {"basesAt", "basesOf", "blockedBy", "depthOf", "feetAt", "heldAt", "holdersOf", "pieceFits", "tileAt"})):
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
@@ -838,6 +897,22 @@ def main():
     pictures = [manifest.get("image")] + [w.get("Image") for w in manifest.get("wallSets", [])]
     known = [p for p in pictures if isinstance(p, str) and ATLAS.fullmatch(p)]
     check(len(known) == len(pictures) == 7, "pictures the manifest names, all Valour's atlas", len(known))
+    # The pictures of the forest, after Valour's: on the second half of the
+    # atlas, where an art dir says. Without one they are plain shapes too
+    valours = drawn_from(manifest)
+    note = {}
+    if art:
+        try:
+            note = json.loads((art / "village-atlas.json").read_text(encoding="utf-8"))
+        except ValueError:
+            pass
+        note = note if isinstance(note, dict) else {}
+        manifest["atlas"]["height"] *= 2
+        reason = forest_refused(manifest, note.get("forest"), valours)
+        check(not reason, "the pictures of the forest are in the atlas, where nothing else is drawn from", reason or len(forest_pictures.SIZE))
+        if reason:
+            note.pop("forest", None)
+    manifest["definitions"] += forest_pictures.definitions(note.get("forest") or {})
     # Pieces that stand on less ground: before anything reads the manifest, so
     # that the engine, the page and the live server are all told the same
     given_up = {}   # picture -> how many rows
@@ -875,12 +950,7 @@ def main():
     picture = None   # the address of the atlas in the build, when there is art
     if art:
         print("art")
-        png = (art / "library-atlas.png").read_bytes()
-        try:
-            note = json.loads((art / "library-atlas.json").read_text(encoding="utf-8"))
-        except ValueError:
-            note = None
-        note = note if isinstance(note, dict) else {}
+        png = (art / "village-atlas.png").read_bytes()
         check(note.get("commit") == COMMIT, "the atlas was packed for this commit", note.get("commit"))
         sha = hashlib.sha256(png).hexdigest()
         check(note.get("sha256") == sha, "the atlas is the file its note describes", sha[:16])
@@ -901,7 +971,7 @@ def main():
         given = note.get("frames", {})
         check(isinstance(given, dict), "what its note says of pictures that move is a table",
               "" if isinstance(given, dict) else type(given).__name__)
-        taken, moving = drawn_from(manifest), {}
+        taken, moving = drawn_from(manifest), forest_frames(note["forest"]) if note.get("forest") else {}
         for key, frames in sorted(given.items()) if isinstance(given, dict) else []:
             reason = frames_refused(manifest, key, frames, taken)
             check(not reason, f"the frames of {key} are in the atlas, where nothing else is drawn from",
@@ -940,7 +1010,14 @@ def main():
     except (ValueError, KeyError, TypeError, StopIteration) as error:
         wrong = [f"{type(error).__name__}: {error}"]
     parcels = [p for p in world["Plots"] if p.get("ForSale")]
+    quartered = world
+    try:
+        world = forest.extend(world, plan, scene, scene.Tileset(manifest))
+        lost = forest.refused(quartered, world, plan, scene, scene.Tileset(manifest))
+    except (ValueError, KeyError, TypeError, StopIteration) as error:
+        lost = [f"{type(error).__name__}: {error}"]
     check(not wrong, "the quarter fits beside Valour's world, a house on each parcel", "; ".join(wrong[:4]) or f"{len(parcels)} parcels")
+    check(not lost, "the forest fits around the village, and nobody walks to its edge", "; ".join(lost[:4]) or f"{plan['width']} by {plan['height']}")
     try:
         wrong = houses.refused(scene, scene.Tileset(manifest), world)
     except (ValueError, KeyError, TypeError, StopIteration) as error:

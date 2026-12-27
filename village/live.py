@@ -179,6 +179,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import asyncio
 import base64
 import collections
+import collections.abc
 import hashlib
 import http.client
 import json
@@ -320,7 +321,7 @@ def load_world(path):
         rows = m["rows"]
         if len(rows) != m["height"] or any(len(row) != m["width"] for row in rows):
             raise ValueError(f"map {map_id}: its rows are not {m['width']} by {m['height']}")
-        blocked = quarters_of((x, y) for y, row in enumerate(rows) for x, cell in enumerate(row) if cell != ".")
+        blocked = Blocked.tiles(rows)
         world[str(map_id)] = (m["width"], m["height"], blocked)
     if not world:
         raise ValueError("no map")
@@ -387,7 +388,7 @@ class Ground:
 
     def __init__(self, m):
         self.width, self.height = m["width"], m["height"]
-        self.fixed = quarters_of((x, y) for y, row in enumerate(m["fixed"]) for x, cell in enumerate(row) if cell != ".")
+        self.fixed = Blocked.tiles(m["fixed"])
         self.taken = [tuple(rect) for rect in m["taken"]]
         self.walls = {(x, y): style for x, y, style in m["walls"]}
         # Those around a room: outdoors none was built
@@ -398,6 +399,7 @@ class Ground:
         self.doors = [tuple(door) for door in m["doors"]]
         self.parcels = {parcel_id: tuple(rect) for parcel_id, rect in m.get("parcels", {}).items()}
         self.pieces = {piece_id: Piece(*piece) for piece_id, piece in m["pieces"].items()}
+        self.rooted = frozenset(m.get("rooted", []))    # those nobody moves: the forest's
 
 
 def overlap(ax, ay, aw, ah, bx, by, bw, bh):
@@ -428,6 +430,46 @@ def feet(x, y):
     return {(left, top), (left + 1, top), (left, top + 1), (left + 1, top + 1)}
 
 
+class Blocked(collections.abc.Set):
+    """The quarters of a map that block, as (x, y): a whole number for each
+    row, a bit for each quarter. The forest alone has 90,000 that never
+    change, and each change of the furniture asks for the whole again: so
+    kept, adding a chair to them does not go through them one by one."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    @classmethod
+    def tiles(cls, rows):
+        """Of the rows of a map by whole tiles, "." for one that is free."""
+        return cls([sum((1 << QUARTERS) - 1 << QUARTERS * x for x, cell in enumerate(row) if cell != ".") for row in rows for _ in range(QUARTERS)])
+
+    def but(self, more, less):
+        """The same with those too, and then without those. What is off the map is left out."""
+        rows = list(self.rows)
+        for x, y in more:
+            if x >= 0 and 0 <= y < len(rows):
+                rows[y] |= 1 << x
+        for x, y in less:
+            rows[y] &= ~(1 << x)
+        return Blocked(rows)
+
+    @classmethod
+    def _from_iterable(cls, quarters):
+        """What is left when one takes some away, or keeps those of another set: a plain one."""
+        return frozenset(quarters)
+
+    def __contains__(self, quarter):
+        x, y = quarter
+        return x >= 0 and 0 <= y < len(self.rows) and bool(self.rows[y] >> x & 1)
+
+    def __iter__(self):
+        return ((x, y) for y, row in enumerate(self.rows) for x in range(row.bit_length()) if row >> x & 1)
+
+    def __len__(self):
+        return sum(row.bit_count() for row in self.rows)
+
+
 class Places:
     """Places of a map, as those one can walk to: a whole number for each row
     of quarters, a bit for each place, that of the first quarter under the
@@ -441,12 +483,9 @@ class Places:
     @classmethod
     def free(cls, width, height, blocked):
         """Where one can stand."""
-        taken = [0] * (QUARTERS * height)
-        for x, y in blocked:
-            taken[y] |= 1 << x
         full = (1 << QUARTERS * width) - 1
         # Two quarters side by side, then two rows of them
-        pairs = [(full & ~row) & ((full & ~row) >> 1) for row in taken]
+        pairs = [(full & ~row) & ((full & ~row) >> 1) for row in blocked.rows]
         return cls([a & b for a, b in zip(pairs, pairs[1:])] + [0])
 
     def reached(self, x, y):
@@ -744,8 +783,7 @@ class Furniture:
         # What blocks as built must be what the pieces make: a rule of this
         # server's that is not scene.py's would let members through a desk
         for map_id, ground in self.grounds.items():
-            built = frozenset((x, y) for y, row in enumerate(walk["maps"][map_id]["quarters"])
-                              for x, cell in enumerate(row) if cell != ".")
+            built = Blocked([int("0" + "".join("0" if cell == "." else "1" for cell in reversed(row)), 2) for row in walk["maps"][map_id]["quarters"]])
             if self.blocked(map_id, ground.pieces) != built:
                 raise ValueError(f"map {map_id}: its furniture does not make its tiles")
         # Each house's room, whether it stands or not
@@ -845,31 +883,40 @@ class Furniture:
         """What blocks on a map, by quarters of a tile, with those pieces on
         it, and those walls when they are not the ones that stand."""
         ground = self.grounds[map_id]
-        blocked = set(ground.fixed).union(quarters_of(self.paint.walls(map_id) if walls is None else walls))
+        blocked = set(quarters_of(self.paint.walls(map_id) if walls is None else walls))
         for piece in pieces.values():
             blocked |= self.cells(piece)
         for house in self.standing(map_id, built):
             blocked |= quarters_of(self.houses.cells(house, "solid"))
-        across, down = QUARTERS * ground.width, QUARTERS * ground.height
-        return frozenset((x, y) for x, y in blocked - ground.kept if 0 <= x < across and 0 <= y < down)
+        return ground.fixed.but((cell for cell in blocked if cell[0] < QUARTERS * ground.width), ground.kept)
 
     def reach(self, map_id, blocked):
         """The places one can walk to from where a map is entered."""
         ground = self.grounds[map_id]
         return Places.free(ground.width, ground.height, blocked).reached(*ground.spawn)
 
+    def beside(self, places, piece):
+        """Whether one of those places is on the ground of a piece or along
+        its sides. A piece of the forest: it goes by whole tiles."""
+        x, y, w, h = piece.x, piece.y, self.catalog[piece.key]["w"], self.catalog[piece.key]["h"]
+        return places.near(x - 1, y, w + 2, h) or places.near(x, y - 1, w, h + 2)
+
     def shut(self, map_id, blocked, built=None):
         """What one cannot walk to from where a map is entered: its doors, by
-        their tile, and its parcels, by their id. A parcel is walked to by its
-        front, the row under it: that is where the houses look. "entry" when
-        one is shut in there: most of the map is somewhere else."""
+        their tile, its parcels, by their id, and what stands in its forest,
+        by its own: nobody closes the way to the camp or to the ruins. A
+        parcel is walked to by its front, the row under it: that is where the
+        houses look. "entry" when one is shut in there: most of the map is
+        somewhere else."""
         ground = self.grounds[map_id]
         free = Places.free(ground.width, ground.height, blocked)
         seen = free.reached(*ground.spawn)
         doors = ground.doors + [self.houses.tile(house, "door") for house in self.standing(map_id, built)]
         return {door for door in doors if not seen.near(*door, 1, 1)} | {
             parcel_id for parcel_id, (x, y, w, h) in ground.parcels.items()
-            if not seen.near(x, y + h, w, 1)} | ({"entry"} if 2 * len(seen) < len(free) else set())
+            if not seen.near(x, y + h, w, 1)} | {
+            piece_id for piece_id in ground.rooted if not self.beside(seen, ground.pieces[piece_id])} | (
+            {"entry"} if 2 * len(seen) < len(free) else set())
 
     def built_on(self, map_id):
         """The ground of the buildings, the members' houses included."""
@@ -884,7 +931,9 @@ class Furniture:
     def crowded(self, map_id, parcels):
         """Whether the parcels a new piece goes on hold no more, or the rest
         of the map when it goes on none."""
-        on = [self.on_parcels(map_id, piece) for piece in self.pieces[map_id].values()]
+        # What the forest was made with takes no room from what members put there
+        rooted = self.grounds[map_id].rooted
+        on = [self.on_parcels(map_id, piece) for piece_id, piece in self.pieces[map_id].items() if piece_id not in rooted]
         if not parcels:
             return sum(1 for there in on if not there) >= PIECES
         return any(sum(1 for there in on if parcel_id in there) >= PARCEL_PIECES for parcel_id in parcels)
@@ -946,6 +995,8 @@ class Furniture:
             piece_id = message.get("id")
             if not isinstance(piece_id, str) or piece_id not in pieces:
                 return "unknown", None, None
+            if piece_id in self.grounds[map_id].rooted:
+                return "rooted", None, None
             if others(self.on_parcels(map_id, pieces[piece_id])):
                 return "parcel", None, None
             if self.loaded(map_id, piece_id):

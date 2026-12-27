@@ -60,6 +60,7 @@ export const NOT_DONE = {
     seated: "Somebody sits on it.",
     full: "This place holds no more furniture.",
     parcel: "Somebody has that parcel: only they furnish it.",
+    rooted: "That belongs to the forest: it stays there.",
     home: "Only whoever lives here furnishes this house.",
     empty: "Nobody lives here: claim the parcel to furnish its house.",
     free: "Nobody has that parcel yet: claim it to furnish it.",

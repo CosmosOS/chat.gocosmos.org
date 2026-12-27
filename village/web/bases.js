@@ -12,6 +12,8 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+import { inThicket } from "./forest.js";
+
 const QUARTERS = 4;
 // The box a member stands on, in tiles from their place: scene.py's FEET
 const FEET = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 };
@@ -99,7 +101,7 @@ export function pieceFits(map, { tool, definition, movingObject }, x, y, width, 
     if (!boxes.every(editable) || (map.plots ?? []).some((plot) => plot.forSale && on(plot))) return false;
     if (map.spawnTile && on({ ...map.spawnTile, width: 1, height: 1 })) return false;
     // What goes on a desk is where the desk may be
-    if (layer !== "Surface" && (map.buildings ?? []).some(on)) return false;
+    if (layer !== "Surface" && ((map.buildings ?? []).some(on) || boxes.some((box) => inThicket(map, box.x, box.y, box.width, box.height)))) return false;
     if ((wall || definition?.blocksMovement) && people.some((person) => on(feetAt(person.tileX, person.tileY)))) return false;
     if (layer === "Floor") return !(map.groundTiles ?? []).some((item) => item.zIndex === -10 && item.id !== movingObject?.id && on(item));
     for (const item of map.decorations ?? []) {
