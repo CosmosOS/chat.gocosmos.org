@@ -2331,8 +2331,15 @@ from before it was taken out.
     with real clicks and keys: held, put away, laid down, picked up both ways.
     A basketball picked up there lay somewhere else ten minutes later.
   - Not tried: a real phone, more than two members, a house built over a thing
-    in a browser (the server alone was), and anything of it on
-    chat.gocosmos.org.
+    in a browser (the server alone was).
+  - On chat.gocosmos.org, the same day: the 64 files served are those of the
+    build. The three services are healthy, and 114 things lie about beside
+    what members had placed, built and painted, all still there. Loaded forty
+    times in the new server before the push, that same furniture, those houses
+    and that paint had no thing in a wall, under a house or under a piece. As a
+    guest, in Chromium: they are drawn, a click says to sign in, and there is
+    no bag. In LibreWolf the page loads and walks. Not tried there: picking
+    anything up as a member.
 - **The calls taken out**, on 27 December 2026, in the local copy of the
   stack.
   - A page that was in a call, its microphone sent, when the new live server
