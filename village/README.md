@@ -1276,6 +1276,22 @@ With the commit `build.py` names, in the browser of the test harness
     Nobody had put a video on yet: music and lights were seen on the copy of
     the stack only.
   - Not tried: a real phone, an advertisement, listeners on several machines.
+- **The double beds**, on 27 December 2026.
+  - The rules of the live server, three new checks: the five stand on two
+    tiles by two, one goes against a wall and against another bed, and one
+    walks behind its headboard. They fail on the build before. The build
+    refuses five ways a newer manifest or a wrong table would not fit.
+  - In Chromium, a bed held by the panel's own tool: green on the row under
+    the wall, red in the wall and on another bed. The walk through the world,
+    481 actions, without a failure.
+  - On the site, after the deploy: every file served is the one built, and the
+    169 changes to the furniture, the five parcels claimed, the three houses
+    and the 120 painted tiles are as they were. The one bed a member had
+    placed is drawn a row higher, its headboard at the wall. The page opens in
+    LibreWolf. The walk was not finished there: a member's plant stands on
+    its second tile. The chat answered 502 at moments for about nine seconds,
+    Synapse never stopped.
+  - Not tried: a bed placed by a member on the site, nor one in LibreWolf.
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145
   members each; Synapse answers the OpenID question from inside the stack
