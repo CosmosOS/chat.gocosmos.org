@@ -38,6 +38,12 @@ input {
 }
 input:focus { outline: none; border-color: #f2f5f7; }
 .mxid { font-size: 12px; color: #6b7280; margin-top: 6px; min-height: 15px; overflow-wrap: anywhere; }
+altcha-widget {
+    display: block; margin-top: 18px;
+    --altcha-color-base: #15191e; --altcha-color-text: #f2f5f7;
+    --altcha-color-border: #394049; --altcha-border-radius: 10px;
+    --altcha-max-width: 100%;
+}
 button, .btn {
     display: block; width: 100%; margin-top: 18px; padding: 12px;
     font: inherit; font-size: 15px; font-weight: 600; text-align: center;

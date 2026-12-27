@@ -11,6 +11,8 @@ Endpoints (Caddy proxies chat.gocosmos.org/join* here):
   GET  /join/altcha.js  the vendored ALTCHA widget (MIT)
   GET  /join/challenge  a fresh HMAC-signed proof-of-work challenge
   POST /join/register   verify the solution, create the account
+  POST /join/check      verify the solution, nothing else: for the village's
+                        sign-in page (village/web/login.js)
 
 Bot protection is layered: proof-of-work (cost per attempt), a honeypot
 field, per-IP and global rate limits, and challenge expiry + single use.
@@ -63,7 +65,8 @@ with open(os.path.join(APP, "altcha.js"), "rb") as f:
 lock = threading.Lock()
 used_challenges = {}          # challenge hex -> expiry ts (anti-replay)
 buckets = {}                  # (kind, ip) -> [timestamps]
-LIMITS = {"challenge": (30, 600), "attempt": (10, 3600), "created": (3, 86400)}
+LIMITS = {"challenge": (30, 600), "attempt": (10, 3600), "created": (3, 86400),
+          "check": (30, 600)}
 GLOBAL_CREATED = (100, 86400)
 
 
@@ -389,6 +392,21 @@ def register(body, ip):
     return 200, None
 
 
+def check(body, ip):
+    """For a page that asks for the captcha before something of its own. As
+    for an account, a solved challenge is good for one try."""
+    challenge = verify_captcha(body.get("altcha") or "")
+    with lock:
+        if not challenge or challenge in used_challenges:
+            return 400, "Anti-bot check failed or expired. Try again."
+        used_challenges[challenge] = time.time() + CHALLENGE_TTL
+    return 200, None
+
+
+# path -> what answers it, and its limit per address
+POSTS = {"/join/register": (register, "attempt"), "/join/check": (check, "check")}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "CosmosJoin/1.0"
 
@@ -420,10 +438,12 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, b"not found", "text/plain")
 
     def do_POST(self):
-        if self.path.split("?")[0].rstrip("/") != "/join/register":
+        path = self.path.split("?")[0].rstrip("/")
+        if path not in POSTS:
             return self.reply(404, b"not found", "text/plain")
+        answer, kind = POSTS[path]
         ip = self.client_ip()
-        if not allowed("attempt", ip):
+        if not allowed(kind, ip):
             return self.reply(429, json.dumps(
                 {"error": "Too many attempts. Try again later."}).encode())
         try:
@@ -432,7 +452,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.reply(400, b'{"error":"bad request"}')
         try:
-            code, error = register(body, ip)
+            code, error = answer(body, ip)
         except Exception as e:
             log("ERROR:", repr(e))
             code, error = 502, "Server error. Try again later."

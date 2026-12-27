@@ -374,8 +374,16 @@ of `/join`. A tablet and a computer still go to the chat: `chatOpens` in
 - The member's name, beside the zoom, leads back to that page, which then has
   **Sign out**: the homeserver forgets the token, then the browser does. When
   the homeserver does not answer, the page says so and the session stays.
-- Tries are limited by Synapse, per address and per account: the page says
-  how long to wait.
+- Before the password leaves, the captcha of `/join` has to be solved, and the
+  server of `/join` agrees (`/join/check`, `join/join.py`: it gets the
+  solution, not the password). One solution, one try. It stands before this
+  page, not before the accounts: the homeserver's own sign-in is what
+  WizardChat, Element and the phone apps use, and has no captcha.
+- There, tries are limited by Synapse, per address and per account: the page
+  says how long to wait.
+- The page has a policy of its own (`Caddyfile`), for the captcha's worker and
+  its style. That style is named by its hash: a new `join/altcha.js` needs the
+  new hash there, or the captcha shows without its style.
 
 A display name is whatever its owner typed. It is drawn as text, without the
 characters that are not seen or that turn text around, and cut at 32. A
@@ -1347,8 +1355,16 @@ With the commit `build.py` names, in the browser of the test harness
     by the homeserver, and the policy refuses nothing. A computer still goes
     to the chat. The village opens in LibreWolf. The chat answered 502 for
     about seven seconds, Synapse never stopped.
-  - Not tried: a real phone, its keyboard and what it offers to fill in; and
-    the form sent with a password typed in it. The tests' browsers type none:
+  - The captcha, added the same day. `/join/check` alone: 22 checks (a
+    solution spent, forged, expired, sent eight times at once, the limit per
+    address, accounts made as before), and five copies with one rule changed
+    each fail them. On the page, in Chromium and in LibreWolf: without it, or
+    with one already spent, nothing is sent to the homeserver, and after a
+    refusal it is to be solved again. Behind the site's Caddy with a real
+    Synapse, the policy refuses nothing, and `/join` makes an account that
+    signs in.
+  - Not tried: a real phone, its keyboard and what it offers to fill in, how
+    long the captcha takes there; and the form sent with a password typed in it. The tests' browsers type none:
     there it was sent empty, to an account of the stand-in that has none.
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145

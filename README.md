@@ -92,7 +92,8 @@ Two doors, both self-hosted, no Google services involved:
   Accounts are created through Synapse's shared-secret endpoint and
   auto-joined to every bridged channel, the voice rooms and the space (same
   flow as the Discord door); visitors already signed in are sent to the
-  client they are signed in to.
+  client they are signed in to. The village's sign-in page for phones asks for
+  the same captcha (`/join/check`, see `village/README.md`).
 - **Discord reaction**: reacting ✅ on the watched announcement message
   auto-creates a mirrored account (see `onboarding/onboard.py`).
 

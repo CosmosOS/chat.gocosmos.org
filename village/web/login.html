@@ -9,6 +9,9 @@
     <title>Sign in to the Cosmos village</title>
     <link rel="icon" href="/favicon.ico">
     <link rel="stylesheet" href="login.css">
+    <!-- The captcha of /join, from there. Its style and its worker are named in
+         the policy of this page (Caddyfile) -->
+    <script async type="module" src="/join/altcha.js"></script>
 </head>
 <body>
 <div class="glass"><div class="card">
@@ -27,6 +30,8 @@
         <label for="password">Password</label>
         <input id="password" name="password" type="password"
                autocomplete="current-password" required maxlength="512">
+
+        <altcha-widget challengeurl="/join/challenge" maxnumber="250000"></altcha-widget>
 
         <button id="submit" type="submit">Sign in</button>
         <p class="msg" id="msg" role="alert"></p>

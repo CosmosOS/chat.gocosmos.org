@@ -7,8 +7,7 @@
 }
 
 :8080 {
-	# The page reads the session the chat keeps in this browser, and on a
-	# phone takes the password of an account (login.html), so it may
+	# The page reads the session the chat keeps in this browser, so it may
 	# load its own files and talk to three places, and nothing else
 	# (README.md, "Who the player is"): its own site, where the live server
 	# is ('self' covers its WebSocket), the homeserver, and the voice
@@ -17,7 +16,16 @@
 	# accounts walk here: a session of another one makes a guest. The one
 	# other site it may show in a frame, where it reads nothing of this page,
 	# is YouTube's player without cookies, once a member presses play
-	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org} {$VILLAGE_VOICE:wss://matrix.gocosmos.org}; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	@world not path /village/login.html
+	header @world Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org} {$VILLAGE_VOICE:wss://matrix.gocosmos.org}; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
+	# The page one signs in from on a phone takes the password of an account:
+	# its own files and the homeserver, and what the captcha of /join needs
+	# (join/altcha.js), which is a worker it makes itself and one style
+	# element, known by the hash of its text. Another version of altcha.js
+	# has another hash
+	@login path /village/login.html
+	header @login Content-Security-Policy "default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'sha256-pg+oQARqMq4wCazyrsMt8HY89BJkXkEFkwNWxg2iPdg='; img-src 'self'; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 	# The atlas is asked for by the hash of its picture (?v=): kept for good.
 	# Everything else is asked again at each load, so a deploy reaches
