@@ -401,13 +401,60 @@ RULES = {
     "the engine asks the page's script what a piece stands on": (
         re.escape("import { isCanonicalTilesetManifest } from \"./VillageTilesetPacking.js\";\n"),
         "import { isCanonicalTilesetManifest } from \"./VillageTilesetPacking.js\";\n"
-        "import { basesAt, basesOf, blockedBy, depthOf, feetAt, heldAt, holdersOf, pieceFits, tileAt } from \"../bases.js\";\n", 1),
-    # queueMovement: a step
-    "a step is a quarter of a tile": (
-        re.escape("    const nextX = player.tileX + direction.x;\n"
-                  "    const nextY = player.tileY + direction.y;\n"),
-        "    const nextX = player.tileX + direction.x / 4;\n"
-        "    const nextY = player.tileY + direction.y / 4;\n", 1),
+        "import { basesAt, basesOf, blockedBy, depthOf, feetAt, heldAt, holdersOf, pieceFits, tileAt } from \"../bases.js\";\n"
+        "import { isFar, stepFrom, stepMs, wayOfFinger, wayOfKeys } from \"../stride.js\";\n", 1),
+    # queueMovement: a step, in a line or aslant, along what is in the way
+    # when there is something, and how long it takes (web/stride.js)
+    "a step is a quarter of a tile, one of eight ways": (
+        re.escape("    const direction = directionToVector(directionKey);\n"
+                  "    if (!direction) {\n"
+                  "        return false;\n"
+                  "    }\n"
+                  "\n"
+                  "    const nextX = player.tileX + direction.x;\n"
+                  "    const nextY = player.tileY + direction.y;\n"
+                  "\n"
+                  "    if (!isWalkableTile(state, map, nextX, nextY)) {\n"
+                  "        return false;\n"
+                  "    }\n"),
+        "    const next = stepFrom(directionKey, player.tileX, player.tileY, (x, y) => isWalkableTile(state, map, x, y));\n"
+        "    if (!next) return false;\n"
+        "    const { x: nextX, y: nextY } = next;\n"
+        "    player.stepMs = stepMs(state.stepDurationMs, { x: player.tileX, y: player.tileY }, next,\n"
+        "        state.touch.direction ? state.touch.far : state.sprints);\n", 1),
+    # getActiveDirectionKey: the keys held together, not the last one alone
+    "two keys held make a slant": (
+        re.escape("    if (state.lastDirectionKey && state.keys.has(state.lastDirectionKey)) {\n"
+                  "        return state.lastDirectionKey;\n"
+                  "    }\n"
+                  "\n"
+                  "    for (const key of [\"up\", \"down\", \"left\", \"right\"]) {\n"
+                  "        if (state.keys.has(key)) {\n"
+                  "            return key;\n"
+                  "        }\n"
+                  "    }\n"
+                  "\n"
+                  "    return null;\n"),
+        "    return wayOfKeys(state.keys, state.lastDirectionKey);\n", 1),
+    # onKeyDown: the first step goes the way of all the keys held. And Shift,
+    # read at every key: one pressed or let go while a line is written, or in
+    # another window, is known at the next
+    "a key pressed goes with those held": (
+        re.escape("            queueMovement(state, normalizedKey);\n"),
+        "            queueMovement(state, getActiveDirectionKey(state));\n", 1),
+    "Shift held sprints": (
+        r"(?P<key>    state\.onKey(?:Down|Up) = \(event\) => \{\n)",
+        r"\g<key>        state.sprints = event.shiftKey;\n", 2),
+    "a window left lets go of Shift": (
+        r"(?P<blur>    state\.onBlur = \(\) => \{\n)",
+        r"\g<blur>        state.sprints = false;\n", 1),
+    # onPointerMove: the joystick
+    "a finger leads one of eight ways, and further to sprint": (
+        re.escape("        const next = Math.abs(state.touch.dx) > Math.abs(state.touch.dy)\n"
+                  "            ? (state.touch.dx > 0 ? \"right\" : \"left\")\n"
+                  "            : (state.touch.dy > 0 ? \"down\" : \"up\");\n"),
+        "        const next = wayOfFinger(state.touch.dx, state.touch.dy);\n"
+        "        state.touch.far = isFar(state.touch.dx, state.touch.dy);\n", 1),
     # A tile took 130 ms, then a rest until 300 had gone by, measured. It takes
     # the 300 now, a quarter after the other without a stop
     "a step takes a quarter of the time": (
@@ -418,6 +465,9 @@ RULES = {
                   "        return;\n"
                   "    }\n"),
         "", 1),
+    "a step takes its own time": (
+        re.escape("const t = clamp(player.progressMs / state.stepDurationMs, 0, 1);"),
+        "const t = clamp(player.progressMs / player.stepMs, 0, 1);", 1),
     "a step goes at one pace": (
         re.escape("        const eased = easeInOutQuad(t);\n"
                   "        player.renderX"),
@@ -435,7 +485,7 @@ RULES = {
                   "            player.renderY = player.tileY;\n"
                   "            reportLocalPosition(state);\n"
                   "            void checkPortalTransition(state);\n"),
-        "            const left = Math.min(player.progressMs - state.stepDurationMs, state.stepDurationMs);\n"
+        "            const left = player.progressMs - player.stepMs;\n"
         "            const from = tileAt(player.tileX, player.tileY), onto = tileAt(player.targetX, player.targetY);\n"
         "            player.moving = false;\n"
         "            player.tileX = player.targetX;\n"
@@ -447,18 +497,18 @@ RULES = {
         "            const held = state.admin.enabled || state.build.enabled ? null : getActiveDirectionKey(state);\n"
         "            if (held && !player.moving) queueMovement(state, held);\n"
         "            if (player.moving) {\n"
-        "                player.progressMs = left;\n"
-        "                player.renderX = lerp(player.startX, player.targetX, left / state.stepDurationMs);\n"
-        "                player.renderY = lerp(player.startY, player.targetY, left / state.stepDurationMs);\n"
+        "                player.progressMs = Math.min(left, player.stepMs);\n"
+        "                player.renderX = lerp(player.startX, player.targetX, player.progressMs / player.stepMs);\n"
+        "                player.renderY = lerp(player.startY, player.targetY, player.progressMs / player.stepMs);\n"
         "            }\n", 1),
     # updateRemotes: they are said at each quarter, and glide there as fast as
     # they walk, faster when they are further behind
     "the others go at that pace too": (
         re.escape("        remote.renderX += Math.sign(dx) * Math.min(Math.abs(dx), rate);\n"
                   "        remote.renderY += Math.sign(dy) * Math.min(Math.abs(dy), rate);\n"),
-        "        const pace = rate / 3.5 * Math.max(1, 1.5 * (Math.abs(dx) + Math.abs(dy)));\n"
-        "        remote.renderX += Math.sign(dx) * Math.min(Math.abs(dx), pace);\n"
-        "        remote.renderY += Math.sign(dy) * Math.min(Math.abs(dy), pace);\n", 1),
+        "        const far = Math.hypot(dx, dy), part = Math.min(1, rate / 3.5 * Math.max(1, 1.5 * far) / far);\n"
+        "        remote.renderX += dx * part;\n"
+        "        remote.renderY += dy * part;\n", 1),
     # isWalkableTile, getCollisionSet: the set is of quarters
     "one stands where nothing blocks under one's feet": (
         re.escape("    if (tileX < 0 || tileY < 0 || tileX >= map.width || tileY >= map.height) {\n"
@@ -876,7 +926,8 @@ def main():
                           ("bubbles.js", {"drawPictured"}), ("seats.js", {"drawSeated", "seatedAt"}),
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
                           ("paint.js", {"paintAreas", "paintFits"}), ("forest.js", {"drawFloor", "inThicket", "standing"}),
-                          ("bases.js", {"basesAt", "basesOf", "blockedBy", "depthOf", "feetAt", "heldAt", "holdersOf", "pieceFits", "tileAt"})):
+                          ("bases.js", {"basesAt", "basesOf", "blockedBy", "depthOf", "feetAt", "heldAt", "holdersOf", "pieceFits", "tileAt"}),
+                          ("stride.js", {"isFar", "stepFrom", "stepMs", "wayOfFinger", "wayOfKeys"})):
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
         check(asked <= has, f"web/{script} has what the engine asks of it", ", ".join(sorted(has)))

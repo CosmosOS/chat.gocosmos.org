@@ -83,7 +83,7 @@ the only part replaced here.
 | `forest_pictures.py` | What the pictures of the forest are made of, and the ground each takes |
 | `forest_plan.py` | Draws the plan. Run by hand, never by a build |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And ten the engine asks: `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And eleven the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted and what plays in the club. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -92,13 +92,13 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 74
-  places, by sixty-seven rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 81
+  places, by seventy-three rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
-  any page. Thirty change what it does, twenty-six of them
-  for the quarters of a tile, and thirty-five add what it does not do: see
+  any page. Thirty-six change what it does, twenty-six of them
+  for the quarters of a tile and six for walking, and thirty-five add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
@@ -241,6 +241,15 @@ at again with each newer commit: once Valour changes them, ours go.
   tile, under their token. A tile still takes 300 ms, without the stop there
   was after each. A door or a mat acts when the feet come onto its tile. Walls,
   buildings, houses, parcels and the ground still go by whole tiles.
+- **One walks aslant, and sprints.** In Valour's village one goes four ways at
+  one pace, and of two keys held the last one pressed wins. Here two keys make
+  a slant, as fast as a line, and Shift held makes one 1.75 times as fast. On a
+  touch screen the stick leads eight ways, and one sprints with the finger 64
+  pixels or more from where it landed, out of the ring that is drawn. A slant
+  needs both its sides free, so nobody goes through a corner; when they are
+  not, one goes along what is in the way. The engine asks `web/stride.js`,
+  through seven rules. Walking up to a piece one clicked is as it was: four
+  ways, and at a sprint only with Shift held.
 - **A double bed stands on two rows.** Valour gives its five double beds all
   three rows of their picture for ground, and the first holds only the top
   of the headboard, six pixels of it: against a wall, a bed was refused or
@@ -458,8 +467,9 @@ only.
 
 What it holds members to is Valour's rule, by quarters of a tile: stand where
 nothing blocks under one's feet, move up, down, left or right, a tile at a
-time at most and through places one can stand on, no faster than anyone
-walks. What blocks is what `scene.py` works out, which `build.py` writes for
+time at most and through places one can stand on, or a quarter aslant with
+both its sides free, and no more than 48 quarters a second once a few tiles
+are used up: a walk is 13, a sprint 23, a sprint aslant 33. What blocks is what `scene.py` works out, which `build.py` writes for
 it (`walk.json`) from the same world the page is built from, and the build
 stops if the engine could put a member on a tile the server would refuse. A
 page that walks through walls is seen doing so by nobody.
@@ -2069,6 +2079,28 @@ from before it was taken out.
     logged; in LibreWolf 162 the village is drawn and a key moves the guest.
   - Not tried: a real phone, a computer that is really slow, and a member's
     page on chat.gocosmos.org.
+- **Walking aslant, and sprinting**, on 27 December 2026, on a build with the
+  artwork and in the local copy of the stack.
+  - `web/stride.js` alone: 22 checks. On the five maps, 55,680 steps from
+    places with something near: the live server takes each one the page makes,
+    13,352 of them along what was in the way, and the page makes each slant
+    the server would take. The live server alone takes six seconds of sprint
+    aslant with no step lost, and refuses two quarters aslant at once and a
+    way through a corner. Fifteen copies with one rule changed each fail them.
+  - A page that walks on while the server is told where it is, after it comes
+    back or goes through a door, now says each step made meanwhile. It said
+    the place again, without end for whoever sprints far from the server.
+    Tried against a stand-in for the connection, not on a slow one.
+  - In Chromium with real keys: 3.33 tiles a second in a line and 3.35 aslant,
+    5.85 for both at a sprint. The same on a phone's screen with the stick.
+    Shift let go of before the letters leaves no key held. Along the front of
+    a house, and through its door at a sprint. The first 454 actions of the
+    walk, as expected.
+  - Two members: the one who stands sees the other sprint without a stop, 4.7
+    pixels at most from one picture to the next.
+  - LibreWolf 162, with real keys: the same distances.
+  - Not tried: a real phone, a real slow connection, many members sprinting at
+    once, and chat.gocosmos.org.
 - **The calls taken out**, on 27 December 2026, in the local copy of the
   stack.
   - A page that was in a call, its microphone sent, when the new live server

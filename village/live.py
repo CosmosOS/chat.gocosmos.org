@@ -1496,7 +1496,7 @@ class Connection:
         self.x = self.y = self.f = 0
         self.closed = False
         self.messages = Budget(80, 40)
-        self.moves = Budget(96, 48)     # in quarters of a tile: the engine walks under 4 tiles a second
+        self.moves = Budget(96, 48)     # in quarters of a tile: 13 a second walked, 23 sprinted, 33 aslant
         self.places = Budget(8, 0.5)
         self.pokes = Budget(4, 0.5)
         self.speeches = Budget(8, 0.5)
@@ -2387,12 +2387,17 @@ class Village:
             self.lost(connection)
 
     def way(self, connection, x, y):
-        """Whether a member can be there with one step more: a tile at most, in
-        a line, each place on the way one they can stand on. A page says each
-        quarter, one from before they were each tile."""
+        """Whether a member can be there with one step more: a tile at most in
+        a line, each place on the way one they can stand on, or a quarter
+        aslant with both its sides free, or they would go through a corner
+        (web/stride.js, stepFrom). A page says each quarter, one from before
+        they were each tile."""
         dx, dy = x - connection.x, y - connection.y
         many = int(QUARTERS * (abs(dx) + abs(dy)))
-        return (not (dx and dy) and many <= QUARTERS and connection.moves.take(max(1, many))
+        if dx and dy:
+            return (QUARTERS * abs(dx) == QUARTERS * abs(dy) == 1 and connection.moves.take(many)
+                    and walkable(self.world, connection.map, x, connection.y) and walkable(self.world, connection.map, connection.x, y))
+        return (many <= QUARTERS and connection.moves.take(max(1, many))
                 and all(walkable(self.world, connection.map, connection.x + dx * n / many, connection.y + dy * n / many) for n in range(1, many)))
 
     async def talk(self, connection):

@@ -15,7 +15,7 @@
                 aria-label="Interactive village map" aria-describedby="village-instructions"
                 aria-keyshortcuts="W A S D ArrowUp ArrowDown ArrowLeft ArrowRight"></canvas>
         <span id="village-instructions" class="village-sr-only">
-            Use W A S D or the arrow keys to move. Walk onto a door to go in, and onto the mat to come out.
+            Use W A S D or the arrow keys to move, two at once to go diagonally, and hold Shift to sprint. Walk onto a door to go in, and onto the mat to come out.
         </span>
 
         <header class="village-topbar">
@@ -158,12 +158,12 @@
             </form>
 
             <footer class="village-movement-hint">
-                <span class="village-hint-keys"><kbd>WASD</kbd> or the arrow keys to move</span>
+                <span class="village-hint-keys"><kbd>WASD</kbd> or arrows, <kbd>Shift</kbd> to sprint</span>
                 <!-- Shown in its place while a line is being written (village.css) -->
                 <span class="village-hint-typing"><kbd>Esc</kbd> or a click on the map to walk</span>
                 <!-- Or this one, while one builds -->
                 <span class="village-hint-building"><kbd>Esc</kbd> or Done to walk again</span>
-                <span class="village-hint-touch">Drag anywhere to move</span>
+                <span class="village-hint-touch">Drag to move, far to sprint</span>
                 <span id="village-art" class="village-art" hidden></span>
                 <a href="engine/SOURCE">Source</a>
             </footer>

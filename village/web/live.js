@@ -27,6 +27,10 @@ const SOUND_WAIT_MS = 20000;
 // How long an answer about the rooms or the furniture is waited for: for
 // the first the server asks the homeserver, page after page
 const ANSWER_WAIT_MS = 30000;
+// A step of the player, in tiles, and how many are kept while the server is
+// told where they are: two seconds of sprint, under what it takes at once
+const STEP = 0.25;
+const TRAIL = 48;
 // What is sent of a line to have it said: the server says less, and takes
 // no message longer than a few of these
 const SPOKEN_LENGTH = 240;
@@ -69,6 +73,7 @@ export function goLive(session, { address, start, on = {} }) {
     let last = { ...start };    // where the player stands
     let placed = false;         // true: the server has them there; "asking": it was just told where
     let asked = null;           // the place last told with a hello or a `map`
+    let trail = null;           // the steps made since, or null when they do not all follow from it
     let asks = 0;               // the number of that question, which its answer carries
     let serverMap = null;
     let tries = 0;
@@ -226,16 +231,21 @@ export function goLive(session, { address, start, on = {} }) {
     function say() {
         placed = "asking";
         asked = { ...last };
+        trail = [];
         send({ t: "map", map: last.map, x: last.x, y: last.y, f: last.f, n: ++asks });
     }
 
     /** The player stands there now: a step, a door, or the first tile. */
     function at(map, x, y, f = 0) {
+        const step = map === last?.map && Math.abs(x - last.x) <= STEP && Math.abs(y - last.y) <= STEP;
         last = { map, x, y, f };
         if (!info || socket?.readyState !== 1) return;
         // While the server is being told where, its answer is waited for:
-        // `here` then catches up with whatever happened meanwhile
-        if (placed === "asking") return;
+        // `here` then says the steps made meanwhile, one by one
+        if (placed === "asking") {
+            trail = step && trail && trail.length < TRAIL ? [...trail, { x, y, f }] : null;
+            return;
+        }
         if (placed === true && map === serverMap) send({ t: "move", x, y, f });
         else say();
     }
@@ -269,11 +279,10 @@ export function goLive(session, { address, start, on = {} }) {
             changed();
             tell("live");
             on.here?.(serverMap);
-            // The player walked on while the answer came: up to a tile in a
-            // line is a step, anything else is said again
-            const across = Math.abs(last.x - asked.x), down = Math.abs(last.y - asked.y);
-            if (last.map !== asked.map || across + down > 1 || (across && down)) say();
-            else if (across || down || last.f !== asked.f) send({ t: "move", x: last.x, y: last.y, f: last.f });
+            // The player walked on while the answer came: the steps they
+            // made, unless it was through a door or too far, said again then
+            if (!trail) say();
+            else for (const made of trail.splice(0)) send({ t: "move", ...made });
             break;
         }
         case "join":
@@ -379,6 +388,7 @@ export function goLive(session, { address, start, on = {} }) {
         made.onopen = () => {
             placed = "asking";
             asked = { ...last };
+            trail = [];
             send({ t: "hello", token, map: last.map, x: last.x, y: last.y, f: last.f, n: ++asks });
         };
         made.onmessage = (event) => {
