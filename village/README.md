@@ -82,8 +82,9 @@ the only part replaced here.
 | `forest.py`, `forest.json` | Puts the forest around the village, and says why a world so made could not be used. Its plan, which ground and which tree on each tile, is the JSON file: see [The forest](#the-forest) |
 | `forest_pictures.py` | What the pictures of the forest are made of, and the ground each takes |
 | `forest_plan.py` | Draws the plan. Run by hand, never by a build |
+| `sayings.py` | What the old tree, the mushroom and the backpacks answer, each fact with the page it was checked on: see [What one does with a piece](#what-one-does-with-a-piece) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And eleven the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And twelve the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted and what plays in the club. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -92,13 +93,13 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 81
-  places, by seventy-three rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 84
+  places, by seventy-six rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
   any page. Thirty-six change what it does, twenty-six of them
-  for the quarters of a tile and six for walking, and thirty-five add what it does not do: see
+  for the quarters of a tile and six for walking, and thirty-eight add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
@@ -884,6 +885,9 @@ A click on a piece, outside the panel, opens a small box above it:
   reads it above their head, as an emote (*\* reads a book*). It changes
   nothing and is not written in the room. 76 pieces have one, the 85 others
   (rugs, tables, trees, lamps) do nothing.
+- Some of the forest's **answer**, in a bubble over the piece itself: the old
+  tree tells a fact about operating systems, somebody in the mushroom says
+  why the door stays shut, and a backpack holds something else each time.
 - **Move**: the piece is in hand, and the next click says where it goes.
   Escape or **Cancel** lets go of it.
 - **Delete**, at once.
@@ -901,6 +905,16 @@ What is a seat, how high one sits and whether its back hides them were read
 on LimeZu's pictures (`scene.py`, `SEATS`), as were what one does and its
 words (`ACTS`). The build refuses a list that names a piece the manifest no
 longer has. To add one, add a line there.
+
+What a piece answers is in `sayings.py`, and the live server picks it: all
+who are on the map read the same line. A list is gone through in an order
+drawn anew each time, so nothing comes back before all of it was said. A
+piece that has just spoken says nothing more for three seconds, so two who
+ask together read one line. The page draws that bubble itself
+(`web/voices.js`): the engine's own stops after three rows, in letters of 10
+pixels. The facts are in English and each names the page it was checked on;
+the build refuses a line over 120 letters, or a list for a piece one does
+nothing with.
 
 ## Music
 
@@ -2032,6 +2046,29 @@ from before it was taken out.
     Matrix never failed. As a guest: no button on the card of a building,
     the walk's 305 results, nothing refused; in LibreWolf 162 a key press
     moves the guest. Not tried there: a room linked by a manager.
+- **The pieces that answer**, on 27 December 2026, on builds with the artwork
+  and in the local copy of the stack:
+  - `sayings.py` and `live.py` alone: 34 checks. Each of the 57 lines is said
+    once before any comes back, over forty rounds; whoever is on the map reads
+    the same one, and nobody on another map does; ten bad lists are each
+    refused for their reason. `voices.js` alone, under Node: 25, among them
+    that every line is drawn to its last word, in a window of 320 too.
+    Thirty-one copies with one rule taken out each fail them.
+  - With two members and a real mouse: one clicks on the old tree from the
+    other side of the clearing, walks up to it, and both pages read the same
+    fact. The mushroom and a backpack answer too, and nothing is logged.
+  - At 200 %, and on a phone-sized touch screen of 360: the bubble stays whole
+    in the window, under the bar at its top. Both seen just before one walked
+    aslant, as the build was then.
+  - In LibreWolf 162, without a window: the three answer, and the policy
+    refuses nothing.
+  - Put somewhere by a script, a member may still be elsewhere for the server,
+    which then finds the piece too far and says nothing. One who walks there
+    does not meet it.
+  - The world is what it was: of what the server reads, only the lines are
+    new, and it takes the 231 changes of furniture, 5 houses and 484 painted
+    tiles members had on the server that day.
+  - Not tried: a real phone, and chat.gocosmos.org.
 - **The forest**, on 27 December 2026, on builds with the artwork and on a
   copy of the stack with a real Synapse:
   - `forest.py` and `live.py` alone: 168 checks. Thirteen plans or worlds

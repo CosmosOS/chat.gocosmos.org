@@ -51,6 +51,7 @@ Then, in JSON, one object per message:
       id: a piece, or null to get up <-   {t: sit, n} or {t: sit, n, error}
                                      <-   {t: stand}     that seat is gone
     {t: use, map, id}                ->   others on the map: {t: used, id, piece}
+      a piece that answers                everyone on the map: {t: says, map, piece, text}
     {t: video, n, id}                ->
                                      <-   {t: video, n, title, picture} or {t: video, n, error}
     {t: music, n, do, ...}           ->   everyone: {t: music, music: {map, now, next}}
@@ -185,6 +186,7 @@ import http.client
 import json
 import os
 import pathlib
+import random
 import re
 import signal
 import struct
@@ -306,6 +308,37 @@ class Budget:
             return False
         self.left -= cost
         return True
+
+
+class Voices:
+    """What some pieces answer (sayings.py, in walk.json). Each list is gone
+    through in an order drawn anew each time, so none of it is heard twice
+    before all of it was. A piece that has just spoken is left alone for HOLD
+    seconds: two who ask together read the same line, and have time to."""
+
+    HOLD = 3
+
+    def __init__(self, path):
+        with open(path, encoding="utf-8") as f:
+            said = json.load(f).get("sayings") or {"lines": {}, "pieces": {}}
+        self.lines, self.pieces = said["lines"], said["pieces"]
+        self.left = {name: [] for name in self.lines}       # still to be said, the next one at the end
+        self.told = {name: None for name in self.lines}     # the last one said
+        self.spoke = {}                                     # (map id, piece id) -> when
+
+    def line(self, map_id, piece_id, key):
+        """What that piece says now, or None."""
+        name, now = self.pieces.get(key), time.monotonic()
+        self.spoke = {piece: at for piece, at in self.spoke.items() if now - at < self.HOLD}
+        if name is None or (map_id, piece_id) in self.spoke:
+            return None
+        left = self.left[name]
+        if not left:
+            left += random.sample(self.lines[name], len(self.lines[name]))
+            if left[-1] == self.told[name]:
+                left.reverse()
+        self.spoke[map_id, piece_id], self.told[name] = now, left.pop()
+        return self.told[name]
 
 
 def setting(name):
@@ -1592,6 +1625,7 @@ class Village:
         self.furniture = Furniture(setting("VILLAGE_WALK"), setting("VILLAGE_FURNITURE"),
                                    lambda parcel_id: self.parcels.owner(parcel_id), setting("VILLAGE_HOUSES"), setting("VILLAGE_PAINT"))
         self.houses, self.paint = self.furniture.houses, self.furniture.paint
+        self.voices = Voices(setting("VILLAGE_WALK"))
         self.links_path = setting("VILLAGE_LINKS")
         # A room linked to the inside of a house stays when the house goes
         self.links = load_links(self.links_path, {**self.world, **self.furniture.grounds})
@@ -2066,10 +2100,15 @@ class Village:
         return None
 
     def use(self, connection, message):
-        """Plays the piano, reads a book: the others are told, nothing is kept."""
+        """Plays the piano, reads a book: the others are told, nothing is kept.
+        What the piece answers, if it does, is told to everyone there."""
         piece, _ = self.piece_near(connection, message, 3)
         if piece and self.furniture.catalog[piece.key].get("act") and connection.uses.take():
             self.tell_others(connection, {"t": "used", "id": connection.user, "piece": message["id"]})
+            line = self.voices.line(connection.map, message["id"], piece.key)
+            if line:
+                for member in list(self.maps[connection.map]):
+                    member.send({"t": "says", "map": connection.map, "piece": message["id"], "text": line})
 
     # --- who stands where ---
 

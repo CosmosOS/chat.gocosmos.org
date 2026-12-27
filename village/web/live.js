@@ -56,6 +56,7 @@ const whole = (value) => Number.isInteger(value);
  *               painted(change)    somebody painted the ground or built walls: { map, ground, walls }
  *               stand()            the player is on no seat any more: it was taken away
  *               used(userId, piece)   someone on the map does something with that piece of furniture
+ *               says(map, piece, text)    what that piece answers, to everyone there
  *               music(music)       what plays in the club changed: { map, now, next }
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
@@ -300,6 +301,9 @@ export function goLive(session, { address, start, on = {} }) {
             break;
         case "used":
             if (typeof message.id === "string" && typeof message.piece === "string") on.used?.(message.id, message.piece);
+            break;
+        case "says":
+            if ([message.map, message.piece, message.text].every((said) => typeof said === "string")) on.says?.(message.map, message.piece, message.text);
             break;
         case "spoken":
             // The line will not be said, and why

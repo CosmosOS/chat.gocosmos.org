@@ -18,6 +18,7 @@
  *   speech.js    the lines of the room, said aloud
  *   ghosts.js    who speaks in the room without standing on the map, flying over it
  *   bubbles.js   the pictures sent there, above the head of whoever sent them
+ *   voices.js    the pieces that answer: the old tree, the mushroom, the backpacks
  *   furniture.js what members changed of the furniture, for the engine to draw
  *   palette.js   the panel they do it from
  *   parcels.js   whose the parcels are, and the sign before each
@@ -50,6 +51,7 @@ import { makeHouses } from "./houses.js";
 import { makeMusic } from "./music.js";
 import { makePaint, paintAreas } from "./paint.js";
 import * as seats from "./seats.js";
+import * as voices from "./voices.js";
 import * as tileRules from "./engine/VillageTileRendering.js";
 import * as wallRules from "./engine/VillageWallRendering.js";
 
@@ -1145,6 +1147,16 @@ async function start() {
                     const piece = furniture.piece(view.mapId, id);
                     const act = piece && scene.buildCatalog.find((item) => item.key === piece.definitionKey)?.act;
                     if (act && live?.has(userId)) showUse(userId, act);
+                },
+                says(map, id, text) {
+                    const kind = scene.buildCatalog.find((item) => item.key === furniture.piece(map, id)?.definitionKey);
+                    if (!kind || map !== view.mapId) return;
+                    const speaker = voices.speakerOf(id);
+                    voices.speak(speaker, map, () => {
+                        const piece = furniture.piece(map, id);
+                        return piece && voices.mouthOf(piece, kind.height);
+                    });
+                    engine.pushBubble(speaker, text, "says-" + ++uses);
                 },
                 manager() {
                     view.manager = true;

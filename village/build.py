@@ -77,7 +77,7 @@ import tempfile
 COMMIT = "fe3d137dc421d69f2f718712e92340b6c0f0cbf5"   # 11 December 2026
 HERE = pathlib.Path(__file__).resolve().parent
 
-# scene.py, quarter.py, houses.py and the forest's, by their path: run with `python3 -I`, this directory is not searched
+# scene.py, quarter.py, houses.py, sayings.py and the forest's, by their path: run with `python3 -I`, this directory is not searched
 def _beside(name):
     spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -87,6 +87,7 @@ def _beside(name):
 
 scene, quarter, houses = _beside("scene"), _beside("quarter"), _beside("houses")
 forest, forest_pictures = _beside("forest"), _beside("forest_pictures")
+sayings = _beside("sayings")
 
 ENGINE = "Valour/Client/Components/Windows/Villages/VillageWindowComponent.razor.js"
 MODULES = "Valour/Client/wwwroot/ts"
@@ -217,6 +218,15 @@ RULES = {
     "what a ghost says is shown above it": (
         r"(?P<others>        return \{ x: remote\.renderX, y: remote\.renderY \};\n    \}\n\n)    return null;\n",
         r"\g<others>    return ghostAt(userId, state.currentMapId, performance.now());\n", 1),
+    # And the pieces that answer (web/voices.js, sayings.py): their bubble is
+    # over them, and drawn by the page, which draws nothing and answers null
+    # for anyone else's
+    "the engine asks the page's script for the pieces that speak": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { drawSaid, voiceAt } from "../voices.js";\n', 1),
+    "what a piece says is shown above it": (
+        r"(?P<ghost>    return ghostAt\(userId, state\.currentMapId, performance\.now\(\)\));\n",
+        r"\g<ghost> ?? voiceAt(userId, state.currentMapId);\n", 1),
     # The lights of the club are the page's too (web/club.js)
     "the engine asks the page's script for the lights of the club": (
         r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
@@ -245,6 +255,12 @@ RULES = {
         r"\g<height>drawPictured(ctx, bubble.messageId, px, (position.x + 0.5) * px - state.renderCameraX,\n"
         "                (position.y + 0.35) * px - state.renderCameraY - px * 0.42 - verticalOffset, alpha,\n"
         "                index === visible.length - 1, wrapBubbleText) ?? "
+        r"\g<words>", 1),
+    "and what a piece says is drawn whole": (
+        r"(?P<pictured>                index === visible\.length - 1, wrapBubbleText\) \?\? )(?P<words>drawBubble\()",
+        r"\g<pictured>drawSaid(ctx, userId, bubble.text, px, (position.x + 0.5) * px - state.renderCameraX,\n"
+        "                (position.y + 0.35) * px - state.renderCameraY - px * 0.42 - verticalOffset, state.viewportWidth, alpha,\n"
+        "                index === visible.length - 1) ?? "
         r"\g<words>", 1),
     # onClick: a click means the house it is on, or the parcel. Here it may
     # mean a piece of furniture as well, found as build mode finds it: the
@@ -923,7 +939,7 @@ def main():
     files["engine/village.js"] = text
     # The names the rules above make the engine ask of the page's scripts
     for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("club.js", {"drawClubFloor", "drawClubLights"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
-                          ("bubbles.js", {"drawPictured"}), ("seats.js", {"drawSeated", "seatedAt"}),
+                          ("bubbles.js", {"drawPictured"}), ("voices.js", {"drawSaid", "voiceAt"}), ("seats.js", {"drawSeated", "seatedAt"}),
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
                           ("paint.js", {"paintAreas", "paintFits"}), ("forest.js", {"drawFloor", "inThicket", "standing"}),
                           ("bases.js", {"basesAt", "basesOf", "blockedBy", "depthOf", "feetAt", "heldAt", "holdersOf", "pieceFits", "tileAt"}),
@@ -986,6 +1002,9 @@ def main():
     # So are the seats, and what one does with the other pieces
     wrong = scene.uses_refused(scene.Tileset(manifest))
     check(not wrong, "the seats and what one does are of pieces of this manifest", "; ".join(wrong))
+    # And what some of them answer
+    wrong = sayings.refused(scene, scene.Tileset(manifest))
+    check(not wrong, "what the pieces say is said by pieces, and fits a bubble", "; ".join(wrong[:4]) or sum(map(len, sayings.SAYINGS.values())))
     # Every piece that blocks stands on a base, under its picture
     wrong = scene.bases_refused(scene.Tileset(manifest))
     check(not wrong, "every piece that blocks has a base under its picture", "; ".join(wrong[:4]) or len(scene.BASES))
@@ -1115,6 +1134,7 @@ def main():
         # map is entered, where a door leads back to, and the doors
         print("live")
         walk = scene.walk(world, scene.Tileset(manifest))
+        walk["sayings"] = sayings.walk(scene, scene.Tileset(manifest))
         stand = lambda map_id, tile: (0 <= tile["y"] < len(walk["maps"][map_id]["rows"])
                                       and walk["maps"][map_id]["rows"][tile["y"]][tile["x"]:tile["x"] + 1] == ".")
         put = ([(m["id"], m["spawnTile"]) for m in built["maps"]]
