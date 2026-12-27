@@ -2060,8 +2060,15 @@ from before it was taken out.
     second in the forest at the zoom the page opens with, in a window of 1920
     by 1080, where the village had 60 before. Not slowed, 60. The atlas goes
     from 190 to 414 KB, the scene from 35 to 58 KB as sent.
-  - Not tried: a real phone, a computer that is really slow, and
-    chat.gocosmos.org.
+  - On chat.gocosmos.org, after the deploy: the 40 files served are byte for
+    byte those of a build here with the server's artwork, and the 223 changes
+    of furniture, 5 houses and 6 parcels of before are there, none changed.
+    The chat site answered 502 for some 8 seconds, Matrix never failed, and
+    two members were back in the village within the minute. As a guest, the
+    camp, the stones and the west edge are drawn in Chromium with nothing
+    logged; in LibreWolf 162 the village is drawn and a key moves the guest.
+  - Not tried: a real phone, a computer that is really slow, and a member's
+    page on chat.gocosmos.org.
 - **The calls taken out**, on 27 December 2026, in the local copy of the
   stack.
   - A page that was in a call, its microphone sent, when the new live server
