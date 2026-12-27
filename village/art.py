@@ -34,7 +34,7 @@ lays them out in one atlas. What is added here:
     a second half as large as the first: village-atlas.png, whose first half
     is the atlas pixel for pixel, and its note, which says where each is
   - and under those, what members pick up and carry (items.py), a tile each,
-    of the two packs
+    of the two packs or drawn for the village (drawings.py)
 
 The art dir it writes is what build.py takes as its third argument. Its
 library-atlas.png is what the village was built with before the forest: a
@@ -58,6 +58,10 @@ _spec = importlib.util.spec_from_file_location("build", HERE / "build.py")
 build = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(build)
 forest_pictures, items = build.forest_pictures, build.items
+# Those of them drawn here: only the packing needs that file, so build.py does not read it
+_spec = importlib.util.spec_from_file_location("drawings", HERE / "drawings.py")
+drawings = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(drawings)
 
 TOOLS = "Tools/Villages"
 TOOL_FILES = ("pack-library.py", "library_art.py", "curation.json", "curation.lock.json")
@@ -304,8 +308,12 @@ def add_items(manifest, png, places, interiors, exteriors):
     whole, tile = before.copy(), items.TILE
     across, down = whole.width // tile, whole.height // tile
     packs, opened = {"interiors": interiors, "exteriors": exteriors}, {}
+    blank = lambda w, h: Image.new("RGBA", (w, h), (0, 0, 0, 0))
 
     def open_picture(source):
+        kind, _, name = source.partition(":")
+        if kind == items.DRAWN:
+            return drawings.drawing(name, blank)
         if source not in opened:
             pack, file = items.source(source)
             if not (packs[pack] / file).is_file():
@@ -322,7 +330,7 @@ def add_items(manifest, png, places, interiors, exteriors):
         if y + 1 > down - 1:
             raise Refused(f"the atlas has no place left for {item['key']}")
         try:
-            picture = items.picture(item, open_picture, lambda w, h: Image.new("RGBA", (w, h), (0, 0, 0, 0)))
+            picture = items.picture(item, open_picture, blank)
         except ValueError as error:
             raise Refused(str(error)) from None
         paste(whole, picture, x * tile, y * tile)

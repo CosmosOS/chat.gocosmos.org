@@ -425,10 +425,12 @@ RULES = {
         "    layThings(drawables, ctx, state.currentMapId, px, state.renderCameraX, state.renderCameraY,\n"
         "        state.viewportWidth, state.viewportHeight, player);\n"
         r"\g<sorted>", 1),
-    # drawCharacter: over their token, and under their name
+    # drawCharacter: over their token, and under their name. Their hand is of
+    # the colour of their ring
     "what a member has on is drawn on them": (
-        r"(?P<ring>    ctx\.stroke\(\);\n\n)(?P<name>    drawCharacterName\(ctx, state, px, centerX, centerY \+ radius, character\);\n)",
-        r"\g<ring>    drawWorn(ctx, character.userId, px, centerX, centerY);\n\n\g<name>", 1),
+        r'(?P<ring>    ctx\.strokeStyle = isLocalPlayer \? "#ffffff" : accent;\n    ctx\.lineWidth = [^\n]+\n    ctx\.stroke\(\);\n\n)'
+        r"(?P<name>    drawCharacterName\(ctx, state, px, centerX, centerY \+ radius, character\);\n)",
+        r'\g<ring>    drawWorn(ctx, character.userId, px, centerX, centerY, isLocalPlayer ? "#ffffff" : accent);\n\n\g<name>', 1),
     # Valour's village goes by whole tiles. Here a member walks, and a piece is
     # placed, by quarters of a tile, and a piece blocks its base alone
     # (scene.py, BASES): the page's to say (web/bases.js). What has no base, a

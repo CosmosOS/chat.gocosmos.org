@@ -16,9 +16,9 @@ of furniture is not carried.
     drawn(places)       the same for the page (web/items.js)
     walk(...)           and for the live server (live.py, Items)
 
-The pictures are LimeZu's, from the two packs the village is drawn with. What
-is worn is of the character generator of Modern Interiors, seen from the
-front. Nothing here opens a file.
+Some pictures are LimeZu's, from the two packs the village is drawn with. The
+others, nearly all that is worn among them, are drawn for the village
+(drawings.py), at the size of a member's token. Nothing here opens a file.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -28,31 +28,24 @@ SLOTS = ("hand", "head", "face")        # where one wears a thing. Anything else
 STACK = 99                              # the most of one thing in a bag, or in one heap
 ROOM = 20                               # and how many different ones a bag holds
 PLACES = ("forest", "village", "rooms")
+# Where a member's hand is, in pixels of the artwork from the middle of their
+# token, across and down: on its edge, toward the lower right
+HAND = (7.5, 3)
 
 INTERIORS = "1_Interiors/16x16/Theme_Sorter_Shadowless_Singles"
 EXTERIORS = "Modern_Exteriors_16x16/ME_Theme_Sorter_16x16"
-WORN = "2_Characters/Character_Generator/Accessories/16x16"
 # How a source is written -> (the pack, its file)
 SOURCES = {
     "camp": ("exteriors", f"{EXTERIORS}/11_Camping_Singles_16x16/ME_Singles_Camping_16x16_%s.png"),
     "garden": ("exteriors", f"{EXTERIORS}/17_Garden_Singles_16x16/ME_Singles_Garden_16x16_%s.png"),
-    "grave": ("exteriors", f"{EXTERIORS}/19_Graveyard_Singles_16x16/ME_Singles_Graveyard_16x16_%s.png"),
-    "city": ("exteriors", f"{EXTERIORS}/3_City_Props_Singles_16x16/ME_Singles_City_Props_16x16_%s.png"),
-    "beach": ("exteriors", f"{EXTERIORS}/21_Beach_Singles_16x16/21_Beach_16x16_%s.png"),
     "army": ("exteriors", f"{EXTERIORS}/23_MIlitary_Base_Singles_16x16/23_MIlitary_Base_16x16_%s.png"),
     "added": ("exteriors", "Modern_Exteriors_16x16/Character_Generator_Addons_16x16/Accessory_%s_16x16.png"),
-    "living": ("interiors", f"{INTERIORS}/2_Living_Room_Singles_Shadowless/Living_Room_Singles_Shadowless_%s.png"),
     "sport": ("interiors", f"{INTERIORS}/6_Music_and_Sport_Shadowless/Music_and_Sport_Singles_Shadowless_%s.png"),
     "halloween": ("interiors", f"{INTERIORS}/11_Halloween_Singles_Shadowless/Halloween_Singles_Shadowless_%s.png"),
     "kitchen": ("interiors", f"{INTERIORS}/12_Kitchen_Singles_Shadowless/Kitchen_Singles_Shadowless_%s.png"),
     "winter": ("interiors", f"{INTERIORS}/15_Christmas_Singles_Shadowless/Christmas_SIngles_Shadowless_%s.png"),
-    "hospital": ("interiors", f"{INTERIORS}/19_Hospital_SIngles_Shadowless/Hospital_Singles_Shadowless_%s.png"),
-    "japan": ("interiors", f"{INTERIORS}/20_Japanese_Interiors_Singles_Shadowless/Japanese_Interiors_Singles_Shadowless_%s.png"),
-    "worn": ("interiors", f"{WORN}/Accessory_%s.png"),
 }
-# The sheet of an accessory begins with a character standing still, seen from
-# its right, its back, its left and its front: the fourth of its first row
-FRONT = (48, 0, 64, 32)
+DRAWN = "drawn"                         # or this and a name of drawings.py, which no pack has
 
 
 def source(name):
@@ -62,77 +55,79 @@ def source(name):
     return pack, file % what
 
 
-def thing(key, name, found, many, picture, crop=None, bare=False):
+def thing(key, name, found, many, picture, grip, crop=None):
     """One that is held. `found`: where it lies about by itself, and `many` how
-    many of it at once. `crop`: the part of the picture that is it. `bare`: it
-    grew in the grass there, which is left out."""
-    return {"key": key, "name": name, "slot": "hand", "low": 0, "found": found, "many": many,
-            "source": picture, "crop": crop, "bare": bare}
+    many of it at once. `grip`: where the hand is on its picture, across and
+    down from the corner of the tile: three pixels at most from its left edge,
+    or it hides the face of who holds it, and low enough not to hang over their
+    name. `crop`: the part of the picture that is it."""
+    return {"key": key, "name": name, "slot": "hand", "found": found, "many": many, "source": picture, "crop": crop,
+            "right": HAND[0] + TILE / 2 - grip[0], "low": HAND[1] + TILE - grip[1]}
 
 
-def worn(key, name, slot, found, many, picture, low, crop=FRONT):
-    """One that is worn. `low`: where the bottom of its picture is on whoever
-    wears it, in pixels of the artwork under the middle of their token."""
-    return {**thing(key, name, found, many, picture, crop), "slot": slot, "low": low}
+def worn(key, name, slot, found, many, picture, right, low, crop=None):
+    """One that is worn. `right` and `low`: where the middle of its picture is,
+    and its bottom, on whoever wears it, in pixels of the artwork to the right
+    of the middle of their token and under it."""
+    return {"key": key, "name": name, "slot": slot, "found": found, "many": many, "source": picture, "crop": crop,
+            "right": right, "low": low}
 
-
-# A hat leaves the token's middle, and what is under it, to be seen
-HAT = -3
 
 KINDS = (
     # --- in the forest ---------------------------------------------------
-    thing("apple", "Apple", "forest", 8, "camp:Apples_1"),
-    thing("mushroom", "Mushroom", "forest", 8, "camp:Mushrooms_1", (9, 2, 16, 10), bare=True),
-    thing("mushrooms.red", "Red mushrooms", "forest", 6, "camp:Mushrooms_5", bare=True),
-    thing("pine-cone", "Pine cone", "forest", 8, "camp:Pine_Cone_1", (4, 2, 10, 7), bare=True),
-    thing("stick", "Stick", "forest", 8, "camp:Tree_Dead_Stick_8", bare=True),
-    thing("rope", "Rope", "forest", 2, "camp:Rope_1"),
-    thing("lantern", "Lantern", "forest", 3, "camp:Lantern_4"),
-    thing("binoculars", "Binoculars", "forest", 1, "camp:Binoculars_1"),
-    thing("skull", "Skull", "forest", 1, "grave:Skull"),
-    thing("pumpkin", "Small pumpkin", "forest", 3, "halloween:4"),
+    thing("apple", "Apple", "forest", 8, "drawn:apple", (6, 15)),
+    thing("mushroom", "Mushroom", "forest", 8, "drawn:mushroom", (5, 15)),
+    thing("mushrooms.red", "Red mushrooms", "forest", 6, "drawn:mushrooms.red", (5, 15)),
+    thing("pine-cone", "Pine cone", "forest", 8, "drawn:pine-cone", (7, 15)),
+    thing("stick", "Stick", "forest", 8, "drawn:stick", (6, 14)),
+    thing("rope", "Rope", "forest", 2, "drawn:rope", (5, 13)),
+    thing("lantern", "Lantern", "forest", 3, "camp:Lantern_4", (4, 13)),
+    thing("binoculars", "Binoculars", "forest", 1, "drawn:binoculars", (5, 13)),
+    thing("skull", "Skull", "forest", 1, "drawn:skull", (5, 14)),
+    thing("pumpkin", "Small pumpkin", "forest", 3, "halloween:4", (5, 14)),
     # --- on the commons --------------------------------------------------
-    thing("flower.pink", "Pink flower", "village", 4, "garden:Medium_Pink_Flower"),
-    thing("flower.red", "Red flower", "village", 4, "garden:Medium_Red_Flower"),
-    thing("flower.white", "White flower", "village", 4, "garden:Medium_White_Flower"),
-    thing("sunflower", "Sunflower", "village", 3, "garden:Small_Sunflower"),
-    thing("ball.beach", "Beach ball", "village", 1, "camp:Ball_1"),
-    thing("basketball", "Basketball", "village", 1, "sport:79"),
-    thing("can", "Empty can", "village", 3, "city:Red_Can_Trash"),
-    thing("shovel", "Shovel", "village", 2, "garden:Ground_Brown_Shovel_Right"),
-    thing("bucket", "Red bucket", "village", 2, "beach:Small_Red_Bucket_1"),
-    thing("key", "Big key", "village", 1, "halloween:205"),
-    thing("candy-cane", "Candy cane", "village", 3, "winter:123"),
+    thing("flower.pink", "Pink flower", "village", 4, "drawn:flower.pink", (6, 15)),
+    thing("flower.red", "Red flower", "village", 4, "garden:Medium_Red_Flower", (7, 14)),
+    thing("flower.white", "White flower", "village", 4, "garden:Medium_White_Flower", (5, 14)),
+    thing("sunflower", "Sunflower", "village", 3, "garden:Small_Sunflower", (5, 14)),
+    thing("ball.beach", "Beach ball", "village", 1, "camp:Ball_1", (6, 15)),
+    thing("basketball", "Basketball", "village", 1, "drawn:basketball", (5, 15)),
+    thing("can", "Empty can", "village", 3, "drawn:can", (7, 14)),
+    thing("shovel", "Shovel", "village", 2, "drawn:shovel", (3, 14)),
+    thing("bucket", "Red bucket", "village", 2, "drawn:bucket", (4, 13)),
+    thing("key", "Big key", "village", 1, "drawn:key", (3, 12)),
+    thing("candy-cane", "Candy cane", "village", 3, "drawn:candy-cane", (6, 14)),
     # --- in the rooms ----------------------------------------------------
-    thing("coffee", "Mug of coffee", "rooms", 4, "kitchen:394"),
-    thing("donut", "Donut", "rooms", 3, "kitchen:401"),
-    thing("bread", "Bread", "rooms", 2, "kitchen:214"),
-    thing("orange", "Orange", "rooms", 3, "kitchen:211", (0, 0, 7, 32)),
-    thing("book", "Old book", "rooms", 3, "living:97"),
-    thing("teapot", "Teapot", "rooms", 1, "japan:41"),
-    thing("robot", "Toy robot", "rooms", 1, "hospital:417"),
-    thing("doll", "Rag doll", "rooms", 1, "halloween:141", (0, 7, 32, 32)),
-    thing("snow-globe", "Snow globe", "rooms", 1, "winter:101"),
-    thing("present", "Present", "rooms", 2, "winter:24"),
-    thing("first-aid", "First aid kit", "rooms", 1, "army:Military_Tent_First_Aid_Kit_Red"),
-    thing("trophy", "Golden trophy", "rooms", 1, "sport:138"),
-    # --- worn on the head ------------------------------------------------
-    worn("cap.red", "Red cap", "head", "village", 1, "worn:04_Snapback_01", HAT),
-    worn("cap.blue", "Blue cap", "head", "village", 1, "worn:04_Snapback_02", HAT),
-    worn("beanie", "Beanie", "head", "village", 1, "worn:11_Beanie_04", HAT),
-    worn("cap.dino", "Dinosaur cap", "head", "forest", 1, "worn:05_Dino_Snapback_01", HAT),
-    worn("hat.detective", "Detective hat", "head", "forest", 1, "worn:08_Detective_Hat_01", HAT),
-    worn("hat.witch", "Witch hat", "head", "forest", 1, "halloween:72", HAT, None),
-    worn("hat.top", "Top hat", "head", "rooms", 1, "added:25_Black_Cylinder", HAT, (48, 0, 64, 20)),
-    worn("hat.chef", "Chef hat", "head", "rooms", 1, "worn:18_Chef_01", HAT),
-    worn("hat.party", "Party hat", "head", "rooms", 1, "worn:19_Party_Cone_01", HAT),
-    worn("helmet", "Work helmet", "head", "village", 1, "added:20_Worker_Helmet", HAT),
+    thing("coffee", "Mug of coffee", "rooms", 4, "drawn:coffee", (4, 13)),
+    thing("donut", "Donut", "rooms", 3, "drawn:donut", (5, 14)),
+    thing("bread", "Bread", "rooms", 2, "kitchen:214", (4, 14)),
+    thing("orange", "Orange", "rooms", 3, "drawn:orange", (6, 15)),
+    thing("book", "Old book", "rooms", 3, "drawn:book", (5, 14)),
+    thing("teapot", "Teapot", "rooms", 1, "drawn:teapot", (3, 13)),
+    thing("robot", "Toy robot", "rooms", 1, "drawn:robot", (4, 13)),
+    thing("doll", "Rag doll", "rooms", 1, "drawn:doll", (4, 13)),
+    thing("snow-globe", "Snow globe", "rooms", 1, "winter:101", (5, 14)),
+    thing("present", "Present", "rooms", 2, "winter:24", (5, 14)),
+    thing("first-aid", "First aid kit", "rooms", 1, "army:Military_Tent_First_Aid_Kit_Red", (4, 14)),
+    thing("trophy", "Golden trophy", "rooms", 1, "sport:138", (5, 14)),
+    # --- worn on the head. A hat leaves the middle of the token to be seen,
+    # and a peak is on the side where there is no hand
+    worn("cap.red", "Red cap", "head", "village", 1, "drawn:cap.red", -1, -2),
+    worn("cap.blue", "Blue cap", "head", "village", 1, "drawn:cap.blue", -1, -2),
+    worn("beanie", "Beanie", "head", "village", 1, "drawn:beanie", 0, -2),
+    worn("cap.dino", "Dinosaur cap", "head", "forest", 1, "drawn:cap.dino", -1, -2),
+    worn("hat.detective", "Detective hat", "head", "forest", 1, "drawn:hat.detective", 0, -2),
+    worn("hat.witch", "Witch hat", "head", "forest", 1, "halloween:72", 0, -2),
+    worn("hat.top", "Top hat", "head", "rooms", 1, "drawn:hat.top", 0, -2),
+    worn("hat.chef", "Chef hat", "head", "rooms", 1, "drawn:hat.chef", 0, -2),
+    worn("hat.party", "Party hat", "head", "rooms", 1, "drawn:hat.party", 0, -2),
+    worn("helmet", "Work helmet", "head", "village", 1, "added:20_Worker_Helmet", -1, -2, (32, 0, 48, 32)),
     # --- and on the face -------------------------------------------------
-    worn("glasses", "Glasses", "face", "rooms", 1, "worn:15_Glasses_01", 2),
-    worn("glasses.red", "Red glasses", "face", "village", 1, "worn:15_Glasses_02", 2),
-    worn("monocle", "Monocle", "face", "rooms", 1, "worn:16_Monocle_01", 5),
-    worn("moustache", "Moustache", "face", "forest", 1, "worn:12_Mustache_02", 4),
-    worn("beard", "Beard", "face", "forest", 1, "worn:13_Beard_03", 6),
+    worn("glasses", "Glasses", "face", "rooms", 1, "drawn:glasses", 0.5, 3),
+    worn("glasses.red", "Red glasses", "face", "village", 1, "drawn:glasses.red", 0.5, 3),
+    worn("monocle", "Monocle", "face", "rooms", 1, "drawn:monocle", 3.5, 8),
+    worn("moustache", "Moustache", "face", "forest", 1, "drawn:moustache", 0.5, 4),
+    worn("beard", "Beard", "face", "forest", 1, "drawn:beard", 0, 8),
 )
 
 
@@ -148,7 +143,7 @@ def picture(item, open_picture, blank):
     for y in range(part.height):
         for x in range(part.width):
             red, green, blue, alpha = part.getpixel((x, y))
-            if alpha == 255 and not (item["bare"] and green > red and green > blue):
+            if alpha == 255:
                 kept.putpixel((x, y), (red, green, blue, alpha))
     box = kept.getbbox()
     if box is None:
@@ -168,11 +163,11 @@ def refused(places=None, taken=frozenset(), across=0, down=0):
     wrong, keys = [], [item["key"] for item in KINDS]
     wrong += [f"twice {key}" for key in sorted({key for key in keys if keys.count(key) > 1})]
     for item in KINDS:
-        if item["slot"] not in SLOTS or item["found"] not in PLACES or item["source"].partition(":")[0] not in SOURCES:
+        if item["slot"] not in SLOTS or item["found"] not in PLACES or item["source"].partition(":")[0] not in (*SOURCES, DRAWN):
             wrong.append(f"{item['key']}: a slot, a place or a source there is none of")
         if not 1 <= item["many"] <= STACK or not (item["name"].isascii() and 0 < len(item["name"]) <= 24):
             wrong.append(f"{item['key']}: how many, or its name")
-        if not -TILE <= item["low"] <= TILE:
+        if not all(-TILE <= item[way] <= TILE for way in ("right", "low")):
             wrong.append(f"{item['key']} is not on who wears it")
     if places is None:
         return wrong
@@ -193,9 +188,11 @@ def refused(places=None, taken=frozenset(), across=0, down=0):
 
 def drawn(places=None):
     """The things as the page wants them. `at`: where the picture is in the
-    atlas, in tiles, or null without artwork."""
-    return {"tile": TILE, "stack": STACK, "room": ROOM, "kinds": [
-        {"key": item["key"], "name": item["name"], "slot": item["slot"], "low": item["low"], "at": (places or {}).get(item["key"])}
+    atlas, in tiles, or null without artwork. `right` and `low`: where it is
+    on whoever has it on (worn), and `hand` where their hand is."""
+    return {"tile": TILE, "stack": STACK, "room": ROOM, "hand": HAND, "kinds": [
+        {"key": item["key"], "name": item["name"], "slot": item["slot"], "right": item["right"], "low": item["low"],
+         "at": (places or {}).get(item["key"])}
         for item in KINDS]}
 
 

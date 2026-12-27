@@ -85,6 +85,7 @@ the only part replaced here.
 | `forest_plan.py` | Draws the plan. Run by hand, never by a build |
 | `sayings.py` | What the old tree, the mushroom and the backpacks answer, each fact with the page it was checked on: see [What one does with a piece](#what-one-does-with-a-piece) |
 | `items.py` | The things members pick up, carry, hold and wear, a line each, and where they lie about by themselves: see [What one carries](#what-one-carries) |
+| `drawings.py` | Those of them drawn for this village, a letter a pixel. Read by `art.py` alone |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
 | `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel, `bag.js` the bag and picking up. And thirteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club, what members carry and what lies about. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
@@ -1015,9 +1016,19 @@ is never both in a bag and on the ground. `items.log` beside it has who picked
 up and laid down what, and whose it was. As with the furniture, a file that
 cannot be read stops the server and is not written over.
 
-To add a thing, add a line to `KINDS` in `items.py`, pack the artwork again and
-put the art dir on the server before the push: the build refuses an art dir
-that has not the pictures of exactly those things.
+**On a member.** A token is a round of twelve pixels, and LimeZu draws hats
+and glasses for heads of sixteen: on a token his caps look like mushrooms. So
+all that is worn but the witch's hat and the helmet, and most of what is held,
+is drawn for this village (`drawings.py`), 35 of the 48. What one holds is in
+a hand of the colour of one's ring, at the place `items.py` says for each
+(`grip`), and a peak points away from that hand. On the ground and in the bag
+it is the same picture.
+
+To add a thing, add a line to `KINDS` in `items.py`, and its picture to
+`drawings.py` if no pack has a good one; look at it on a token at the size of
+the game. Then pack the artwork again and put the art dir on the server before
+the push: the build refuses an art dir that has not the pictures of exactly
+those things. It does not see that a picture changed under the same name.
 
 ## Music
 

@@ -26,13 +26,12 @@ const MIDDLE_X = 0.5, MIDDLE_Y = 0.35;
 // Where the bottom of a thing that lies is, in its tile, and the depth it is
 // drawn at: just before whoever stands at the same place
 const BOTTOM = 0.85, DEPTH = 0.9;
-// What is held, in pixels of the artwork from the middle of the token: how
-// far to the right its middle is, and how far down its bottom
-const HELD_X = 10, HELD_Y = 8;
+// A member's hand: how large, and the outline around it, in pixels of the artwork
+const HAND = 1.75, HAND_EDGE = 0.45, HAND_LINE = "#3a3a50";
 // How long what one just picked up is said over their head (ms)
 const GAINED_MS = 1400;
 
-let grid = 16, kinds = new Map(), picture = null;
+let grid = 16, hand = [0, 0], kinds = new Map(), picture = null;
 const lying = new Map();    // map id -> id -> { id, key, many, x, y }
 const worn = new Map();     // user id -> { slot: key }
 let hint = null;            // what the player is told of the thing at hand: { key }, or null
@@ -43,6 +42,7 @@ const whole = (value) => Number.isInteger(value);
 /** To be called with `items` of the scene, before the engine starts. */
 export function knowThings(said) {
     grid = said?.tile ?? 16;
+    hand = said?.hand ?? [0, 0];
     kinds = new Map((said?.kinds ?? []).map((kind) => [kind.key, kind]));
 }
 
@@ -51,7 +51,7 @@ export function showThings(image) {
     picture = image;
 }
 
-/** What is known of a thing: { key, name, slot, low, at }, or null. */
+/** What is known of a thing: { key, name, slot, right, low, at }, or null. */
 export const kindOf = (key) => kinds.get(key) ?? null;
 
 // --- what lies about ---
@@ -149,16 +149,31 @@ export function drawThing(ctx, key, left, bottom, size) {
     ctx.fill();
 }
 
-/** The engine, for each member it draws: what they have on, over their token, whose middle this is. */
-export function drawWorn(ctx, userId, px, centerX, centerY) {
+/** The hand of a member, on what it holds. */
+function drawHand(ctx, x, y, pixel, colour) {
+    for (const [radius, filled] of [[HAND + HAND_EDGE, HAND_LINE], [HAND, colour]]) {
+        ctx.beginPath();
+        ctx.arc(x, y, radius * pixel, 0, Math.PI * 2);
+        ctx.fillStyle = filled;
+        ctx.fill();
+    }
+}
+
+/**
+ * The engine, for each member it draws: what they have on, over their token,
+ * whose middle this is and whose ring is of that colour. Where each thing is
+ * on them is said by items.py.
+ */
+export function drawWorn(ctx, userId, px, centerX, centerY, ring) {
     const on = worn.get(String(userId));
     if (!on) return;
     const pixel = px / grid;
     for (const slot of Object.keys(SLOTS)) {
         if (!on[slot]) continue;
-        const [x, y] = slot === "hand" ? [HELD_X, HELD_Y] : [0, kinds.get(on[slot]).low];
-        drawThing(ctx, on[slot], centerX + x * pixel - px / 2, centerY + y * pixel, px);
+        const { right, low } = kinds.get(on[slot]);
+        drawThing(ctx, on[slot], centerX + right * pixel - px / 2, centerY + low * pixel, px);
     }
+    if (on.hand) drawHand(ctx, centerX + hand[0] * pixel, centerY + hand[1] * pixel, pixel, ring);
 }
 
 /** Words as the engine writes the names of the members. */
