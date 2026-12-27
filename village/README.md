@@ -1318,6 +1318,9 @@ from before it was taken out.
     refusal it is to be solved again. Behind the site's Caddy with a real
     Synapse, the policy refuses nothing, and `/join` makes an account that
     signs in.
+  - On the site, after the deploy: nothing is sent to the homeserver without the
+    captcha, a solution is taken once, a made-up account is refused after it,
+    and the policy refuses nothing. The widget of `/join` shows as before.
   - Not tried: a real phone, its keyboard and what it offers to fill in, how
     long the captcha takes there; and the form sent with a password typed in it. The tests' browsers type none:
     there it was sent empty, to an account of the stand-in that has none.
