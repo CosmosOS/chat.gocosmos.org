@@ -98,7 +98,8 @@ the only part replaced here.
   Node's own stripper, which blanks them and leaves the code and its line
   numbers as they are. Valour compiles them with `tsc`.
 - **The tileset's manifest** names our atlas in place of Valour's, or no
-  picture when there is none. When the atlas has the frames of a picture
+  picture when there is none. The double beds stand on two rows there, not
+  three (`GROUNDS`). When the atlas has the frames of a picture
   that moves, it says where they are (`frames`), and with an atlas it says
   which pictures sway, and which of their rows (`sway`).
 
@@ -212,6 +213,14 @@ at again with each newer commit: once Valour changes them, ours go.
   one drawn over the others, the empty corners of its picture included: a
   click on a chair near a tree removed the tree. One rule puts a piece that
   stands on that very tile first. The leaves are the tree's everywhere else.
+- **A double bed stands on two rows.** Valour gives its five double beds all
+  three rows of their picture for ground, and the first holds only the top
+  of the headboard, six pixels of it: against a wall, a bed was refused or
+  stood a row away. Here that row is not ground (`GROUNDS` in `build.py`,
+  which changes the manifest before anything reads it): the headboard is
+  drawn over the wall, as the top of a wardrobe is, and one may walk behind
+  it. The two beds of the world as built start a row lower, so they are
+  drawn where they were. Single beds and the bunk bed are Valour's.
 - **A click on a piece opens a box, and one sits.** In Valour's village a
   click outside build mode is for houses and parcels, no piece does anything,
   and nobody sits. Eight rules: a click says which piece it is on, the page

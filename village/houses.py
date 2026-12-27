@@ -43,7 +43,7 @@ MIDDLE = ROOM[0] // 2       # the column of the wall between the two halves
 PIECES = (
     ("decor.indoor-tree", 1, 3, 0), ("decor.indoor-plant", 15, 10, 0), ("decor.rug.blue", 3, 5, -10),
     ("living.sofa.linen", 3, 4, 0), ("living.coffee-table", 4, 7, 0), ("living.armchair.slate", 2, 7, 0),
-    ("living.bookcase", 5, 2, 0), ("decor.floor-lamp.blue", 7, 4, 0), ("bedroom.bed.blue", 11, 4, 0),
+    ("living.bookcase", 5, 2, 0), ("decor.floor-lamp.blue", 7, 4, 0), ("bedroom.bed.blue", 11, 5, 0),
     ("bedroom.nightstand", 13, 5, 0), ("bedroom.dresser", 11, 9, 0), ("living.cabinet.oak", 14, 2, 0),
 )
 

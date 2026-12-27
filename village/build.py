@@ -397,6 +397,13 @@ SWAYING = {
     "garden.planter.yellow": (2, 2, 9, 14, 1.4),
     "garden.planter.pink": (2, 2, 9, 14, 1.4),
 }
+# Pieces that stand on less ground than Valour gives them: picture -> (tiles
+# wide, tiles high, rows of ground). Its double beds stood on all three rows of
+# their picture, and the first holds nothing but the top of the headboard, six
+# pixels of it: no bed went against a wall. That row is now drawn over what is
+# behind, as the top of a wardrobe is, and does not block
+GROUNDS = dict.fromkeys(("bedroom.bed.green", "bedroom.bed.blue", "bedroom.bed.slate", "bedroom.bed.double.rose",
+                         "bedroom.bed.double.gold"), (2, 3, 2))
 # What the note of an art dir says of a picture that moves, all whole numbers
 FRAME = ("x", "y", "count", "step", "ms")
 # What must not be left in any script of the build: a path of Valour's site
@@ -489,6 +496,23 @@ def sway_refused(manifest, key, said):
         return f"rows {top} to {rows} of a picture {high * manifest['tileSize']} high"
     if not 0.5 <= reach <= 3:
         return f"its top goes {reach} pixels: not between half a pixel, under which nothing moves, and three"
+    return ""
+
+
+def ground_refused(manifest, key, said):
+    """Why a piece cannot stand on the ground GROUNDS gives it, or nothing."""
+    definition = next((d for d in manifest["definitions"] if d.get("Key") == key), None)
+    if definition is None or definition.get("Kind") != "Sprite":
+        return "not an object of this manifest"
+    wide, high, rows = said
+    ground = (definition.get("FootprintWidth"), definition.get("FootprintHeight"))
+    if (definition["Width"], definition["Height"]) != (wide, high) or ground != (wide, high):
+        return (f"a picture of {definition['Width']} x {definition['Height']} tiles on a ground of {ground[0]} x {ground[1]}, "
+                f"not of {wide} x {high} on all of it")
+    if len(definition["Collision"]) != wide * high:
+        return f"{len(definition['Collision'])} cells for {wide} x {high} tiles"
+    if not 0 < rows < high:
+        return f"{rows} rows of ground for a picture of {high}"
     return ""
 
 
@@ -615,6 +639,18 @@ def main():
     pictures = [manifest.get("image")] + [w.get("Image") for w in manifest.get("wallSets", [])]
     known = [p for p in pictures if isinstance(p, str) and ATLAS.fullmatch(p)]
     check(len(known) == len(pictures) == 7, "pictures the manifest names, all Valour's atlas", len(known))
+    # Pieces that stand on less ground: before anything reads the manifest, so
+    # that the engine, the page and the live server are all told the same
+    given_up = {}   # picture -> how many rows
+    for key, said in GROUNDS.items():
+        reason = ground_refused(manifest, key, said)
+        check(not reason, f"{key} is the piece its ground was read on", reason)
+        if not reason:
+            definition = next(d for d in manifest["definitions"] if d["Key"] == key)
+            given_up[key] = said[1] - said[2]
+            free = said[0] * given_up[key]
+            definition["FootprintHeight"] = said[2]
+            definition["Collision"] = ["empty"] * free + definition["Collision"][free:]
     # Pictures that sway: said of this commit's manifest, with or without art
     swaying = {}
     for key, said in SWAYING.items():
@@ -691,6 +727,10 @@ def main():
 
     print("world")
     world = json.loads((upstream / WORLD).read_text(encoding="utf-8"))
+    # A piece is drawn up from the bottom of its ground. With fewer rows of it,
+    # those of Valour's world start lower, and are drawn where they were
+    for item in world["Objects"]:
+        item["Y"] += given_up.get(item["DefinitionKey"], 0)
     try:
         wider = quarter.extend(world)
         wrong = quarter.refused(world, wider, scene, scene.Tileset(manifest))
