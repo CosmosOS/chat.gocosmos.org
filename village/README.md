@@ -2321,7 +2321,15 @@ from before it was taken out.
     backpack are not, and the policy refuses nothing.
   - `sayings.py` and `live.py` alone: 42 checks. Nine more copies with one
     rule taken out each fail them.
-  - Not tried: ears, a real phone, and a member on chat.gocosmos.org.
+  - On chat.gocosmos.org, after the deploy: the 64 files served are byte for
+    byte those of a build here with the server's artwork, the live server has
+    the tree's name in its lines, and the speech server says one of them in
+    that voice. The 231 changes of furniture, 6 houses and 6 parcels of before
+    are there, none changed. The chat site answered 502 for some 7 seconds,
+    Matrix never failed. As a guest, in Chromium and in LibreWolf 162, the
+    village is drawn and a key moves the guest.
+  - Not tried: ears, a real phone, and a member asking the tree on
+    chat.gocosmos.org.
 - **The forest**, on 27 December 2026, on builds with the artwork and on a
   copy of the stack with a real Synapse:
   - `forest.py` and `live.py` alone: 168 checks. Thirteen plans or worlds
