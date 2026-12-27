@@ -1219,8 +1219,15 @@ from before it was taken out.
     with one rule taken out, 24, all fail.
   - On a computer, a line written while the tab was behind another is said.
     LibreWolf without a window, as a member: nothing refused by the policy.
+  - On chat.gocosmos.org, after the deploy: the 61 files served are byte for
+    byte those of a build here, Chromium finds nothing against installing it,
+    as a phone and as a computer, and the page's policy refused nothing. The
+    232 changes of furniture, 5 houses and 6 parcels of before are there. The
+    chat site answered 502 for some 9 seconds, Matrix never failed, and two
+    members were in the village within the minute.
   - Not tried: a real phone, Chrome itself, an iPhone, the deepest sleep of
-    Android, Firefox's own window over https, and what it costs in battery.
+    Android, Firefox's own window over https, what it costs in battery, and a
+    member's page on chat.gocosmos.org.
 - **A walk through the whole world**, with real key presses: from the spawn
   to each of the four doors, in, around the room, out. 305 actions, each
   compared with the tile `scene.py` expects: 244 steps and 61 tries against
