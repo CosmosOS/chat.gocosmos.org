@@ -2068,7 +2068,15 @@ from before it was taken out.
   - The world is what it was: of what the server reads, only the lines are
     new, and it takes the 231 changes of furniture, 5 houses and 484 painted
     tiles members had on the server that day.
-  - Not tried: a real phone, and chat.gocosmos.org.
+  - On chat.gocosmos.org, after the deploy: the 42 files served are byte for
+    byte those of a build here with the server's artwork, and the 231 changes
+    of furniture, 5 houses and 6 parcels of before are there, none changed.
+    The chat site answered 502 for some 7 seconds, Matrix never failed. As a
+    guest, in Chromium, a line pushed by hand on that page alone is drawn over
+    the old tree and nothing is logged; in LibreWolf 162 the village is drawn
+    and a key moves the guest.
+  - Not tried: a real phone, and a member asking a piece on
+    chat.gocosmos.org.
 - **The forest**, on 27 December 2026, on builds with the artwork and on a
   copy of the stack with a real Synapse:
   - `forest.py` and `live.py` alone: 168 checks. Thirteen plans or worlds
