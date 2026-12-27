@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- Where one signs in to the village on a phone, where the chat, which does
+     it everywhere else, does not open. The look is that of /join
+     (join/index.html), as is the wording: change one, look at the other -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in to the Cosmos village</title>
+    <link rel="icon" href="/favicon.ico">
+    <link rel="stylesheet" href="login.css">
+</head>
+<body>
+<div class="glass"><div class="card">
+    <!-- login.js shows one of the two. It sends the form itself; `post` is
+         for a page whose script did not load: no password in an address -->
+    <form id="form" method="post" hidden>
+        <img class="logo" src="/branding/icon.png" alt="Cosmos">
+        <h1>Sign in to the village</h1>
+        <p class="sub">With your Cosmos Chat account</p>
+
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" required
+               maxlength="255" autocapitalize="none" autocorrect="off" spellcheck="false">
+        <div class="mxid" id="mxid"></div>
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password"
+               autocomplete="current-password" required maxlength="512">
+
+        <button id="submit" type="submit">Sign in</button>
+        <p class="msg" id="msg" role="alert"></p>
+        <p class="foot">No account yet? <a href="/join" target="_blank" rel="noopener">Create one</a></p>
+    </form>
+
+    <div class="signed-in" id="signed-in" hidden>
+        <img class="logo" src="/branding/icon.png" alt="Cosmos">
+        <h1>You are signed in</h1>
+        <p id="signed-in-as"></p>
+        <a class="btn" href="./">Back to the village</a>
+        <button id="sign-out" class="quiet" type="button">Sign out</button>
+        <p class="msg" id="sign-out-msg" role="alert"></p>
+    </div>
+</div></div>
+<script type="module" src="login.js"></script>
+</body>
+</html>

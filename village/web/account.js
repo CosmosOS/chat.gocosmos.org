@@ -1,19 +1,25 @@
 /*
- * Who the player is: the account the chat is signed in to, in this browser.
+ * Who the player is: the account the chat is signed in to, in this browser,
+ * or on a phone the one signed in to from here.
  *
- * The village has no sign-in of its own. On the chat's site it shares the
- * browser's origin with WizardChat, which keeps its session in localStorage
+ * On the chat's site the village shares the browser's origin with
+ * WizardChat, which keeps its session in localStorage
  * (wizardchat/forum-view.js reads it the same way). That text is read here,
  * never written, and three things are taken from it: who (a Matrix user id),
  * where (their homeserver) and the access token.
+ *
+ * WizardChat does not open on a phone, its sign-in included. There the
+ * village has one of its own (login.html), and keeps the same three things
+ * under a key of its own. The password goes to the homeserver, once, and is
+ * kept nowhere.
  *
  * The token is the member's whole account. Here it
  *   - goes to the homeserver of its own session, in the Authorization header
  *     of the requests made through `ask` below, and nowhere else: not into
  *     an address, a log, or anything the page keeps or shows. Those requests
  *     are: who am I, a member's profile and picture, the rooms of the maps
- *     (rooms.js), the pictures sent there and those the member sends, and
- *     `openId`
+ *     (rooms.js), the pictures sent there and those the member sends,
+ *     `openId`, and `signOut`
  *   - never goes to the village's own server (live.js). That one is shown a
  *     token of another kind, which the homeserver makes for this and which
  *     proves a name and opens nothing (`openId`)
@@ -28,8 +34,14 @@
 
 /** Where WizardChat keeps its accounts. Its key, not ours. */
 export const ACCOUNTS_KEY = "wizardchat.accounts";
+/** Where the village keeps the account signed in to from its own page. */
+export const OWN_KEY = "village.account";
 /** Where one signs in: the chat, at the root of the site the village is on. */
 export const CHAT = "/";
+/** And where the chat does not open. */
+export const LOGIN = "login.html";
+/** The server whose accounts walk here, as their names end. */
+export const SERVER = "gocosmos.org";
 /** The longest name drawn under a token, in characters. */
 export const NAME_LENGTH = 32;
 
@@ -42,6 +54,8 @@ const PICTURE_SIZE = 96;        // a size every Synapse has ready, cropped squar
 const ORIGINAL_MS = 60000;      // a picture as it was sent
 const ORIGINAL_BYTES = 32 << 20;
 const UPLOAD_MS = 300000;       // 20 MB at half a megabit a second
+const SIGN_IN_MS = 30000;
+const DEVICE = "Cosmos village";    // what the account's list of sessions calls it
 
 const USER_ID = /^@[^\s:]+:[^\s]+$/u;
 const TOKEN = /^[\x21-\x7e]+$/;   // what a header can carry
@@ -88,7 +102,11 @@ export function sessionFrom(text) {
     }
     if (!isObject(state) || typeof state.active !== "string" || !isObject(state.accounts)) return null;
     if (!Object.hasOwn(state.accounts, state.active)) return null;
-    const session = state.accounts[state.active]?.session;
+    return sound(state.accounts[state.active]?.session);
+}
+
+/** The three things taken from a session as it is stored, or null when one of them is not what it should be. */
+function sound(session) {
     if (!isObject(session)) return null;
     const { userId, accessToken } = session;
     if (typeof userId !== "string" || userId.length > 255 || !USER_ID.test(userId)) return null;
@@ -98,14 +116,58 @@ export function sessionFrom(text) {
     return { userId, accessToken, homeserver: server };
 }
 
-/** The session the chat keeps in this browser, or null. */
+/** The session signed in to from the village's own page, or null. `own` tells it from the chat's. */
+export function ownSession(storage = globalThis.localStorage) {
+    try {
+        const session = sound(JSON.parse(storage.getItem(OWN_KEY)));
+        return session && { ...session, own: true };
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The session to walk under, or null: the village's own, else the one the
+ * chat keeps in this browser. The own one first: somebody signed in here
+ * on purpose, and a session of the chat's that is no longer accepted would
+ * otherwise stand in front of it for good.
+ */
 export function readSession(storage = globalThis.localStorage) {
+    const own = ownSession(storage);
+    if (own) return own;
     try {
         return sessionFrom(storage.getItem(ACCOUNTS_KEY));
     } catch {
         return null;    // a browser that keeps nothing for this site
     }
 }
+
+/** Keeps what `signIn` gave. Whether the browser did. */
+export function keepSession({ userId, accessToken, homeserver: homeserverUrl }, storage = globalThis.localStorage) {
+    try {
+        storage.setItem(OWN_KEY, JSON.stringify({ userId, accessToken, homeserverUrl }));
+        return !!ownSession(storage);
+    } catch {
+        return false;
+    }
+}
+
+/** Forgets the village's own session. The chat's is the chat's. */
+export function forgetSession(storage = globalThis.localStorage) {
+    try {
+        storage.removeItem(OWN_KEY);
+    } catch {
+        // Nothing is kept, then
+    }
+}
+
+/**
+ * Whether the chat opens in this browser. On a phone WizardChat shows a page
+ * about its apps and nothing else, no sign-in: this is its own rule, read in
+ * its script at v26.12.11.
+ */
+export const chatOpens = (browser = navigator) =>
+    !(browser.userAgentData?.mobile ?? /iPhone|iPod|Android.+Mobile/i.test(browser.userAgent));
 
 /**
  * The name drawn under a token: the display name, or the first part of the
@@ -286,6 +348,59 @@ export async function upload(session, blob, name, { signal, wait = UPLOAD_MS } =
     } catch {
         return { why: signal?.aborted ? "stopped" : "unreachable" };
     }
+}
+
+/**
+ * The account somebody typed the name of, `ada` or `@ada:gocosmos.org`, as
+ * the homeserver takes it. Null for what is no name, or one of another server.
+ */
+export function accountNamed(typed) {
+    const [, name, server = SERVER] = /^@?([^\s:@]+)(?::(\S+))?$/u.exec(String(typed).trim().toLowerCase()) ?? [];
+    return name && server === SERVER ? name : null;
+}
+
+/**
+ * Signs in to a homeserver: { session }, for `keepSession`, or { why }:
+ * wrong, slow (with `seconds`, how long it asks to wait), unreachable or
+ * refused. Never fails.
+ */
+export async function signIn(server, user, password, { wait = SIGN_IN_MS } = {}) {
+    let status = 0, body = null;
+    try {
+        const response = await fetch(server + "/_matrix/client/v3/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                type: "m.login.password", identifier: { type: "m.id.user", user }, password,
+                initial_device_display_name: DEVICE,
+            }),
+            cache: "no-store",
+            credentials: "omit",
+            referrerPolicy: "no-referrer",
+            redirect: "error",      // a password follows nobody elsewhere
+            signal: AbortSignal.timeout(wait),
+        });
+        status = response.status;
+        body = await response.json();
+    } catch {
+        // No answer, or one that is not JSON: a proxy's, while the homeserver is away
+    }
+    if (status === 200) {
+        const session = sound({ userId: body?.user_id, accessToken: body?.access_token, homeserverUrl: server });
+        return session ? { session } : { why: "refused" };
+    }
+    if (status === 403) return { why: "wrong" };
+    if (status === 429) return { why: "slow", seconds: Math.max(1, Math.ceil((Number(body?.retry_after_ms) || 60000) / 1000)) };
+    return { why: status === 0 || status >= 500 ? "unreachable" : "refused" };
+}
+
+/**
+ * Ends a session at the homeserver, which forgets its token. Whether it is
+ * over: true as well for one the homeserver no longer knew.
+ */
+export async function signOut(session) {
+    const { status } = await call(session, "v3/logout", { method: "POST", body: {} });
+    return status === 200 || status === 401;
 }
 
 /** What the village's own server may be shown: the letters of a token, and not too many. */

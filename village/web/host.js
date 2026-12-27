@@ -7,7 +7,8 @@
  * component, which then talks to Valour's servers. Here it is `host` below,
  * and what it talks to is Matrix:
  *
- *   account.js   who the player is: the account the chat is signed in to
+ *   account.js   who the player is: the account the chat is signed in to, or on a
+ *                phone the one signed in to from here (login.html, login.js)
  *   live.js      who else is on the map, through the village's live server
  *   rooms.js     the Matrix room said on each map, read and written as the member
  *   clipboard.js the picture in what is pasted on the page, to send there
@@ -30,7 +31,9 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { init } from "./engine/village.js";
-import { ACCOUNTS_KEY, CHAT, identify, oneLine, readSession, sentPicture, upload } from "./account.js";
+import {
+    ACCOUNTS_KEY, CHAT, LOGIN, OWN_KEY, chatOpens, forgetSession, identify, oneLine, readSession, sentPicture, upload,
+} from "./account.js";
 import { goLive } from "./live.js";
 import { bubble, watchRoom } from "./rooms.js";
 import { pasted } from "./clipboard.js";
@@ -139,14 +142,18 @@ const NO_MIC = {
     none: "listening only, no microphone found",
 };
 
-/** Who the player is, beside the zoom: a member's name, or the way to the chat. */
-function showAccount(who) {
+/**
+ * Who the player is, beside the zoom: a member's name, or the way to sign in.
+ * `own`: they signed in from here, and their name leads to where they sign out.
+ */
+function showAccount(who, own) {
     const box = $("village-account");
     const member = who.state === "member";
     const [words, why] = member ? [who.name, who.userId] : GUEST[who.state];
-    const text = document.createElement(member || who.state === "unreachable" ? "span" : "a");
+    const way = member ? own && LOGIN : who.state !== "unreachable" && (chatOpens() ? CHAT : LOGIN);
+    const text = document.createElement(way ? "a" : "span");
     text.textContent = words;
-    if (text.localName === "a") text.href = CHAT;
+    if (way) text.href = way;
     box.replaceChildren(text);
     box.title = why;
     box.dataset.state = who.state;
@@ -154,7 +161,7 @@ function showAccount(who) {
 }
 
 async function start() {
-    // Asked now, beside the world: who the chat says the player is
+    // Asked now, beside the world: who the player is
     const session = readSession();
     const asked = identify(session);
     // The chat signed in, out, or to another account, in another tab or
@@ -166,7 +173,7 @@ async function start() {
         return !!now && (now.userId !== session?.userId || now.accessToken !== session?.accessToken);
     };
     addEventListener("storage", (event) => {
-        if ((event.key === ACCOUNTS_KEY || event.key === null) && changed()) location.reload();
+        if ([ACCOUNTS_KEY, OWN_KEY, null].includes(event.key) && changed()) location.reload();
     });
     addEventListener("pageshow", (event) => {
         if (event.persisted && changed()) location.reload();
@@ -1338,7 +1345,9 @@ async function start() {
     // it draws, so they can come once it runs
     function become(who) {
         view.account = { state: who.state, userId: who.userId ?? null, name: who.name ?? null, avatar: false };
-        showAccount(who);
+        showAccount(who, !!session?.own);
+        // Over for good: the page to sign in would say one still is
+        if (who.state === "refused" && session.own) forgetSession();
         drawChat();
         if (who.state !== "member" || !me) return music.begin();
         Object.assign(me, { userId: who.userId, name: who.name });

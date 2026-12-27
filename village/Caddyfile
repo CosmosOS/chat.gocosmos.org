@@ -7,7 +7,8 @@
 }
 
 :8080 {
-	# The page reads the session the chat keeps in this browser, so it may
+	# The page reads the session the chat keeps in this browser, and on a
+	# phone takes the password of an account (login.html), so it may
 	# load its own files and talk to three places, and nothing else
 	# (README.md, "Who the player is"): its own site, where the live server
 	# is ('self' covers its WebSocket), the homeserver, and the voice
@@ -31,6 +32,11 @@
 	@text path /village/engine/LICENSE /village/engine/SOURCE /village/vendor/LICENSE /village/vendor/SOURCE
 	header @text Content-Type "text/plain; charset=utf-8"
 
+	# Where the accounts are, for the page one signs in from on a phone
+	# (login.js): the homeserver the policy above lets it talk to
+	handle /village/homeserver {
+		respond "{$VILLAGE_HOMESERVER:https://matrix.gocosmos.org}"
+	}
 	handle_path /village/* {
 		root * /srv/village
 		file_server

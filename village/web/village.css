@@ -96,7 +96,7 @@ html, body {
 }
 
 /* On a narrow screen a name is cut, never folded over two lines */
-.village-brand strong, .village-brand span, .village-account span {
+.village-brand strong, .village-brand span, .village-account span, .village-account a {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

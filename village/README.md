@@ -25,8 +25,9 @@ in to, and members meet there.
 - Walking with the keys or with a finger, collisions, doors in and out, a
   card for the building or parcel that was clicked, zoom.
 - The player has the name and the picture of their Matrix account, when the
-  chat is signed in to in the same browser, and is a guest otherwise (see
-  [Who the player is](#who-the-player-is)).
+  chat is signed in to in the same browser, and is a guest otherwise. On a
+  phone, where the chat does not open, one signs in from the village itself
+  (see [Who the player is](#who-the-player-is)).
 - Members see each other walk, each under their name and picture (see
   [The others](#the-others)).
 - Each of the five maps has a Matrix room: its last lines show, what is
@@ -77,7 +78,7 @@ the only part replaced here.
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
 | `quarter.py` | Adds the quarter of parcels to Valour's world, and says why a world so made could not be used: see [Parcels](#parcels) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And eight the engine asks: `club.js`, the lights there, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `voice.js` (its call), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And eight the engine asks: `club.js`, the lights there, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, hands out the token of a map's call, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted and what plays in the club. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `livekit.sh` | Fetches LiveKit's client for browsers, the version `build.py` names, checked against the sum it pins: see [Voice](#voice) |
@@ -313,8 +314,8 @@ at again with each newer commit: once Valour changes them, ours go.
 
 ## Who the player is
 
-The village has no sign-in of its own. Served on the chat's site, it shares
-the browser's origin with WizardChat, which keeps its session in
+On a computer the village has no sign-in of its own. Served on the chat's
+site, it shares the browser's origin with WizardChat, which keeps its session in
 `localStorage` under `wizardchat.accounts`. `web/account.js` reads that text,
 as `wizardchat/forum-view.js` does, and never writes it. It takes three
 things from the active account: the Matrix user id, the homeserver and the
@@ -340,12 +341,41 @@ The token is the member's whole account, so:
 
 What the page shows, beside the zoom:
 
-| The chat in this browser | The player | Beside the zoom |
+| The session in this browser | The player | Beside the zoom |
 | --- | --- | --- |
-| signed in | their name and picture | their name |
-| not signed in | Guest | **Sign in**, to the chat |
-| signed in, and the homeserver refuses the session | Guest | **Sign in again** |
-| signed in, and the homeserver does not answer | Guest | chat unreachable |
+| the chat's | their name and picture | their name |
+| the village's own | their name and picture | their name, which leads to **Sign out** |
+| none | Guest | **Sign in**, to the chat, or on a phone to the page below |
+| one the homeserver refuses | Guest | **Sign in again**, the same way |
+| one, and the homeserver does not answer | Guest | chat unreachable |
+
+### On a phone
+
+WizardChat does not run on a phone: whatever the address, it shows a page
+about its apps, and no sign-in. Everyone there was a guest. So on a phone
+**Sign in** leads to `login.html`, a page of the village's own, with the look
+of `/join`. A tablet and a computer still go to the chat: `chatOpens` in
+`account.js` is WizardChat's own rule.
+
+- The accounts are those of `gocosmos.org`. A name is taken with or without
+  its `@` and its server, and one of another server is refused before
+  anything is sent.
+- The password goes to the homeserver the page's policy names (`Caddyfile`
+  answers it at `/village/homeserver`), once, over https, and is kept
+  nowhere. The village's servers never see it.
+- What comes back is kept in `localStorage` under `village.account`: the user
+  id, the token and the homeserver. WizardChat's text is not touched.
+- It stands before the chat's session where a browser has both, such as a
+  phone that asked for the desktop's site: somebody signed in there on
+  purpose, and a dead session of the chat's would otherwise hide it for good.
+- The account's list of sessions calls it `Cosmos village`. It has no
+  encryption keys, so it is never a verified one, and other clients may
+  say so. The village reads no encrypted room.
+- The member's name, beside the zoom, leads back to that page, which then has
+  **Sign out**: the homeserver forgets the token, then the browser does. When
+  the homeserver does not answer, the page says so and the session stays.
+- Tries are limited by Synapse, per address and per account: the page says
+  how long to wait.
 
 A display name is whatever its owner typed. It is drawn as text, without the
 characters that are not seen or that turn text around, and cut at 32. A
@@ -362,14 +392,15 @@ Its limits, all of them consequences of reading another program's session:
 
 - **Only where the chat is.** A copy served from another address has no
   session to read: everyone there is a guest.
-- **Only WizardChat's session.** Element, at `/old`, is another program
-  with a session of its own, which the village does not read. And Element
-  empties `localStorage` when one signs in or out of it, WizardChat's
-  session included: read in its `Lifecycle.ts` (`clearStorage`), not tried
-  here.
+- **Only WizardChat's session, or its own.** Element, at `/old`, is another
+  program with a session of its own, which the village does not read. And
+  Element empties `localStorage` when one signs in or out of it, WizardChat's
+  session and the village's included: read in its `Lifecycle.ts`
+  (`clearStorage`), not tried here.
 - **The shape of that session is WizardChat's** (read in its script at
   v26.12.11). A version that changes it makes guests, not errors, here and
-  in the forum view: to look at with each upgrade of WizardChat.
+  in the forum view: to look at with each upgrade of WizardChat. So are the
+  browsers it opens in (`chatOpens`).
 
 ## The others
 
@@ -1292,6 +1323,27 @@ With the commit `build.py` names, in the browser of the test harness
     its second tile. The chat answered 502 at moments for about nine seconds,
     Synapse never stopped.
   - Not tried: a bed placed by a member on the site, nor one in LibreWolf.
+- **Signing in on a phone**, on 27 December 2026, on a copy of the stack with
+  a real Synapse, and with a stand-in homeserver.
+  - The sign-in and sign-out of `account.js`, under Node: 70 checks (the names
+    taken, the browsers sent there, what is kept, a homeserver that refuses,
+    asks to wait, sends elsewhere or does not answer). 17 copies with one rule
+    taken out each fail them. The same functions with the real Synapse: a
+    wrong password, an unknown account, in, out, and the token refused after.
+    With the limits Synapse has by itself, the fourth wrong try in a row is
+    asked to wait 6 seconds and the sixth some 6 minutes.
+  - On a phone-sized touch screen, 390 pixels wide, with taps: **Sign in**, a
+    refusal, too many tries, no answer, an account of another server, in, the
+    name, back, **Sign out**. The same in LibreWolf 162 under the name of
+    Firefox on Android. The policy refuses nothing. The page fits from 320
+    pixels, and scrolls when the phone lies down.
+  - With such a session on the copy of the stack: the others, the room read
+    and written, the call with a microphone, furniture placed. The member who
+    stayed sees them leave at **Sign out**.
+  - A computer and a tablet are sent to the chat as before.
+  - Not tried: a real phone, its keyboard and what it offers to fill in; and
+    the form sent with a password typed in it. The tests' browsers type none:
+    there it was sent empty, to an account of the stand-in that has none.
 - **On the server**, read only, on 26 December 2026: the five rooms of
   `rooms.json` are there under those ids, not encrypted, with 83 to 145
   members each; Synapse answers the OpenID question from inside the stack
