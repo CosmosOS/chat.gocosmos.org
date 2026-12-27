@@ -51,7 +51,8 @@ Then, in JSON, one object per message:
       id: a piece, or null to get up <-   {t: sit, n} or {t: sit, n, error}
                                      <-   {t: stand}     that seat is gone
     {t: use, map, id}                ->   others on the map: {t: used, id, piece}
-      a piece that answers                everyone on the map: {t: says, map, piece, text}
+      a piece that answers                everyone on the map: {t: says, map, piece, text, who}
+                                          (who: in whose voice, for a piece that is heard too)
     {t: video, n, id}                ->
                                      <-   {t: video, n, title, picture} or {t: video, n, error}
     {t: music, n, do, ...}           ->   everyone: {t: music, music: {map, now, next}}
@@ -102,8 +103,9 @@ is always a message of the Matrix room, read from the homeserver.
 Speech: a page asks for a line it shows to be said aloud, with the id of who
 wrote it, and gets the sound: a wav the speech server makes (speech.py), in
 the voice it gives that writer. The page reads the line in the room itself:
-this server is only asked to say it, and says it to the page that asked. A
-sound is kept for a while, since every page on a map asks for the same line.
+this server is only asked to say it, and says it to the page that asked. The
+old tree speaks the same way, under the name its line came with. A sound is
+kept for a while, since every page on a map asks for the same line.
 
 Links: which Matrix room is said on a map. rooms.json says it for a village
 nobody touched; a manager changes it from the page, and this server keeps
@@ -389,6 +391,7 @@ class Voices:
         with open(path, encoding="utf-8") as f:
             said = json.load(f).get("sayings") or {"lines": {}, "pieces": {}}
         self.lines, self.pieces = said["lines"], said["pieces"]
+        self.aloud = said.get("aloud", {})                  # the lists said aloud too -> who speaks
         self.left = {name: [] for name in self.lines}       # still to be said, the next one at the end
         self.told = {name: None for name in self.lines}     # the last one said
         self.spoke = {}                                     # (map id, piece id) -> when
@@ -401,6 +404,10 @@ class Voices:
             return None
         self.spoke[map_id, piece_id] = now
         return self.next(name)
+
+    def who(self, key):
+        """In whose voice that piece is heard, or None for one that is only read."""
+        return self.aloud.get(self.pieces.get(key))
 
     def next(self, name):
         """The next line of a list, for a piece or for whoever reads it aloud."""
@@ -2734,8 +2741,9 @@ class Village:
             self.tell_others(connection, {"t": "used", "id": connection.user, "piece": message["id"]})
             line = self.voices.line(connection.map, message["id"], piece.key)
             if line:
+                who = self.voices.who(piece.key)
                 for member in list(self.maps[connection.map]):
-                    member.send({"t": "says", "map": connection.map, "piece": message["id"], "text": line})
+                    member.send({"t": "says", "map": connection.map, "piece": message["id"], "text": line, **({"who": who} if who else {})})
 
     # --- what one carries ---
 
@@ -3070,7 +3078,7 @@ class Village:
         why = None
         if not self.speech:
             why = "off"
-        elif (not isinstance(who, str) or len(who) > 255 or not USER_ID.fullmatch(who)
+        elif (not isinstance(who, str) or len(who) > 255 or not USER_ID.fullmatch(who) and who not in self.voices.aloud.values()
                 or not isinstance(text, str) or not text.strip()):
             why = "refused"
         elif connection.map is None:

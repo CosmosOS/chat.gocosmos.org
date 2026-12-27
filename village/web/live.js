@@ -58,7 +58,7 @@ const whole = (value) => Number.isInteger(value);
  *               painted(change)    somebody painted the ground or built walls: { map, ground, walls }
  *               stand()            the player is on no seat any more: it was taken away
  *               used(userId, piece)   someone on the map does something with that piece of furniture
- *               says(map, piece, text)    what that piece answers, to everyone there
+ *               says(map, piece, text, who)   what that piece answers, to everyone there, and in whose voice: null when it is only read
  *               music(music)       what plays in the club changed: { map, now, next }
  *               lying(change)      something was picked up or laid down: { map, put, gone, by }
  *               soil(change)       something was planted or watered, or grew, or a hole was dug: { map, put, gone }
@@ -319,7 +319,9 @@ export function goLive(session, { address, start, on = {} }) {
             if (typeof message.id === "string" && typeof message.piece === "string") on.used?.(message.id, message.piece);
             break;
         case "says":
-            if ([message.map, message.piece, message.text].every((said) => typeof said === "string")) on.says?.(message.map, message.piece, message.text);
+            if ([message.map, message.piece, message.text].every((said) => typeof said === "string")) {
+                on.says?.(message.map, message.piece, message.text, typeof message.who === "string" ? message.who : null);
+            }
             break;
         case "spoken":
             // The line will not be said, and why

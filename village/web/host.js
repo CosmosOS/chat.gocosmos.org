@@ -1327,7 +1327,7 @@ async function start() {
                     const act = piece && scene.buildCatalog.find((item) => item.key === piece.definitionKey)?.act;
                     if (act && live?.has(userId)) showUse(userId, act);
                 },
-                says(map, id, text) {
+                says(map, id, text, who) {
                     const kind = scene.buildCatalog.find((item) => item.key === furniture.piece(map, id)?.definitionKey);
                     if (!kind || map !== view.mapId) return;
                     const speaker = voices.speakerOf(id);
@@ -1336,6 +1336,8 @@ async function start() {
                         return piece && voices.mouthOf(piece, kind.height);
                     });
                     engine.pushBubble(speaker, text, "says-" + ++uses);
+                    // The old tree is heard as whoever writes in the room is
+                    if (who && view.speech.offered) speech?.say(who, text);
                 },
                 manager() {
                     view.manager = true;

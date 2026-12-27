@@ -44,8 +44,8 @@ in to, and members meet there.
   walls, and a manager does everywhere nobody lives (see
   [Ground and walls](#ground-and-walls)).
 - What is written in the room of a map is read aloud, each writer in a
-  voice of their own, as on loult-ng (see
-  [Lines said aloud](#lines-said-aloud)).
+  voice of their own, as on loult-ng, and so is what the old tree answers
+  (see [Lines said aloud](#lines-said-aloud)).
 - The Studio is a club: any member puts a YouTube video on, everyone there
   hears it from the same moment, and the room is lit while it plays (see
   [Music](#music)).
@@ -958,7 +958,8 @@ A click on a piece, outside the panel, opens a small box above it:
 - Some of the forest's **answer**, in a bubble over the piece itself: the old
   tree tells a fact about operating systems, somebody in the mushroom says
   why the door stays shut, and a backpack holds something else each time.
-  Nothing is read above who asks the old tree: its own bubble is enough.
+  Nothing is read above who asks the old tree: its own bubble is enough. The
+  tree is heard too, in a voice of its own; the two others are only read.
 - **Move**: the piece is in hand, and the next click says where it goes.
   Escape or **Cancel** lets go of it.
 - **Delete**, at once.
@@ -1148,6 +1149,13 @@ What is written in the room of a map is read aloud to whoever stands there,
 as on [loult-ng](https://github.com/4577/loult-ng): the member's own lines
 and the others', those written from the chat or carried by a bridge too.
 Each writer has a voice of their own, always the same.
+
+The old tree is heard the same way when it answers, by everyone on its map
+whose **Read aloud** is on. `ALOUD` in `sayings.py` says which pieces are, and
+under what name: the voice is drawn from it as from a member's id, and *the
+old tree* gets a man's, slow and low (`us3`, 107 words a minute, a pitch of
+22). The live server takes such a name as a writer beside the members' ids, and
+no other.
 
 The sound is made on the server, by
 [voxpopuli](https://github.com/hadware/voxpopuli) (MIT), which comes from
@@ -2301,6 +2309,19 @@ from before it was taken out.
     and a key moves the guest.
   - Not tried: a real phone, and a member asking a piece on
     chat.gocosmos.org.
+- **The old tree heard**, on 27 December 2026, in the local copy of the
+  stack, with two members and a real mouse:
+  - One asks the tree: both pages play the same sound of 10.95 seconds, 9 of
+    them not silence, once. A line a member writes meanwhile is said over it.
+    With **Read aloud** off, the bubble shows and nothing is played. The
+    mushroom is read, and not heard.
+  - Each of the 33 facts is said whole, in 6.2 to 11.6 seconds, by the one
+    voice.
+  - In LibreWolf, without a window: the tree is heard, the mushroom and a
+    backpack are not, and the policy refuses nothing.
+  - `sayings.py` and `live.py` alone: 42 checks. Nine more copies with one
+    rule taken out each fail them.
+  - Not tried: ears, a real phone, and a member on chat.gocosmos.org.
 - **The forest**, on 27 December 2026, on builds with the artwork and on a
   copy of the stack with a real Synapse:
   - `forest.py` and `live.py` alone: 168 checks. Thirteen plans or worlds

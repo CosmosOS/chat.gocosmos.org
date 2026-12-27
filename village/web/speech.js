@@ -1,6 +1,6 @@
 /*
  * Lines said aloud: what is written in the room of a map, read by a voice,
- * as on loult-ng.
+ * as on loult-ng. And what the old tree answers (sayings.py).
  *
  * The sound is made on the server (speech.py, with voxpopuli) and comes
  * through the live server: one wav per line, in the voice that server gives

@@ -3,7 +3,7 @@
 The old tree of the forest knows about operating systems, somebody lives in
 the mushroom, and the backpacks hold something else each time. build.py
 writes these lines for the live server (walk.json), which picks one and tells
-everyone on the map: they all read the same.
+everyone on the map: they all read the same. The old tree's are said aloud too.
 
 A fact is here with the page it was checked on, and says no more than that
 page does. The two other lists are jokes. To add a line, add it there.
@@ -98,6 +98,11 @@ SAYINGS = {
     ),
 }
 
+# The lists that are said aloud as well (speech.py), and who speaks. A voice
+# is drawn from that name as from a member's id: this one gets a man's, slow
+# and low
+ALOUD = {"forest.tree.old": "the old tree"}
+
 
 def answering(scene, tileset):
     """Which piece answers with which list: its key -> how that list is named."""
@@ -118,9 +123,14 @@ def refused(scene, tileset):
         wrong += [f"twice in {start}: {line}" for line in {line for line in lines if lines.count(line) > 1}]
         wrong += [f"not a line: {line!r}" for line in lines
                   if not (0 < len(line) <= MOST and line.isascii() and line.isprintable() and line == " ".join(line.split()))]
+    for start, who in ALOUD.items():
+        if start not in SAYINGS:
+            wrong.append(f"{start} is said aloud and has no lines")
+        if not who.strip() or who.startswith("@"):
+            wrong.append(f"{start} is said by {who!r}: a name, and no member's")
     return wrong
 
 
 def walk(scene, tileset):
     """The same for the live server (live.py, Voices)."""
-    return {"lines": {start: list(lines) for start, lines in SAYINGS.items()}, "pieces": answering(scene, tileset)}
+    return {"lines": {start: list(lines) for start, lines in SAYINGS.items()}, "pieces": answering(scene, tileset), "aloud": dict(ALOUD)}
