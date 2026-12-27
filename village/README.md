@@ -1927,6 +1927,12 @@ from before it was taken out.
     shown above its writer's head and read aloud. The walk, which since the
     quarter has 481 actions, passes as a member. The policy, which no longer
     names the voice server, refuses nothing.
+  - On chat.gocosmos.org, after the deploy: the 39 files served are byte for
+    byte those of a build here, `voice.js` and LiveKit's client are gone
+    (404), and the live server holds no setting of LiveKit's. What members
+    had built is as it was. The chat site answered 502 for some 8 seconds,
+    Matrix never failed. As a guest, in Chromium: the walk's 481 results on
+    the world as built, and nothing refused. Not tried there: a member's page.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer
