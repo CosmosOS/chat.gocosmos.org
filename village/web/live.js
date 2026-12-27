@@ -15,6 +15,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+import { isPlace } from "./bases.js";
 import { openId, profile, shownName } from "./account.js";
 
 // Before the second try, the third... and then the last one, again and again
@@ -209,7 +210,7 @@ export function goLive(session, { address, start, on = {} }) {
 
     function put(player) {
         if (!player || typeof player.id !== "string" || player.id === info?.you) return;
-        if (!whole(player.x) || !whole(player.y)) return;
+        if (!isPlace(player.x) || !isPlace(player.y)) return;
         const entry = meet(player.id);
         const [piece, place] = Array.isArray(player.s) ? player.s : [];
         people.set(player.id, {
@@ -268,11 +269,11 @@ export function goLive(session, { address, start, on = {} }) {
             changed();
             tell("live");
             on.here?.(serverMap);
-            // The player walked on while the answer came: one step is a
-            // step, anything else is said again
-            const moved = Math.abs(last.x - asked.x) + Math.abs(last.y - asked.y);
-            if (last.map !== asked.map || moved > 1) say();
-            else if (moved === 1 || last.f !== asked.f) send({ t: "move", x: last.x, y: last.y, f: last.f });
+            // The player walked on while the answer came: up to a tile in a
+            // line is a step, anything else is said again
+            const across = Math.abs(last.x - asked.x), down = Math.abs(last.y - asked.y);
+            if (last.map !== asked.map || across + down > 1 || (across && down)) say();
+            else if (across || down || last.f !== asked.f) send({ t: "move", x: last.x, y: last.y, f: last.f });
             break;
         }
         case "join":

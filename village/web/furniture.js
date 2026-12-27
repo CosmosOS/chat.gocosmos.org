@@ -10,6 +10,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+import { isPlace } from "./bases.js";
 
 // How deep a piece is drawn, by its layer: scene.py's LAYERS
 const DEPTHS = { Floor: -10, Furniture: 0, Surface: 5 };
@@ -31,7 +32,7 @@ export function makeFurniture(scene) {
         if (!Array.isArray(entry)) return null;
         const [id, key, x, y] = entry;
         const item = catalog.get(key);
-        if (typeof id !== "string" || !item || !Number.isInteger(x) || !Number.isInteger(y)) return null;
+        if (typeof id !== "string" || !item || !isPlace(x) || !isPlace(y)) return null;
         // One of the world's own, moved: the same but for its place
         const before = built.get(mapId).get(id);
         if (before) return { ...before, x, y };

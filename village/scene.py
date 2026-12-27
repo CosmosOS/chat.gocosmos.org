@@ -56,6 +56,79 @@ FOOTPRINTS = {
     "buildings.apartment-medium-grey": (6, 5),
 }
 
+# A member and a piece stand by quarters of a tile. A place is that of the
+# first corner of a tile, as Valour's are, and may be 3.25
+QUARTERS = 4
+# The box a member stands on, in quarters from their place: under their token
+FEET = (1, 1, 2, 2)
+
+# What a piece that blocks stands on, which is all that blocks: key -> boxes
+# of (x, y, width, height), in quarters of a tile from the first tile of its
+# ground. Not Valour's, whose pieces block whole tiles. The widths were
+# measured on LimeZu's pictures as Valour's manifest cuts them (the pixels
+# drawn on the last rows, the trunk of a tree and not its grass), the depths
+# read on them by eye: a picture does not say where the top of a desk ends. A
+# base is within the tiles the piece blocked in Valour, so that what stood
+# beside it still may, but for the amber sofa, drawn wider than its ground,
+# and three bushes that blocked beside their picture
+BASES = {
+    **dict.fromkeys(("bathroom.cabinet.blue", "bathroom.cabinet.cream", "bathroom.laundry-basket", "bathroom.sink",
+                     "bedroom.nightstand", "bedroom.nightstand.cream", "kitchen.fridge.cream", "kitchen.fridge.steel",
+                     "living.cabinet.narrow", "living.chair.oak", "music.amplifier", "music.speaker", "office.bookcase.narrow",
+                     "office.chair", "office.chair.blue.east", "office.chair.blue.north", "office.chair.blue.south",
+                     "office.chair.blue.west", "office.chair.dark", "office.chair.gold", "office.chair.grey", "office.chair.light",
+                     "office.chair.padded", "office.chair.rose", "office.chair.study", "office.desk.compact", "office.desk.left",
+                     "office.ladder", "office.lectern", "office.lectern.badge", "office.locker", "studio.easel",
+                     "studio.easel.landscape", "studio.easel.portrait", "studio.stool.linen", "studio.stool.oak"), ((0, 2, 4, 2),)),
+    **dict.fromkeys(("bathroom.shelves", "bathroom.shelves.stocked", "bedroom.dresser", "kitchen.display", "living.bookcase",
+                     "living.bookcase.wide", "living.console.birch", "living.console.oak", "living.sideboard",
+                     "living.sideboard.oak", "music.keyboard", "office.bookcase.blue", "office.bookcase.red", "office.chalkboard"), ((0, 2, 8, 2),)),
+    **dict.fromkeys(("bathroom.vanity", "bathroom.vanity.mirror", "bedroom.wardrobe.cream", "bedroom.wardrobe.open",
+                     "commerce.market-stall", "decor.stove.oak", "kitchen.counter.birch", "kitchen.counter.oak",
+                     "kitchen.counter.walnut", "living.coffee-table", "living.sofa.red", "studio.workbench.birch",
+                     "studio.workbench.oak", "studio.workbench.paint"), ((0, 1, 8, 3),)),
+    **dict.fromkeys(("bathroom.laundry", "kitchen.dishwasher", "living.ottoman.linen", "living.ottoman.oat", "living.vanity.birch",
+                     "office.copier", "office.study-desk", "office.study-desk.books"), ((1, 1, 6, 3),)),
+    **dict.fromkeys(("bathroom.toilet", "bathroom.washer", "kitchen.oven", "kitchen.oven.cooking", "living.armchair.linen",
+                     "living.armchair.slate", "recreation.arcade.green", "recreation.arcade.red"), ((0, 1, 4, 3),)),
+    **dict.fromkeys(("decor.floor-lamp.blue", "decor.floor-lamp.cream", "decor.floor-lamp.red", "decor.floor-lamp.tripod",
+                     "music.guitar.acoustic", "music.guitar.electric", "music.microphone"), ((0, 3, 4, 1),)),
+    **dict.fromkeys(("bathroom.bin", "decor.indoor-plant", "decor.plant.vine", "kitchen.barstool.blue", "kitchen.barstool.cream",
+                     "kitchen.barstool.gold"), ((1, 2, 2, 2),)),
+    **dict.fromkeys(("bedroom.bed.blue", "bedroom.bed.double.gold", "bedroom.bed.double.rose", "bedroom.bed.green",
+                     "bedroom.bed.slate", "decor.stone-fountain"), ((0, 1, 8, 7),)),
+    **dict.fromkeys(("living.table.birch", "living.table.oak", "office.desk.birch", "office.desk.oak", "office.desk.walnut"), ((1, 1, 10, 7),)),
+    **dict.fromkeys(("living.cabinet.glass", "living.cabinet.oak", "office.bookcase.grey", "office.bookcase.tall"), ((0, 2, 7, 2),)),
+    **dict.fromkeys(("decor.indoor-palm", "decor.indoor-tree", "music.piano-bench"), ((2, 2, 4, 2),)),
+    **dict.fromkeys(("decor.plant.tall", "small-tree", "small-tree.with-grass"), ((3, 2, 2, 2),)),
+    **dict.fromkeys(("garden.planter.pink", "garden.planter.white", "garden.planter.yellow"), ((0, 1, 8, 2),)),
+    **dict.fromkeys(("living.armchair.gold", "living.armchair.padded.linen", "living.armchair.rose"), ((2, 1, 4, 3),)),
+    **dict.fromkeys(("living.vanity.oak", "music.piano.cream", "music.piano.oak"), ((0, 1, 7, 3),)),
+    **dict.fromkeys(("office.desk.right", "office.globe", "studio.plant.bonsai"), ((0, 2, 3, 2),)),
+    **dict.fromkeys(("bedroom.bed.single.blue", "bedroom.bed.single.sage"), ((0, 5, 4, 7),)),
+    **dict.fromkeys(("bushes.bush-arch-small", "bushes.bush-arch-tall.tall"), ((-4, 2, 4, 2), (4, 2, 4, 2))),
+    **dict.fromkeys(("furniture.park-bench", "living.cabinet.display"), ((1, 2, 6, 2),)),
+    **dict.fromkeys(("living.sofa.linen", "living.sofa.slate"), ((0, 1, 12, 3),)),
+    **dict.fromkeys(("living.table.round.birch", "living.table.round.oak"), ((1, 0, 6, 4),)),
+    **dict.fromkeys(("recreation.pool-table", "recreation.table-tennis"), ((2, 2, 8, 10),)),
+    **dict.fromkeys(("trees.large-tree", "trees.large-tree.with-grass"), ((5, 2, 2, 2),)),
+    "bedroom.bunk-bed": ((0, 7, 8, 5),),
+    "bedroom.crib.oak": ((1, 4, 6, 4),),
+    "bushes.bush-arch-medium.medium": ((-6, 2, 4, 2), (6, 2, 4, 2)),
+    "large-tree-planter.square": ((2, -4, 8, 6),),
+    "living.coffee-table.square": ((0, 0, 8, 4),),
+    "living.sofa.amber": ((-2, 1, 12, 3),),
+    "music.drums": ((1, 4, 9, 4),),
+    "music.harp": ((1, 2, 5, 2),),
+    "music.piano.grand": ((0, 2, 7, 6),),
+    "office.fire-extinguisher": ((1, 3, 2, 1),),
+    "office.presentation-screen": ((0, 3, 20, 1),),
+    "office.table.conference": ((2, 2, 15, 6),),
+    "small-tree-planter": ((1, -4, 6, 6),),
+    "small-tree-planter.square": ((0, -4, 8, 6),),
+    "trees.large-tree-planter": ((3, -4, 6, 6),),
+}
+
 # What one can sit on: key -> (lift, behind, places). Valour's manifest has
 # nothing of the kind, so this was read on LimeZu's pictures as it cuts them,
 # with a member's token drawn on each. `lift` is how far above the ground
@@ -228,6 +301,39 @@ def solid_cells(key, definition):
             if blocks(definition.states[index])]
 
 
+def base(key, definition):
+    """What a piece stands on, as boxes in quarters of a tile from the first
+    tile of its ground: its base, or its whole ground for one that does not
+    block (a rug, flowers, what goes on a desk)."""
+    if key in BASES:
+        return [list(box) for box in BASES[key]]
+    width, height = footprint(key, definition)
+    return [[0, 0, QUARTERS * width, QUARTERS * height]]
+
+
+def solid(definition):
+    """Whether a piece blocks, once it is placed."""
+    return definition.layer == "Furniture" and definition.blocks_movement
+
+
+def bases_refused(tileset):
+    """What BASES says that this manifest does not bear out."""
+    pieces = furniture(tileset)
+    wrong = [f"{key} blocks and has no base" for key, d in pieces.items() if solid(d) and key not in BASES]
+    for key, boxes in BASES.items():
+        if key not in pieces or not solid(pieces[key]):
+            wrong.append(f"{key} is no piece that blocks")
+            continue
+        d = pieces[key]
+        width, height = footprint(key, d)
+        # The picture is drawn on the middle of its ground, up from its bottom
+        left, bottom = QUARTERS * (width - d.width) / 2, QUARTERS * height
+        if not boxes or any(w < 1 or h < 1 or x < left or x + w > left + QUARTERS * d.width
+                            or y < bottom - QUARTERS * d.height or y + h > bottom for x, y, w, h in boxes):
+            wrong.append(f"the base of {key} is not under its picture")
+    return sorted(wrong)
+
+
 # GetCatalogCategory, by how a key begins. Bushes are Valour's "Decor"
 CATEGORIES = (("office.", "Office"), ("living.", "Living room"), ("bedroom.", "Bedroom"), ("kitchen.", "Kitchen"),
               ("bathroom.", "Bathroom"), ("studio.", "Studio"), ("music.", "Music"), ("recreation.", "Recreation"),
@@ -291,7 +397,7 @@ def catalog(tileset):
                       "x": d.x, "y": d.y, "width": d.width, "height": d.height,
                       "placementLayer": d.layer, "supportsItems": d.supports_items,
                       "footprintWidth": width, "footprintHeight": height,
-                      "blocksMovement": d.layer == "Furniture" and d.blocks_movement,
+                      "blocksMovement": solid(d), "base": base(key, d) if key in BASES else None,
                       "seat": seat(key, d), "act": act(key)})
     return sorted(items, key=lambda item: (item["category"], item["name"], item["key"]))
 
@@ -431,12 +537,14 @@ def front_y(tileset, tileset_key, building):
 
 
 class CollisionMap:
-    """Where a member can stand on one map (VillageCollisionMap.Build)."""
+    """Where a member can stand on one map (VillageCollisionMap.Build): not
+    on a tile that is `fixed` (a building, a wall), nor on the base of a piece
+    (`bases`, in quarters of a tile)."""
 
     def __init__(self, tileset, world_map, objects, buildings):
         self.width, self.height = world_map["Width"], world_map["Height"]
-        self.blocked = set()
-        self.facades = set()    # among them, the cells facade_cells adds to Valour's
+        self.fixed, self.bases = set(), set()
+        self.facades = set()    # among the fixed, the cells facade_cells adds to Valour's
         own = world_map.get("TilesetKey")
         # A map on another tileset has no masks: its objects block their footprint
         definitions = tileset.definitions if own == TILESET else {}
@@ -448,24 +556,41 @@ class CollisionMap:
             width, height = footprint(key, definition)
             if key.lower().startswith("buildings."):
                 for x, y in building_cells(definition, width, height):
-                    self.blocked.add((item["X"] + x, item["Y"] + y))
+                    self.fixed.add((item["X"] + x, item["Y"] + y))
                 self.facades.update((item["X"] + x, item["Y"] + y) for x, y in facade_cells(definition, width, height))
+            elif definition and key in BASES:
+                self.bases.update((QUARTERS * item["X"] + x + dx, QUARTERS * item["Y"] + y + dy)
+                                  for x, y, w, h in BASES[key] for dx in range(w) for dy in range(h))
             else:
-                self.blocked.update((item["X"] + x, item["Y"] + y) for x, y in solid_cells(key, definition))
+                self.fixed.update((item["X"] + x, item["Y"] + y) for x, y in solid_cells(key, definition))
         for building in buildings:
             definition = definitions.get(building.get("SpriteKey") or "")
             for x, y in building_cells(definition, building["Width"], building["Height"]):
-                self.blocked.add((building["X"] + x, building["Y"] + y))
+                self.fixed.add((building["X"] + x, building["Y"] + y))
             self.facades.update((building["X"] + x, building["Y"] + y)
                                 for x, y in facade_cells(definition, building["Width"], building["Height"]))
             for x, y in entrances(tileset, own, building)[0]:
-                self.blocked.discard((x, y))
+                self.fixed.discard((x, y))
         # After the doors: a door of one building is never a wall of another
-        self.facades -= {door for b in buildings for door in entrances(tileset, own, b)[0]}
-        self.blocked |= self.facades
+        doors = {door for b in buildings for door in entrances(tileset, own, b)[0]}
+        self.facades -= doors
+        self.fixed |= self.facades
+        self.bases = {(x, y) for x, y in self.bases if (x // QUARTERS, y // QUARTERS) not in doors}
+
+    def blocks(self, x, y):
+        """Whether that quarter of a tile blocks, or is off the map."""
+        return (not (0 <= x < QUARTERS * self.width and 0 <= y < QUARTERS * self.height)
+                or (x, y) in self.bases or (x // QUARTERS, y // QUARTERS) in self.fixed)
 
     def walkable(self, x, y):
-        return 0 <= x < self.width and 0 <= y < self.height and (x, y) not in self.blocked
+        """Whether one can stand at that place: nothing under their feet."""
+        left, top, width, height = FEET
+        return not any(self.blocks(round(QUARTERS * x) + left + dx, round(QUARTERS * y) + top + dy)
+                       for dx in range(width) for dy in range(height))
+
+    def way(self, x, y, dx, dy):
+        """Whether one can walk from a place to the next tile, that way."""
+        return all(self.walkable(x + dx * n / QUARTERS, y + dy * n / QUARTERS) for n in range(1, QUARTERS + 1))
 
 
 def entrances(tileset, tileset_key, building):
@@ -512,7 +637,7 @@ def unreachable(world, tileset):
         while queue:
             x, y = queue.popleft()
             for step in ((x, y + 1), (x - 1, y), (x + 1, y), (x, y - 1)):
-                if collision.walkable(*step) and step not in seen:
+                if step not in seen and collision.way(x, y, step[0] - x, step[1] - y):
                     seen.add(step)
                     queue.append(step)
         if not collision.walkable(*spawn) or len(seen) < 2:
@@ -541,16 +666,20 @@ def hidden_ground(world, tileset):
             sprite = tileset.get(m.get("TilesetKey"), building.get("SpriteKey") or "")
             # The rows of its wall: those of the doors its picture shows
             wall = max(y for _, y in own) if door_offsets(sprite, building["Width"], building["Height"]) else -1
-            for y in range(building["Y"], building["Y"] + building["Height"]):
-                for x in range(building["X"], building["X"] + building["Width"]):
-                    if not collision.walkable(x, y) or (x, y) in doors:
+            # Every place whose tile, the one under the middle of the feet, is
+            # on that ground
+            for across in range(QUARTERS * building["X"], QUARTERS * (building["X"] + building["Width"])):
+                for down in range(QUARTERS * building["Y"], QUARTERS * (building["Y"] + building["Height"])):
+                    x, y = across / QUARTERS - 0.5, down / QUARTERS - 0.5
+                    tile = (across // QUARTERS, down // QUARTERS)
+                    if tile in doors or not collision.walkable(x, y):
                         continue
-                    # The engine gives a member on row y the depth y + 1, and
+                    # The engine gives a member at y the depth y + 1, and
                     # draws them after a building of that same depth
                     if y + 1 < front:
-                        hidden.append(f"{building['Name']} ({x}, {y}) behind it")
-                    elif y <= wall:
-                        hidden.append(f"{building['Name']} ({x}, {y}) in its wall")
+                        hidden.append(f"{building['Name']} ({x:g}, {y:g}) behind it")
+                    elif tile[1] <= wall:
+                        hidden.append(f"{building['Name']} ({x:g}, {y:g}) in its wall")
     return hidden
 
 
@@ -575,12 +704,13 @@ def way_out(world, tileset, m, collisions):
 
 def walk(world, tileset):
     """Where one can stand, map by map, for the server that holds members to
-    it (live.py): the rows of each map, "." for a tile one can stand on and
-    "#" for the others.
+    it (live.py): the rows of each map, "." for a tile one can stand in the
+    middle of and "#" for the others.
 
     And what that server needs once members move the furniture:
 
-        fixed     the same rows with no furniture and no wall at all
+        quarters  the same by quarters of a tile, "#" for one that blocks
+        fixed     the rows of tiles with no furniture and no wall at all
         pieces    the furniture of the world: id -> [key, x, y, whether it blocks]
         taken     the ground of the buildings, as [x, y, width, height]
         walls     the walls, as [x, y, style]: a tile each, which blocks
@@ -591,8 +721,9 @@ def walk(world, tileset):
         parcels   the parcels a member may claim: id -> [x, y, width, height]
 
     with the catalog: key -> its ground (w, h), its depth (z), whether a
-    surface piece may stand on it (holds), the cells it blocks, how many sit
-    on it (seats) and whether one does something with it (act). And `paint`:
+    surface piece may stand on it (holds), what it stands on (base, in
+    quarters) and whether that blocks (solid), how many sit on it (seats) and
+    whether one does something with it (act). And `paint`:
     the grounds and the styles of wall there are, by their keys."""
     pieces = furniture(tileset)
     objects = {m["Id"]: [o for o in world["Objects"] if o["MapId"] == m["Id"]] for m in world["Maps"]}
@@ -613,6 +744,8 @@ def walk(world, tileset):
         maps[ident(m["Id"])] = {
             "name": m["Name"], "width": m["Width"], "height": m["Height"],
             "rows": rows(collisions[m["Id"]]),
+            "quarters": ["".join("#" if collisions[m["Id"]].blocks(x, y) else "." for x in range(QUARTERS * m["Width"]))
+                         for y in range(QUARTERS * m["Height"])],
             "fixed": rows(CollisionMap(tileset, m, fixed, here)),
             "pieces": {ident(o["Id"]): [o["DefinitionKey"], o["X"], o["Y"], bool(o.get("BlocksMovement"))] for o in moved},
             "taken": [[b["X"], b["Y"], b["Width"], b["Height"]] for b in here]
@@ -626,7 +759,7 @@ def walk(world, tileset):
     return {"maps": maps, "paint": {"grounds": [ground["key"] for ground in paint(tileset)["grounds"]],
                                     "walls": [wall["key"] for wall in tileset.wall_sets]}, "catalog": {key: {
         "w": footprint(key, d)[0], "h": footprint(key, d)[1], "z": LAYERS[d.layer], "holds": d.supports_items,
-        "cells": [list(cell) for cell in solid_cells(key, d)] if d.layer == "Furniture" and d.blocks_movement else [],
+        "base": base(key, d), "solid": solid(d),
         "seats": len((seat(key, d) or {"places": []})["places"]), "act": act(key) is not None,
     } for key, d in pieces.items()}}
 

@@ -11,6 +11,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+import { depthOf, tileAt } from "./bases.js";
 import { NOT_DONE } from "./palette.js";
 import { seat } from "./seats.js";
 
@@ -26,7 +27,8 @@ const GAP = 8, EDGE = 8;
 // How far above the click the box may go to clear the piece, in tiles: a
 // tree is higher than that
 const CLEAR = 2.2;
-const STEPS = [["down", 0, 1], ["left", -1, 0], ["right", 1, 0], ["up", 0, -1]];
+// A step is a quarter of a tile
+const STEPS = [["down", 0, 0.25], ["left", -0.25, 0], ["right", 0.25, 0], ["up", 0, -0.25]];
 const NOT_SAT = {
     taken: "Somebody was faster: that seat is taken.",
     far: "You cannot get to it from here.",
@@ -56,7 +58,7 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
     const bar = { all: $("village-hand"), note: $("village-hand-note"), cancel: $("village-hand-cancel") };
     let shown = null;       // the piece the box is of: { map, id, piece, kind, place }
     let hand = null;        // the piece one carries: { map, id, piece, asking }
-    let errand = null;      // where one is walking to: { map, id, reach, then, steps }
+    let errand = null;      // where one is walking to: { map, id, reach, then, steps, way }
     let mine = null;        // the seat the player has: { map, id, place }
     let moves = 0;          // counted, to know whether one stayed where they asked from
     let timer = null;
@@ -159,8 +161,8 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
 
     // --- walking up to it ---
 
-    /** The first step towards a tile within reach of a piece: "" when there already, null when there is no way. */
-    function towards(piece, reach) {
+    /** The way to a place within reach of a piece, each step as [direction, x, y] with where it leads: [] when there already, null when there is none. */
+    function wayTo(piece, reach) {
         const { map: mapId, x, y } = where();
         const map = scene.maps.find((item) => item.id === mapId);
         // A door or a mat takes one elsewhere: walked around
@@ -171,21 +173,25 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
         const outside = (at, from, size) => Math.max(from - at, at - (from + size - 1), 0);
         const far = (tile) => outside(tile.x, piece.x, piece.width) + outside(tile.y, piece.y, piece.height);
         const seen = new Set([x + "," + y]);
-        const queue = [{ x, y, first: "" }];
+        const queue = [{ x, y, from: null, direction: null }];
         let best = null;
         for (let i = 0; i < queue.length; i++) {
             const tile = queue[i], distance = far(tile);
             // The nearest of all first, then the shortest way
-            if (distance <= reach && distance < (best?.distance ?? Infinity)) best = { distance, first: tile.first };
+            if (distance <= reach && distance < (best?.distance ?? Infinity)) best = { distance, tile };
             if (distance <= 1) break;
             for (const [direction, dx, dy] of STEPS) {
-                const next = { x: tile.x + dx, y: tile.y + dy, first: tile.first || direction }, key = next.x + "," + next.y;
-                if (seen.has(key) || away.has(key) || !engine.walkable(next.x, next.y)) continue;
+                const next = { x: tile.x + dx, y: tile.y + dy, from: tile, direction }, key = next.x + "," + next.y;
+                if (seen.has(key)) continue;
                 seen.add(key);
-                queue.push(next);
+                const on = tileAt(next.x, next.y);
+                if (!away.has(on.x + "," + on.y) && engine.walkable(next.x, next.y)) queue.push(next);
             }
         }
-        return best?.first ?? null;
+        if (!best) return null;
+        const way = [];
+        for (let tile = best.tile; tile.from; tile = tile.from) way.unshift([tile.direction, tile.x, tile.y]);
+        return way;
     }
 
     /** They go there, or nowhere any more with null. */
@@ -195,26 +201,31 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
         on.change?.();
     }
 
-    /** One step nearer, or what one came for. The way is looked for again at each step: the furniture moves. */
+    /** One step nearer, or what one came for. The way is looked for once, and again when the furniture moved. */
     function advance() {
         const going = errand;
         const piece = going && where().map === going.map ? furniture.piece(going.map, going.id) : null;
         if (!piece) return head(null);
-        const direction = towards(piece, going.reach);
-        if (direction === "") {
+        const { x, y } = where();
+        // That step was made
+        if (going.way?.length && going.way[0][1] === x && going.way[0][2] === y) going.way.shift();
+        const next = going.way?.[0];
+        const goesOn = next && Math.abs(next[1] - x) + Math.abs(next[2] - y) === 0.25 && engine.walkable(next[1], next[2]);
+        if (!goesOn) going.way = wayTo(piece, going.reach);
+        if (going.way && !going.way.length) {
             head(null);
             return going.then(piece);
         }
-        if (direction === null || going.steps-- <= 0) {
+        if (!going.way || going.steps-- <= 0) {
             head(null);
             return say(NOT_SAT.far);
         }
         // Refused while a step is still being made: once it is, moved() goes on
-        engine.step(direction);
+        engine.step(going.way[0][0]);
     }
 
     function go(piece, map, reach, then) {
-        head({ map, id: piece.id, reach, then, steps: 400 });
+        head({ map, id: piece.id, reach, then, steps: 1600, way: null });
         advance();
     }
 
@@ -225,8 +236,7 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
         const piece = furniture.piece(map, id), kind = piece && catalog.get(piece.definitionKey);
         const across = kind?.seat?.places[place];
         if (across === undefined) return null;
-        const front = piece.y + piece.height;
-        return { map, x: piece.x + across, y: front - 1 - kind.seat.lift, front, behind: kind.seat.behind };
+        return { map, x: piece.x + across, y: piece.y + piece.height - 1 - kind.seat.lift, front: depthOf(piece), behind: kind.seat.behind };
     }
 
     async function sit(map, id, place) {
@@ -348,6 +358,7 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
         },
         /** Somebody furnished: what one was about to move or do may be gone. */
         changed() {
+            if (errand) errand.way = null;
             if (shown && furniture.piece(shown.map, shown.id) !== shown.piece) close();
             if (hand && furniture.piece(hand.map, hand.id) !== hand.piece) {
                 const own = hand.asking;

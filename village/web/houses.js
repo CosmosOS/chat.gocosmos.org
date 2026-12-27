@@ -14,8 +14,14 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+import { feetAt } from "./bases.js";
 
 const cells = (house, list) => list.map(([dx, dy]) => ({ x: house.x + dx, y: house.y + dy }));
+// Whether whoever stands at that place has a foot on that tile
+const treads = (cell, x, y) => {
+    const feet = feetAt(x, y);
+    return feet.x < cell.x + 1 && feet.x + feet.width > cell.x && feet.y < cell.y + 1 && feet.y + feet.height > cell.y;
+};
 
 /** To be called before anything reads the maps of the scene: it adds the rooms. */
 export function makeHouses(scene) {
@@ -91,7 +97,7 @@ export function makeHouses(scene) {
         /** Where somebody goes who stands where a house does: before its door. Null for anyone else. */
         aside(mapId, x, y) {
             for (const [id, house] of built) {
-                if (of(id).map.id !== mapId || !cells(house, house.look.house.solid).some((cell) => cell.x === x && cell.y === y)) continue;
+                if (of(id).map.id !== mapId || !cells(house, house.look.house.solid).some((cell) => treads(cell, x, y))) continue;
                 return cells(house, [house.look.house.back])[0];
             }
             return null;
@@ -127,5 +133,5 @@ export function houseFits(map, definition, x, y, people) {
     const plot = own(map);
     if (!plot || (map.buildings ?? []).some((building) => building.plotId === plot.id)) return false;
     if (x < plot.x || x > plot.x + plot.width - kind.w || y < highest(plot, kind) || y > lowest(plot, kind)) return false;
-    return !cells({ x, y }, kind.solid).some((cell) => people.some((person) => person.tileX === cell.x && person.tileY === cell.y));
+    return !cells({ x, y }, kind.solid).some((cell) => people.some((person) => treads(cell, person.tileX, person.tileY)));
 }

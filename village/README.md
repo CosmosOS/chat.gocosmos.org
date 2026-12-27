@@ -78,7 +78,7 @@ the only part replaced here.
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
 | `quarter.py` | Adds the quarter of parcels to Valour's world, and says why a world so made could not be used: see [Parcels](#parcels) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And eight the engine asks: `club.js`, the lights there, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And nine the engine asks: `bases.js`, what the pieces stand on, `club.js`, the lights there, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted and what plays in the club. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -212,7 +212,18 @@ at again with each newer commit: once Valour changes them, ours go.
   takes, of the pieces whose picture covers the tile that was clicked, the
   one drawn over the others, the empty corners of its picture included: a
   click on a chair near a tree removed the tree. One rule puts a piece that
-  stands on that very tile first. The leaves are the tree's everywhere else.
+  stands right there first. The leaves are the tree's everywhere else.
+- **One walks, and places a piece, by quarters of a tile**, and a piece blocks
+  its base alone: the trunk of a tree, the feet of a table. Valour's village
+  goes by whole tiles, all of a piece's ground blocks, and one could not pass
+  between two trees with a tile and a half of grass between them. The bases
+  are a table (`BASES` in `scene.py`): widths measured on LimeZu's pictures,
+  depths read on them by eye. The build stops when a piece that blocks has
+  none, or one that is not under its picture. The engine asks `web/bases.js`
+  for them, through 26 rules in `build.py`. A member stands on a box of half a
+  tile, under their token. A tile still takes 300 ms, without the stop there
+  was after each. A door or a mat acts when the feet come onto its tile. Walls,
+  buildings, houses, parcels and the ground still go by whole tiles.
 - **A double bed stands on two rows.** Valour gives its five double beds all
   three rows of their picture for ground, and the first holds only the top
   of the headboard, six pixels of it: against a wall, a bed was refused or
@@ -425,9 +436,10 @@ homeserver whose it is, and nothing more. The server asks Synapse, inside
 the stack, as the forum mirror does, and takes accounts of this homeserver
 only.
 
-What it holds members to is Valour's rule: stand on a tile one can walk on,
-move one tile at a time, up, down, left or right, no faster than anyone
-walks. The tiles are those `scene.py` works out, which `build.py` writes for
+What it holds members to is Valour's rule, by quarters of a tile: stand where
+nothing blocks under one's feet, move up, down, left or right, a tile at a
+time at most and through places one can stand on, no faster than anyone
+walks. What blocks is what `scene.py` works out, which `build.py` writes for
 it (`walk.json`) from the same world the page is built from, and the build
 stops if the engine could put a member on a tile the server would refuse. A
 page that walks through walls is seen doing so by nobody.
@@ -605,8 +617,9 @@ stop someone, and it takes a minute at most. The live server asks Synapse as
 answer, nobody it was not asked about already may furnish. A village without
 that account asks nothing and lets everyone.
 
-**The rules** are Valour's, held by the live server whatever the page says: a
-piece of the catalog, whole on the map, over nothing that stands there; what
+**The rules** are Valour's, held by the live server whatever the page says, but
+a piece is held to them by its base, and goes by quarters of a tile: a piece
+of the catalog, its base whole on the map, over nothing that stands there; what
 goes on a desk goes on a desk, and a desk that holds something is neither
 moved nor removed; a rug lies under anything but another rug; not on
 somebody. Since anyone may furnish, two more. A piece blocks none of the
@@ -615,9 +628,10 @@ of a door), and a piece that would leave a door no way to walk to is refused.
 A map holds 400 pieces, and each parcel 100 of its own. One member makes thirty changes in a row, then two a
 second.
 
-What blocks is read from the piece's mask, by the same function for the page,
-the build and the server (`scene.py`, `solid_cells`): a tree in a planter
-blocks the row above its ground as well. Five planters of Valour's world are
+What blocks is the piece's base, the same for the page, the build and the
+server (`scene.py`, `BASES`): that of a tree in a planter goes over the row
+above its ground as well. The page shows it, green or red, under what one
+holds. Five planters of Valour's world are
 walked through although the catalog says they block. They still are once
 moved, a new one is not.
 
@@ -1286,6 +1300,27 @@ from before it was taken out.
     its second tile. The chat answered 502 at moments for about nine seconds,
     Synapse never stopped.
   - Not tried: a bed placed by a member on the site, nor one in LibreWolf.
+- **Bases, and quarters of a tile**, on 27 December 2026.
+  - What the furniture and the houses kept on the site that day make: the
+    engine and the live server agree on every quarter of a tile of the nine
+    maps, 98,223 places one can stand on. No piece placed before is refused
+    where it stands.
+  - Of 4,800 places drawn at random for a piece, the page and the server say
+    the same, but where only the server knows: a way that would be shut.
+  - The walk through the whole world, by quarters: 1,663 actions, none
+    failed. A tile takes 301 ms, as before.
+  - On a copy of the stack, two members in Chromium: one places a bed by
+    quarters against a wall, plants two trees and walks between the trunks;
+    the other sees them glide without a jump, and the live server refuses no
+    step. One walks to a bench by a click, around a sofa put in the way
+    meanwhile, and sits. With the live server stopped a piece is not placed,
+    and the panel says so; what was placed is there when it is back.
+  - A guest walks with a finger on a phone-sized touch screen in Chromium,
+    and with the keys in LibreWolf.
+  - Found on the way: a piece placed behind a house once it stood was left out
+    at the next start of the live server. It stays now; walls painted there
+    still go, since when they were is not kept.
+  - Not tried: a real phone, more than two members at once.
 - **Signing in on a phone**, on 27 December 2026, on a copy of the stack with
   a real Synapse, and with a stand-in homeserver.
   - The sign-in and sign-out of `account.js`, under Node: 70 checks (the names

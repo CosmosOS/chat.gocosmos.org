@@ -112,7 +112,7 @@ def look(scene, tileset, key):
     back = scene.return_tile(tileset, alone, collision, door, [building])
     near = lambda cell: [cell[0] - left, cell[1] - top]
     return {"w": width, "h": height, "tall": definition.height,
-            "solid": [near(cell) for cell in sorted(collision.blocked, key=lambda c: (c[1], c[0]))],
+            "solid": [near(cell) for cell in sorted(collision.fixed, key=lambda c: (c[1], c[0]))],
             "doors": [near(cell) for cell in doors], "door": near(door), "back": near(back),
             "front": scene.front_y(tileset, scene.TILESET, building) - top}
 
@@ -185,6 +185,7 @@ def refused(scene, tileset, world):
     buildings = [b for b in world["Buildings"] if b["MapId"] == outdoors["Id"]]
     empty = scene.CollisionMap(tileset, outdoors, objects, buildings)
     free = {(x, y) for y in range(outdoors["Height"]) for x in range(outdoors["Width"]) if empty.walkable(x, y)}
+    ways = {(x, y): [(x + dx, y + dy) for dx, dy in ((0, 1), (-1, 0), (1, 0), (0, -1)) if empty.way(x, y, dx, dy)] for x, y in free}
     for key in LOOKS:
         said = look(scene, tileset, key)
         if list(said["back"]) in said["solid"] + said["doors"] or said["back"][1] <= said["door"][1]:
@@ -204,7 +205,7 @@ def refused(scene, tileset, world):
             seen, queue = {start}, deque([start])
             while queue:
                 x, y = queue.popleft()
-                for step in ((x, y + 1), (x - 1, y), (x + 1, y), (x, y - 1)):
+                for step in ways[x, y]:
                     if step in left and step not in seen:
                         seen.add(step)
                         queue.append(step)

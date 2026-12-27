@@ -41,6 +41,7 @@ import { playerOf, stillOf, videoOf } from "./video.js";
 import { makeSpeech, TOGETHER } from "./speech.js";
 import * as ghosts from "./ghosts.js";
 import { keepPicture } from "./bubbles.js";
+import { knowBases } from "./bases.js";
 import { makeFurniture } from "./furniture.js";
 import { makePalette } from "./palette.js";
 import { makeObjects } from "./objects.js";
@@ -213,6 +214,7 @@ async function start() {
     let room = null;        // the room of the map one stands on: { id, name, state, watch }
     let speech = null;          // what says the lines of the room, where the live server has them said
     let linking = null;         // the building whose room is being chosen, by its id
+    knowBases(scene.buildCatalog);
     const furniture = makeFurniture(scene);
     const parcels = makeParcels(scene);
     const paint = makePaint(scene, tileRules, wallRules);

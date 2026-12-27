@@ -27,7 +27,9 @@ named below, with three changes:
     (web/objects.js, web/seats.js); and a parcel says whose it is, who alone
     may furnish it (web/parcels.js), and takes a house from them
     (web/houses.js); and one paints the ground and builds walls where the page
-    says (web/paint.js) (all in RULES)
+    says (web/paint.js); and one walks, and places a piece, by quarters of a
+    tile, where Valour goes by whole ones, and a piece blocks its base alone
+    (web/bases.js) (all in RULES)
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py) with a quarter of parcels beside it
@@ -366,6 +368,220 @@ RULES = {
     "what the others say on a seat, too": (
         r"return \{ x: remote\.renderX, y: remote\.renderY \};",
         "return seatedAt(remote.userId, state.currentMapId, remote.renderX, remote.renderY);", 1),
+    # Valour's village goes by whole tiles. Here a member walks, and a piece is
+    # placed, by quarters of a tile, and a piece blocks its base alone
+    # (scene.py, BASES): the page's to say (web/bases.js). What has no base, a
+    # wall or a building, blocks its tiles as upstream
+    "the engine asks the page's script what a piece stands on": (
+        re.escape("import { isCanonicalTilesetManifest } from \"./VillageTilesetPacking.js\";\n"),
+        "import { isCanonicalTilesetManifest } from \"./VillageTilesetPacking.js\";\n"
+        "import { basesAt, basesOf, blockedBy, depthOf, feetAt, heldAt, holdersOf, pieceFits, tileAt } from \"../bases.js\";\n", 1),
+    # queueMovement: a step
+    "a step is a quarter of a tile": (
+        re.escape("    const nextX = player.tileX + direction.x;\n"
+                  "    const nextY = player.tileY + direction.y;\n"),
+        "    const nextX = player.tileX + direction.x / 4;\n"
+        "    const nextY = player.tileY + direction.y / 4;\n", 1),
+    # A tile took 130 ms, then a rest until 300 had gone by, measured. It takes
+    # the 300 now, a quarter after the other without a stop
+    "a step takes a quarter of the time": (
+        re.escape("        stepDurationMs: 130,\n"),
+        "        stepDurationMs: 75,\n", 1),
+    "no rest between two steps": (
+        re.escape("    if (state.moveAccumulatorMs < state.repeatDelayMs) {\n"
+                  "        return;\n"
+                  "    }\n"),
+        "", 1),
+    "a step goes at one pace": (
+        re.escape("        const eased = easeInOutQuad(t);\n"
+                  "        player.renderX"),
+        "        const eased = t;\n"
+        "        player.renderX", 1),
+    # updatePlayer, at the end of a step: a door or a mat is walked onto once,
+    # when the feet come on its tile, and not at each quarter on it, or the
+    # first step of whoever comes in would lead them out. And the next step
+    # begins with what is left of this moment
+    "one step runs into the next": (
+        re.escape("            player.moving = false;\n"
+                  "            player.tileX = player.targetX;\n"
+                  "            player.tileY = player.targetY;\n"
+                  "            player.renderX = player.tileX;\n"
+                  "            player.renderY = player.tileY;\n"
+                  "            reportLocalPosition(state);\n"
+                  "            void checkPortalTransition(state);\n"),
+        "            const left = Math.min(player.progressMs - state.stepDurationMs, state.stepDurationMs);\n"
+        "            const from = tileAt(player.tileX, player.tileY), onto = tileAt(player.targetX, player.targetY);\n"
+        "            player.moving = false;\n"
+        "            player.tileX = player.targetX;\n"
+        "            player.tileY = player.targetY;\n"
+        "            player.renderX = player.tileX;\n"
+        "            player.renderY = player.tileY;\n"
+        "            reportLocalPosition(state);\n"
+        "            if (from.x !== onto.x || from.y !== onto.y) void checkPortalTransition(state);\n"
+        "            const held = state.admin.enabled || state.build.enabled ? null : getActiveDirectionKey(state);\n"
+        "            if (held && !player.moving) queueMovement(state, held);\n"
+        "            if (player.moving) {\n"
+        "                player.progressMs = left;\n"
+        "                player.renderX = lerp(player.startX, player.targetX, left / state.stepDurationMs);\n"
+        "                player.renderY = lerp(player.startY, player.targetY, left / state.stepDurationMs);\n"
+        "            }\n", 1),
+    # updateRemotes: they are said at each quarter, and glide there as fast as
+    # they walk, faster when they are further behind
+    "the others go at that pace too": (
+        re.escape("        remote.renderX += Math.sign(dx) * Math.min(Math.abs(dx), rate);\n"
+                  "        remote.renderY += Math.sign(dy) * Math.min(Math.abs(dy), rate);\n"),
+        "        const pace = rate / 3.5 * Math.max(1, 1.5 * (Math.abs(dx) + Math.abs(dy)));\n"
+        "        remote.renderX += Math.sign(dx) * Math.min(Math.abs(dx), pace);\n"
+        "        remote.renderY += Math.sign(dy) * Math.min(Math.abs(dy), pace);\n", 1),
+    # isWalkableTile, getCollisionSet: the set is of quarters
+    "one stands where nothing blocks under one's feet": (
+        re.escape("    if (tileX < 0 || tileY < 0 || tileX >= map.width || tileY >= map.height) {\n"
+                  "        return false;\n"
+                  "    }\n"
+                  "\n"
+                  "    return !getCollisionSet(state, map).has(tileKey(tileX, tileY));\n"),
+        "    const feet = feetAt(tileX, tileY), blocked = getCollisionSet(state, map);\n"
+        "    if (feet.x < 0 || feet.y < 0 || feet.x + feet.width > map.width || feet.y + feet.height > map.height) return false;\n"
+        "    for (let y = feet.y * 4; y < (feet.y + feet.height) * 4; y++) {\n"
+        "        for (let x = feet.x * 4; x < (feet.x + feet.width) * 4; x++) if (blocked.has(tileKey(x, y))) return false;\n"
+        "    }\n"
+        "    return true;\n", 1),
+    "what blocks is kept by quarters": (
+        re.escape("        for (let y = rect.y; y < rect.y + rect.height; y++) {\n"
+                  "            for (let x = rect.x; x < rect.x + rect.width; x++) {\n"
+                  "                blocked.add(tileKey(x, y));\n"
+                  "            }\n"
+                  "        }\n"
+                  "    };\n"),
+        "        for (let y = rect.y * 4; y < (rect.y + rect.height) * 4; y++) {\n"
+        "            for (let x = rect.x * 4; x < (rect.x + rect.width) * 4; x++) {\n"
+        "                blocked.add(tileKey(x, y));\n"
+        "            }\n"
+        "        }\n"
+        "    };\n"
+        "    const free = (tile) => {\n"
+        "        for (let n = 0; n < 16; n++) blocked.delete(tileKey(tile.x * 4 + n % 4, tile.y * 4 + (n >> 2)));\n"
+        "    };\n", 1),
+    "a building of the ground blocks its tiles": (
+        re.escape("                    if (rectContains(decoration, cell.x, cell.y)) blocked.add(tileKey(cell.x, cell.y));\n"),
+        "                    if (rectContains(decoration, cell.x, cell.y)) addRect({ ...cell, width: 1, height: 1 });\n", 1),
+    "a piece blocks its base": (
+        re.escape("        } else if (definition?.collision?.some(Boolean)) {\n"
+                  "            for (const cell of getBottomAnchoredCollisionCells(\n"
+                  "                decoration.x,\n"
+                  "                decoration.y,\n"
+                  "                decoration.height,\n"
+                  "                definition)) {\n"
+                  "                blocked.add(tileKey(cell.x, cell.y));\n"
+                  "            }\n"),
+        "        } else if (blockedBy(decoration)) {\n"
+        "            blockedBy(decoration).forEach(addRect);\n"
+        "        } else if (definition?.collision?.some(Boolean)) {\n"
+        "            for (const cell of getBottomAnchoredCollisionCells(\n"
+        "                decoration.x,\n"
+        "                decoration.y,\n"
+        "                decoration.height,\n"
+        "                definition)) {\n"
+        "                addRect({ ...cell, width: 1, height: 1 });\n"
+        "            }\n", 1),
+    "a door is free by quarters": (
+        re.escape("            blocked.delete(tileKey(entrance.x, entrance.y));\n"),
+        "            free(entrance);\n", 1),
+    "so is a mat": (
+        re.escape("        blocked.delete(tileKey(portal.x, portal.y));\n"),
+        "        free(portal);\n", 1),
+    # checkPortalTransition
+    "one is at a door when one's feet are": (
+        re.escape("            entrance.x === player.tileX && entrance.y === player.tileY));\n"
+                  "    const portal = entranceBuilding\n"
+                  "        ? null\n"
+                  "        : (map.portals ?? []).find((item) => item.x === player.tileX && item.y === player.tileY);\n"),
+        "            entrance.x === tileAt(player.tileX, player.tileY).x && entrance.y === tileAt(player.tileX, player.tileY).y));\n"
+        "    const portal = entranceBuilding\n"
+        "        ? null\n"
+        "        : (map.portals ?? []).find((item) => item.x === tileAt(player.tileX, player.tileY).x && item.y === tileAt(player.tileX, player.tileY).y);\n", 1),
+    # getDecorationDepth: at the bottom of its base, and what is on a desk at
+    # that of the desk that holds it, not of all whose ground comes near
+    "a piece is drawn over whoever is behind its base": (
+        re.escape("    if (item.zIndex !== 5) return item.y + item.height;\n"
+                  "    const supports = (map.decorations ?? []).filter(other => other.zIndex === 0 &&\n"
+                  "        rectanglesOverlap(item.x, item.y, item.width, item.height, other.x, other.y, other.width, other.height));\n"
+                  "    return Math.max(item.y + item.height, ...supports.map(other => other.y + other.height)) + 0.01;\n"),
+        "    if (item.zIndex !== 5) return depthOf(item);\n"
+        "    return Math.max(item.y + item.height, ...holdersOf(map, item).map(depthOf)) + 0.01;\n", 1),
+    # onClick
+    "a click is where the pointer is, not its tile": (
+        re.escape("                await submitBuildSelection(state, map, tileX, tileY);\n"),
+        "                await submitBuildSelection(state, map, worldX / px, worldY / px);\n", 1),
+    "so is one on a piece": (
+        re.escape("building ? null : findBuildObjectAt(state, map, tileX, tileY)?.id ?? null,\n"),
+        "building ? null : findBuildObjectAt(state, map, worldX / px, worldY / px)?.id ?? null,\n", 1),
+    # findBuildObjectAt
+    "a click means the piece whose base is there first": (
+        re.escape("    const standing = decorations.find((item) => rectContains(item, tileX, tileY));\n"),
+        "    const standing = decorations.find((item) => basesOf(item).some((box) => rectContains(box, tileX, tileY)));\n", 1),
+    # submitBuildSelection, updateBuildHover: a house still goes by tiles
+    "what one holds is put by quarters": (
+        re.escape("    ({ x: tileX, y: tileY } = housePlace(map, state.build.definition, tileX, tileY));\n"),
+        "    ({ x: tileX, y: tileY } = heldAt(state.build, isStrokeBuildTool(state.build.tool), tileX, tileY)\n"
+        "        ?? housePlace(map, state.build.definition, Math.floor(tileX), Math.floor(tileY)));\n", 1),
+    "what one holds is shown by quarters": (
+        re.escape("    state.build.hoverX = Math.floor((event.clientX - rect.left + state.renderCameraX) / px);\n"
+                  "    state.build.hoverY = Math.floor((event.clientY - rect.top + state.renderCameraY) / px);\n"
+                  "    ({ x: state.build.hoverX, y: state.build.hoverY } =\n"
+                  "        housePlace(getCurrentMap(state), state.build.definition, state.build.hoverX, state.build.hoverY));\n"),
+        "    const x = (event.clientX - rect.left + state.renderCameraX) / px, y = (event.clientY - rect.top + state.renderCameraY) / px;\n"
+        "    ({ x: state.build.hoverX, y: state.build.hoverY } = heldAt(state.build, isStrokeBuildTool(state.build.tool), x, y)\n"
+        "        ?? housePlace(getCurrentMap(state), state.build.definition, Math.floor(x), Math.floor(y)));\n", 1),
+    # drawBuildOverlay: the piece a click would take, to move it as to remove
+    # it, and nothing where there is none: there is no tile to show
+    "a piece to pick is shown by its base": (
+        re.escape("    const object = state.build.tool === \"Erase\"\n"
+                  "        ? findBuildObjectAt(state, map, state.build.hoverX, state.build.hoverY)\n"
+                  "        : null;\n"),
+        "    const picks = state.build.tool === \"Erase\" || (state.build.tool === \"Move\" && !state.build.movingObject);\n"
+        "    const object = picks\n"
+        "        ? findBuildObjectAt(state, map, state.build.hoverX, state.build.hoverY)\n"
+        "        : null;\n"
+        "    if (picks && !object) {\n"
+        "        ctx.restore();\n"
+        "        return;\n"
+        "    }\n", 1),
+    "the box shown is the base": (
+        re.escape("    ctx.fillRect(screenX, screenY, width * px, height * px);\n"
+                  "    ctx.strokeRect(screenX + 1.5, screenY + 1.5, width * px - 3, height * px - 3);\n"
+                  "    ctx.restore();\n"
+                  "}\n"
+                  "\n"
+                  "function isValidBuildPlacement("),
+        "    for (const box of basesAt(object?.definitionKey ?? definition?.key, tileX, tileY, width, height)) {\n"
+        "        const left = screenX + (box.x - tileX) * px, top = screenY + (box.y - tileY) * px;\n"
+        "        ctx.fillRect(left, top, box.width * px, box.height * px);\n"
+        "        ctx.strokeRect(left + 1.5, top + 1.5, box.width * px - 3, box.height * px - 3);\n"
+        "    }\n"
+        "    ctx.restore();\n"
+        "}\n"
+        "\n"
+        "function isValidBuildPlacement(", 1),
+    # isValidBuildPlacement, for a piece and for a wall
+    "a piece is held to its base": (
+        re.escape("    if (house !== null) return house;\n"),
+        "    if (house !== null) return house;\n"
+        "    const fits = pieceFits(map, state.build, x, y, width, height,\n"
+        "        [...(state.remotes?.values() ?? []), state.localPlayerByMap?.get(map.id)].filter(Boolean),\n"
+        "        (box) => isEditableBuildBounds(map, box.x, box.y, box.width, box.height));\n"
+        "    if (fits !== null) return fits;\n", 1),
+    # submitBuildSelection, drawBuildOverlay: a picture may hang over the edge
+    # of the map, or over the parcel of another
+    "one picks a piece by its base": (
+        re.escape("            !isEditableBuildBounds(map, selected.x, selected.y, selected.width, selected.height)) return;\n"),
+        "            !basesOf(selected).every((box) => isEditableBuildBounds(map, box.x, box.y, box.width, box.height))) return;\n", 1),
+    "one removes a piece by its base": (
+        re.escape("        ? isEditableBuildBounds(map, targetX, targetY, width, height)\n"),
+        "        ? basesOf(object).every((box) => isEditableBuildBounds(map, box.x, box.y, box.width, box.height))\n", 1),
+    "a piece to remove is green by its base": (
+        re.escape("        ? isEditableBuildBounds(map, tileX, tileY, width, height)\n"),
+        "        ? basesOf(object).every((box) => isEditableBuildBounds(map, box.x, box.y, box.width, box.height))\n", 1),
 }
 # Plants that lean with the wind: picture -> (tiles wide, tiles high, top,
 # rows, reach). The last three are of the picture itself, in its own pixels
@@ -589,7 +805,10 @@ def main():
                                      "queueMovement(state, directionKey)", "isWalkableTile(state, map, tileX, tileY)",
                                      "findBuildObjectAt(state, map, tileX, tileY)")),
                          ("houses'", ("teleportPlayer(player, x, y)", "reportLocalPosition(state)",
-                                      "ensureLocalPlayerPosition(state, mapId)", "getCurrentMap(state)"))):
+                                      "ensureLocalPlayerPosition(state, mapId)", "getCurrentMap(state)")),
+                         ("bases'", ("isStrokeBuildTool(tool)", "getActiveDirectionKey(state)", "queueMovement(state, directionKey)",
+                                     "isEditableBuildBounds(map, x, y, width, height)", "findBuildObjectAt(state, map, tileX, tileY)",
+                                     "lerp(a, b, t)"))):
         called = [name for name in names if f"\nfunction {name}" not in text]
         check(not called, f"the engine has what the {whose} rule calls", ", ".join(called))
     files["engine/village.js"] = text
@@ -597,7 +816,8 @@ def main():
     for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("club.js", {"drawClubFloor", "drawClubLights"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
                           ("bubbles.js", {"drawPictured"}), ("seats.js", {"drawSeated", "seatedAt"}),
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
-                          ("paint.js", {"paintAreas", "paintFits"})):
+                          ("paint.js", {"paintAreas", "paintFits"}),
+                          ("bases.js", {"basesAt", "basesOf", "blockedBy", "depthOf", "feetAt", "heldAt", "holdersOf", "pieceFits", "tileAt"})):
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
         check(asked <= has, f"web/{script} has what the engine asks of it", ", ".join(sorted(has)))
@@ -640,6 +860,9 @@ def main():
     # So are the seats, and what one does with the other pieces
     wrong = scene.uses_refused(scene.Tileset(manifest))
     check(not wrong, "the seats and what one does are of pieces of this manifest", "; ".join(wrong))
+    # Every piece that blocks stands on a base, under its picture
+    wrong = scene.bases_refused(scene.Tileset(manifest))
+    check(not wrong, "every piece that blocks has a base under its picture", "; ".join(wrong[:4]) or len(scene.BASES))
     # Every ground one paints is only a picture: the server lets anyone walk
     # on it, and the page finds its tiles by the engine's own rule
     wrong = scene.paint_refused(scene.Tileset(manifest))

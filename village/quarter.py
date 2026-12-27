@@ -167,7 +167,7 @@ def refused(world, wider, scene, tileset):
     while queue:
         x, y = queue.popleft()
         for step in ((x, y + 1), (x - 1, y), (x + 1, y), (x, y - 1)):
-            if step not in seen and free(*step):
+            if step not in seen and free(*step) and collision.way(x, y, step[0] - x, step[1] - y):
                 seen.add(step)
                 queue.append(step)
     for p, (x, y) in zip(ours, taken):

@@ -60,14 +60,19 @@ Then, in JSON, one object per message:
                                      <-   {t: lost}      a move was not taken
                                      <-   {t: bye, why}  then the connection closes
 
+A place, of a member or of a piece, is in tiles and by quarters of one: 26,
+or 26.25. Houses, parcels, walls and the ground go by whole tiles.
+
 Positions are kept in memory, per map, and nowhere else: a restart empties
 the village until the pages come back, which they do by themselves.
 
-What a member may do is Valour's rule (VillagePresenceService): stand on a
-tile one can walk on, and move one tile at a time, up, down, left or right.
-The tiles are those scene.py works out (walk.json, written by build.py). A
+What a member may do is Valour's rule (VillagePresenceService), by quarters:
+stand where nothing blocks under their feet, a box of half a tile (FEET), and
+move up, down, left or right, a tile at a time at most, through places one can
+stand on. What blocks is what scene.py works out (walk.json, written by
+build.py): a wall or a building its whole tiles, a piece its base. A
 move that is not taken is answered `lost`, and the page then says where it
-is with `map`, which places a member on any tile one can stand on. A hello
+is with `map`, which places a member anywhere one can stand. A hello
 or a `map` may carry a number `n`, which its answer gives back: the page
 then knows which of its questions an answer is to.
 
@@ -95,7 +100,9 @@ Both are asked again at each link, never remembered from before.
 Furniture: any member may place, move and remove it, on the map they stand
 on. The rules are Valour's (VillageWorldService.EditMapAsync): a piece of the
 catalog, on the map, over nothing that stands there, a lamp on a desk, a rug
-under anything but another rug, and never on a tile where somebody is. Two
+under anything but another rug, and never where somebody is. It is held to
+them by its base, what it stands on: its picture may hang over a wall or over
+the next piece. What goes on a desk stays on the whole of the desk's ground. Two
 are added, since anyone may: a piece blocks none of the tiles the engine
 puts a member on, and the door of every house can still be walked to. What
 members changed is kept over the world as built (VILLAGE_FURNITURE), written
@@ -265,6 +272,8 @@ UNSAID_SECONDS = 600        # how long one plays when no page said how long it i
 TRACK_SECONDS = 6 * 3600    # and the longest, a live one too
 TRACK_REST = 1.5            # after its end: the pages are a little behind
 RUG, FLOOR, SURFACE = -10, 0, 5     # the depth of a piece: under all, standing, on a desk
+QUARTERS = 4                # a member and a piece stand by quarters of a tile
+FEET = 1                    # the feet of a member: two quarters by two, the first one from their place (scene.py)
 
 TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{1,512}")
 USER_ID = re.compile(r"@[^\s:]+:[^\s]+")
@@ -288,13 +297,13 @@ class Budget:
     def __init__(self, burst, rate):
         self.burst, self.rate, self.left, self.at = burst, rate, float(burst), time.monotonic()
 
-    def take(self):
+    def take(self, cost=1):
         now = time.monotonic()
         self.left = min(self.burst, self.left + (now - self.at) * self.rate)
         self.at = now
-        if self.left < 1:
+        if self.left < cost:
             return False
-        self.left -= 1
+        self.left -= cost
         return True
 
 
@@ -303,7 +312,7 @@ def setting(name):
 
 
 def load_world(path):
-    """walk.json: map id -> (width, height, the tiles nobody stands on)."""
+    """walk.json: map id -> (width, height, the quarters of tiles that block)."""
     with open(path, encoding="utf-8") as f:
         walk = json.load(f)
     world = {}
@@ -311,7 +320,7 @@ def load_world(path):
         rows = m["rows"]
         if len(rows) != m["height"] or any(len(row) != m["width"] for row in rows):
             raise ValueError(f"map {map_id}: its rows are not {m['width']} by {m['height']}")
-        blocked = frozenset((x, y) for y, row in enumerate(rows) for x, cell in enumerate(row) if cell != ".")
+        blocked = quarters_of((x, y) for y, row in enumerate(rows) for x, cell in enumerate(row) if cell != ".")
         world[str(map_id)] = (m["width"], m["height"], blocked)
     if not world:
         raise ValueError("no map")
@@ -378,12 +387,13 @@ class Ground:
 
     def __init__(self, m):
         self.width, self.height = m["width"], m["height"]
-        self.fixed = frozenset((x, y) for y, row in enumerate(m["fixed"]) for x, cell in enumerate(row) if cell != ".")
+        self.fixed = quarters_of((x, y) for y, row in enumerate(m["fixed"]) for x, cell in enumerate(row) if cell != ".")
         self.taken = [tuple(rect) for rect in m["taken"]]
         self.walls = {(x, y): style for x, y, style in m["walls"]}
         # Those around a room: outdoors none was built
         self.outer = frozenset((x, y) for x, y in self.walls if x in (0, self.width - 1) or y in (0, self.height - 1))
         self.clear = frozenset(tuple(tile) for tile in m["clear"])
+        self.kept = quarters_of(self.clear)
         self.spawn = tuple(m["clear"][0])
         self.doors = [tuple(door) for door in m["doors"]]
         self.parcels = {parcel_id: tuple(rect) for parcel_id, rect in m.get("parcels", {}).items()}
@@ -392,6 +402,95 @@ class Ground:
 
 def overlap(ax, ay, aw, ah, bx, by, bw, bh):
     return ax < bx + bw and ax + aw > bx and ay < by + bh and ay + ah > by
+
+
+def quarter(value):
+    """A place along one side of a map, by quarters of a tile, or None for
+    what is not one. A whole number is given back as one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not abs(value) <= 100000 or value * QUARTERS % 1:
+        return None
+    return value if value % 1 else int(value)
+
+
+def quarters_of(tiles):
+    """Those tiles, by their quarters."""
+    return frozenset((QUARTERS * x + dx, QUARTERS * y + dy) for x, y in tiles for dx in range(QUARTERS) for dy in range(QUARTERS))
+
+
+def quartered(x, y, w, h):
+    """A box in tiles, in quarters."""
+    return int(QUARTERS * x), int(QUARTERS * y), int(QUARTERS * w), int(QUARTERS * h)
+
+
+def feet(x, y):
+    """The quarters under the feet of whoever stands at that place."""
+    left, top = int(QUARTERS * x) + FEET, int(QUARTERS * y) + FEET
+    return {(left, top), (left + 1, top), (left, top + 1), (left + 1, top + 1)}
+
+
+class Places:
+    """Places of a map, as those one can walk to: a whole number for each row
+    of quarters, a bit for each place, that of the first quarter under the
+    feet of whoever stands there. A map has up to 84,000 of them, gone through
+    twice at each change of its furniture, while everybody waits: by rows it
+    takes a few milliseconds, one place at a time a third of a second."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    @classmethod
+    def free(cls, width, height, blocked):
+        """Where one can stand."""
+        taken = [0] * (QUARTERS * height)
+        for x, y in blocked:
+            taken[y] |= 1 << x
+        full = (1 << QUARTERS * width) - 1
+        # Two quarters side by side, then two rows of them
+        pairs = [(full & ~row) & ((full & ~row) >> 1) for row in taken]
+        return cls([a & b for a, b in zip(pairs, pairs[1:])] + [0])
+
+    def reached(self, x, y):
+        """Those one can walk to from there, up, down, left and right."""
+        left, top = int(QUARTERS * x) + FEET, int(QUARTERS * y) + FEET
+        seen = [0] * len(self.rows)
+        seen[top] = along(self.rows[top] & 1 << left, self.rows[top])
+        order, more = range(len(seen)), True
+        while more:
+            more = False
+            for rows in (order, reversed(order)):
+                before = 0
+                for n in rows:
+                    new = before & self.rows[n] & ~seen[n]
+                    if new:
+                        seen[n] = along(seen[n] | new, self.rows[n])
+                        more = True
+                    before = seen[n]
+        return Places(seen)
+
+    def has(self, x, y):
+        left, top = int(QUARTERS * x) + FEET, int(QUARTERS * y) + FEET
+        return bool(self.rows[top] >> left & 1)
+
+    def near(self, x, y, w, h):
+        """Whether there is one on those tiles: the middle of the feet is."""
+        first, many = QUARTERS * x - 1, QUARTERS * w
+        mask = (1 << many) - 1 << first if first >= 0 else (1 << many + first) - 1
+        return any(row & mask for row in self.rows[max(0, QUARTERS * y - 1):QUARTERS * (y + h) - 1])
+
+    def __len__(self):
+        return sum(row.bit_count() for row in self.rows)
+
+
+def along(some, row):
+    """Those places, and all one walks to from them along their row."""
+    # Added to the row, the first of a run carries to its end
+    some |= (row + some ^ row) & row
+    far, step = row, 1
+    while step < row.bit_length():
+        some |= far & some >> step
+        far &= far >> step
+        step *= 2
+    return some
 
 
 def note(journal, line):
@@ -593,7 +692,7 @@ class Houses:
             return False
         (px, py, pw, ph), size = self.rects[parcel_id], self.looks[look]
         first = max(py, self.parcels[parcel_id]["top"] + size["tall"] - size["h"])
-        return px <= x <= px + pw - size["w"] and first <= y <= py + ph - size["h"]
+        return x == int(x) and y == int(y) and px <= x <= px + pw - size["w"] and first <= y <= py + ph - size["h"]
 
     def cells(self, house, name):
         """Its tiles of that name ("solid", "doors"), on the map."""
@@ -642,10 +741,10 @@ class Furniture:
         self.houses = Houses(said or {"looks": {}, "parcels": {}}, {
             parcel_id: self.grounds[map_id].parcels[parcel_id] for parcel_id, map_id in self.stands_on.items()}, houses_in)
         self.paint = Paint(walk.get("paint") if self.on else None, self.grounds, paint_in)
-        # The tiles as built must be those the pieces make: a rule of this
+        # What blocks as built must be what the pieces make: a rule of this
         # server's that is not scene.py's would let members through a desk
         for map_id, ground in self.grounds.items():
-            built = frozenset((x, y) for y, row in enumerate(walk["maps"][map_id]["rows"])
+            built = frozenset((x, y) for y, row in enumerate(walk["maps"][map_id]["quarters"])
                               for x, cell in enumerate(row) if cell != ".")
             if self.blocked(map_id, ground.pieces) != built:
                 raise ValueError(f"map {map_id}: its furniture does not make its tiles")
@@ -662,7 +761,9 @@ class Furniture:
             self.houses.load()
             # What a house took the place of, had that not been written then
             for parcel_id, house in self.houses.built.items():
-                under = self.under(parcel_id, house)
+                # But for what was placed since, behind it: that is no mistake
+                since = {piece_id for piece_id, change in self.changes.get(self.stands_on[parcel_id], {}).items() if change["at"] > house["at"]}
+                under = [piece_id for piece_id in self.under(parcel_id, house) if piece_id not in since]
                 if under:
                     print(f"furniture: {len(under)} pieces left out, a house stands there", flush=True)
                     self.take_away(self.stands_on[parcel_id], under, house["by"])
@@ -693,17 +794,41 @@ class Furniture:
                 if gone:
                     self.pieces[map_id].pop(piece_id, None)
                 else:
-                    self.pieces[map_id][piece_id] = self.piece(change["key"], int(change["x"]), int(change["y"]), built)
+                    x, y = quarter(change["x"]), quarter(change["y"])
+                    if x is None or y is None:
+                        raise ValueError(f"{piece_id} of map {map_id} is at no place")
+                    self.pieces[map_id][piece_id] = self.piece(change["key"], x, y, built)
         if left:
             print(f"furniture: {left} pieces left out, this world has no place for them", flush=True)
 
     def piece(self, key, x, y, before=None):
         """Whether it blocks is the catalog's to say, but for a piece of the
         world that did otherwise as built: moved, it stays as it was."""
-        return Piece(key, x, y, before.solid if before else bool(self.catalog[key]["cells"]))
+        return Piece(key, x, y, before.solid if before else self.catalog[key]["solid"])
+
+    def base(self, piece):
+        """What it stands on, as boxes in quarters of a tile on the map."""
+        x, y = int(QUARTERS * piece.x), int(QUARTERS * piece.y)
+        return [(x + dx, y + dy, w, h) for dx, dy, w, h in self.catalog[piece.key]["base"]]
+
+    def covers(self, piece, *rect):
+        """Whether it stands on those tiles, in whole or in part."""
+        return any(overlap(*box, *quartered(*rect)) for box in self.base(piece))
 
     def cells(self, piece):
-        return {(piece.x + dx, piece.y + dy) for dx, dy in self.catalog[piece.key]["cells"]} if piece.solid else set()
+        """The quarters it blocks."""
+        return {(x + dx, y + dy) for x, y, w, h in self.base(piece) for dx in range(w) for dy in range(h)} if piece.solid else set()
+
+    def holders(self, map_id, piece):
+        """The desks and tables that hold what stands on one: those whose
+        ground, and not their base alone, has all of its own."""
+        size, found = self.catalog[piece.key], []
+        for other_id, other in self.pieces[map_id].items():
+            under = self.catalog[other.key]
+            if (under["z"] == FLOOR and under["holds"] and other.x <= piece.x and other.y <= piece.y
+                    and piece.x + size["w"] <= other.x + under["w"] and piece.y + size["h"] <= other.y + under["h"]):
+                found.append(other_id)
+        return found
 
     def standing(self, map_id, built=None):
         """The houses members built on that map, or those of `built`."""
@@ -717,40 +842,34 @@ class Furniture:
                 for tile in self.houses.cells(house, "doors") | {self.houses.tile(house, "back")}}
 
     def blocked(self, map_id, pieces, built=None, walls=None):
-        """The tiles of a map nobody stands on, with those pieces on it, and
-        those walls when they are not the ones that stand."""
+        """What blocks on a map, by quarters of a tile, with those pieces on
+        it, and those walls when they are not the ones that stand."""
         ground = self.grounds[map_id]
-        blocked = set(ground.fixed).union(self.paint.walls(map_id) if walls is None else walls)
+        blocked = set(ground.fixed).union(quarters_of(self.paint.walls(map_id) if walls is None else walls))
         for piece in pieces.values():
             blocked |= self.cells(piece)
         for house in self.standing(map_id, built):
-            blocked |= self.houses.cells(house, "solid")
-        return frozenset((x, y) for x, y in blocked - ground.clear if 0 <= x < ground.width and 0 <= y < ground.height)
+            blocked |= quarters_of(self.houses.cells(house, "solid"))
+        across, down = QUARTERS * ground.width, QUARTERS * ground.height
+        return frozenset((x, y) for x, y in blocked - ground.kept if 0 <= x < across and 0 <= y < down)
 
     def reach(self, map_id, blocked):
-        """The tiles one can walk to from where a map is entered."""
+        """The places one can walk to from where a map is entered."""
         ground = self.grounds[map_id]
-        seen, queue = {ground.spawn}, collections.deque([ground.spawn])
-        while queue:
-            x, y = queue.popleft()
-            for step in ((x, y + 1), (x - 1, y), (x + 1, y), (x, y - 1)):
-                if (step not in seen and step not in blocked
-                        and 0 <= step[0] < ground.width and 0 <= step[1] < ground.height):
-                    seen.add(step)
-                    queue.append(step)
-        return seen
+        return Places.free(ground.width, ground.height, blocked).reached(*ground.spawn)
 
     def shut(self, map_id, blocked, built=None):
         """What one cannot walk to from where a map is entered: its doors, by
         their tile, and its parcels, by their id. A parcel is walked to by its
         front, the row under it: that is where the houses look. "entry" when
         one is shut in there: most of the map is somewhere else."""
-        ground, seen = self.grounds[map_id], self.reach(map_id, blocked)
-        room = sum((x, y) not in blocked for y in range(ground.height) for x in range(ground.width))
+        ground = self.grounds[map_id]
+        free = Places.free(ground.width, ground.height, blocked)
+        seen = free.reached(*ground.spawn)
         doors = ground.doors + [self.houses.tile(house, "door") for house in self.standing(map_id, built)]
-        return {door for door in doors if door not in seen} | {
+        return {door for door in doors if not seen.near(*door, 1, 1)} | {
             parcel_id for parcel_id, (x, y, w, h) in ground.parcels.items()
-            if not any((x + dx, y + h) in seen for dx in range(w))} | ({"entry"} if 2 * len(seen) < room else set())
+            if not seen.near(x, y + h, w, 1)} | ({"entry"} if 2 * len(seen) < len(free) else set())
 
     def built_on(self, map_id):
         """The ground of the buildings, the members' houses included."""
@@ -760,9 +879,7 @@ class Furniture:
 
     def on_parcels(self, map_id, piece):
         """The parcels a piece stands on, in whole or in part."""
-        size, cells = self.catalog[piece.key], self.cells(piece)
-        return {parcel_id for parcel_id, rect in self.grounds[map_id].parcels.items()
-                if overlap(piece.x, piece.y, size["w"], size["h"], *rect) or any(overlap(x, y, 1, 1, *rect) for x, y in cells)}
+        return {parcel_id for parcel_id, rect in self.grounds[map_id].parcels.items() if self.covers(piece, *rect)}
 
     def crowded(self, map_id, parcels):
         """Whether the parcels a new piece goes on hold no more, or the rest
@@ -773,46 +890,35 @@ class Furniture:
         return any(sum(1 for there in on if parcel_id in there) >= PARCEL_PIECES for parcel_id in parcels)
 
     def loaded(self, map_id, piece_id):
-        """Whether something stands on that desk or table."""
-        piece, pieces = self.pieces[map_id][piece_id], self.pieces[map_id]
-        size = self.catalog[piece.key]
-        return size["z"] == FLOOR and any(
-            self.catalog[other.key]["z"] == SURFACE and piece.x <= other.x < piece.x + size["w"]
-            and piece.y <= other.y < piece.y + size["h"] for other in pieces.values())
+        """Whether something stands on that desk or table, and on no other."""
+        return any(self.catalog[other.key]["z"] == SURFACE and self.holders(map_id, other) == [piece_id]
+                   for other in self.pieces[map_id].values())
 
     def refused(self, map_id, piece, but, people):
         """Why that piece cannot stand there, or None. `but` is its id when it
-        is one already on the map, `people` the tiles somebody stands on."""
-        ground, size = self.grounds[map_id], self.catalog[piece.key]
-        x, y, w, h = piece.x, piece.y, size["w"], size["h"]
-        if x < 0 or y < 0 or x + w > ground.width or y + h > ground.height:
+        is one already on the map, `people` the quarters under somebody's
+        feet. The page shows the same before it is asked (web/bases.js)."""
+        ground, depth, boxes = self.grounds[map_id], self.catalog[piece.key]["z"], self.base(piece)
+        if any(x < 0 or y < 0 or x + w > QUARTERS * ground.width or y + h > QUARTERS * ground.height for x, y, w, h in boxes):
             return "outside"
         cells = self.cells(piece)
-        if overlap(x, y, w, h, *ground.spawn, 1, 1) or cells & ground.clear:
+        if self.covers(piece, *ground.spawn, 1, 1) or cells & ground.kept:
             return "way"
         if cells & people:
             return "people"
-        if any(overlap(x, y, w, h, *rect) for rect in self.built_on(map_id)):
+        # What goes on a desk is where the desk may be
+        if depth != SURFACE and any(self.covers(piece, *rect) for rect in self.built_on(map_id)):
             return "taken"
-        if size["z"] != RUG and any(overlap(x, y, w, h, *tile, 1, 1) for tile in self.paint.walls(map_id)):
+        if depth == FLOOR and any(self.covers(piece, *tile, 1, 1) for tile in self.paint.walls(map_id)):
             return "taken"
-        if cells & self.kept_clear(map_id):
+        if cells & quarters_of(self.kept_clear(map_id)):
             return "way"
-        held = size["z"] != SURFACE
-        for other_id, other in self.pieces[map_id].items():
-            under = self.catalog[other.key]
-            if other_id == but or not overlap(x, y, w, h, other.x, other.y, under["w"], under["h"]):
-                continue
-            if size["z"] == RUG or under["z"] == RUG:
-                if size["z"] == under["z"]:
-                    return "taken"
-                continue
-            if (size["z"] == SURFACE and under["z"] == FLOOR and under["holds"] and x >= other.x and y >= other.y
-                    and x + w <= other.x + under["w"] and y + h <= other.y + under["h"]):
-                held = True
-                continue
+        # A rug is in the way of rugs alone, what stands of what stands, and
+        # what is on a desk of what is on it too
+        if any(other_id != but and self.catalog[other.key]["z"] == depth and any(overlap(*box, *its) for box in boxes for its in self.base(other))
+               for other_id, other in self.pieces[map_id].items()):
             return "taken"
-        if not held:
+        if depth == SURFACE and not self.holders(map_id, piece):
             return "desk"
         if cells:
             now = {**self.pieces[map_id], but or "": piece}
@@ -896,14 +1002,11 @@ class Furniture:
         its ground, or behind it, where its picture would hide them and no
         click find them. And what stood on a desk that goes."""
         map_id, size = self.stands_on[parcel_id], self.houses.looks[house["look"]]
-        x, y, w, h, tall = house["x"], house["y"], size["w"], size["h"], size["tall"]
-        ground = lambda piece: (piece.x, piece.y, self.catalog[piece.key]["w"], self.catalog[piece.key]["h"])
+        there = (house["x"], house["y"] + size["h"] - size["tall"], size["w"], size["tall"])
         here = {piece_id: piece for piece_id, piece in self.pieces[map_id].items() if parcel_id in self.on_parcels(map_id, piece)}
-        gone = {piece_id for piece_id, piece in here.items() if overlap(*ground(piece), x, y + h - tall, w, tall)
-                or any(overlap(cx, cy, 1, 1, x, y, w, h) for cx, cy in self.cells(piece))}
-        desks = [ground(here[piece_id]) for piece_id in gone if self.catalog[here[piece_id].key]["z"] == FLOOR]
-        return sorted(gone | {piece_id for piece_id, piece in here.items() if self.catalog[piece.key]["z"] == SURFACE
-                              and any(overlap(*ground(piece), *desk) for desk in desks)})
+        gone = {piece_id for piece_id, piece in here.items() if self.covers(piece, *there)}
+        return sorted(gone | {piece_id for piece_id, piece in self.pieces[map_id].items() if self.catalog[piece.key]["z"] == SURFACE
+                              and (desks := self.holders(map_id, piece)) and gone.issuperset(desks)})
 
     def walls_under(self, parcel_id, house):
         """The walls of a parcel a house takes the place of, on its ground or
@@ -916,14 +1019,14 @@ class Furniture:
     def fits(self, parcel_id, look, x, y, people):
         """Whether that house can stand there: (why not, None), or (None, the
         ids of the pieces it takes the place of), walls_under saying which
-        walls. `people`: the tiles somebody stands on, but for whoever builds
-        it."""
+        walls. `people`: the quarters under somebody's feet, but for whoever
+        builds it."""
         if parcel_id in self.houses.built:
             return "house", None
         if not self.houses.has_place(parcel_id, look, x, y):
             return "outside", None
         map_id, house = self.stands_on[parcel_id], {"look": look, "x": x, "y": y}
-        if self.houses.cells(house, "solid") & people:
+        if quarters_of(self.houses.cells(house, "solid")) & people:
             return "people", None
         under = self.under(parcel_id, house)
         left = {piece_id: piece for piece_id, piece in self.pieces[map_id].items() if piece_id not in under}
@@ -931,7 +1034,7 @@ class Furniture:
         # A chair where one comes out: the door could still be walked to, from
         # beside it, and nobody could be put there
         clear = self.kept_clear(map_id, {parcel_id: house})
-        if clear & walls or any(clear & self.cells(piece) for piece in left.values()):
+        if clear & walls or any(quarters_of(clear) & self.cells(piece) for piece in left.values()):
             return "way", None
         with_it = {**self.houses.built, parcel_id: house}
         # Those that were shut before are not this house's doing
@@ -959,8 +1062,8 @@ class Furniture:
 
     def stroke(self, map_id, message, people, user, manages, others=frozenset()):
         """What a member asks to paint: (why not, None), or (None, the tiles).
-        `people`: the tiles somebody stands on, `others` those where somebody
-        does who is not the one who asks."""
+        `people`: the quarters under somebody's feet, `others` the places of
+        those who are not the one who asks."""
         do, key, rows, ground = message.get("do"), message.get("key"), message.get("at"), self.grounds[map_id]
         if do not in ("ground", "walls") or not (key is None or isinstance(key, str) and key in self.paint.known[do]):
             return "unknown", None
@@ -981,15 +1084,14 @@ class Furniture:
             return (None, tiles) if tiles <= walls.keys() else ("unknown", None)
         # One that stands already only changes its style
         new = tiles - walls.keys()
-        if new & people:
+        if quarters_of(new) & people:
             return "people", None
         if any(overlap(*tile, 1, 1, *rect) for rect in self.built_on(map_id) for tile in new):
             return "taken", None
         if new & (ground.clear | self.kept_clear(map_id)):
             return "way", None
         for piece in self.pieces[map_id].values():
-            size = self.catalog[piece.key]
-            if size["z"] != RUG and any(overlap(*tile, 1, 1, piece.x, piece.y, size["w"], size["h"]) for tile in new):
+            if self.catalog[piece.key]["z"] == FLOOR and any(self.covers(piece, *tile, 1, 1) for tile in new):
                 return "taken", None
         if new:
             now, then = (self.blocked(map_id, self.pieces[map_id], walls=there) for there in (walls, walls.keys() | new))
@@ -997,7 +1099,8 @@ class Furniture:
             if self.shut(map_id, then) - self.shut(map_id, now):
                 return "way", None
             # Nor is anybody else walled in: only who paints here could let them out
-            if others & self.reach(map_id, now) - self.reach(map_id, then):
+            before, after = self.reach(map_id, now), self.reach(map_id, then)
+            if any(before.has(*place) and not after.has(*place) for place in others):
                 return "people", None
         return None, tiles
 
@@ -1029,17 +1132,16 @@ class Furniture:
 
 
 def walkable(world, map_id, x, y):
+    """Whether one can stand at that place: nothing under their feet."""
     known = world.get(map_id)
-    return bool(known) and 0 <= x < known[0] and 0 <= y < known[1] and (x, y) not in known[2]
+    return bool(known) and all(0 <= across < QUARTERS * known[0] and 0 <= down < QUARTERS * known[1] and (across, down) not in known[2]
+                               for across, down in feet(x, y))
 
 
 def place_of(message):
-    """The tile a message names, or None: whole numbers, a facing of 0 to 3."""
-    x, y, f = message.get("x"), message.get("y"), message.get("f", 0)
-    for value in (x, y, f):
-        if not isinstance(value, int) or isinstance(value, bool):
-            return None
-    if not 0 <= f <= 3 or abs(x) > 100000 or abs(y) > 100000:
+    """The place a message names, or None: by quarters, a facing of 0 to 3."""
+    x, y, f = quarter(message.get("x")), quarter(message.get("y")), message.get("f", 0)
+    if x is None or y is None or not isinstance(f, int) or isinstance(f, bool) or not 0 <= f <= 3:
         return None
     return x, y, f
 
@@ -1343,7 +1445,7 @@ class Connection:
         self.x = self.y = self.f = 0
         self.closed = False
         self.messages = Budget(80, 40)
-        self.moves = Budget(24, 12)     # the engine walks under 8 tiles a second
+        self.moves = Budget(96, 48)     # in quarters of a tile: the engine walks under 4 tiles a second
         self.places = Budget(8, 0.5)
         self.pokes = Budget(4, 0.5)
         self.speeches = Budget(8, 0.5)
@@ -1612,7 +1714,7 @@ class Village:
                 return "lost"
             if message.get("do") in ("move", "erase") and self.seated(map_id, message.get("id")):
                 return "seated"
-            people = {(other.x, other.y) for other in self.maps[map_id]}
+            people = set().union(*(feet(other.x, other.y) for other in self.maps[map_id]))
             why, piece_id, piece = self.furniture.ask(map_id, message, people, connection.user)
             if why:
                 return why
@@ -1726,7 +1828,7 @@ class Village:
             if not parcel_id or not isinstance(look, str) or look not in self.houses.looks:
                 return "unknown" if parcel_id else "parcel"
             map_id = self.furniture.stands_on[parcel_id]
-            people = {(other.x, other.y) for other in self.maps[map_id] if other is not connection}
+            people = set().union(*(feet(other.x, other.y) for other in self.maps[map_id] if other is not connection))
             why, under = self.furniture.fits(parcel_id, look, *where[:2], people) if where else ("outside", None)
             if why:
                 return why
@@ -1827,8 +1929,9 @@ class Village:
         user, manages = connection.user, False
         # They paint where they stand, as they furnish
         lost = lambda: connection.closed or connection.map is None or message.get("map") != connection.map
-        there = lambda but=None: {(other.x, other.y) for other in self.maps[connection.map] if other is not but}
-        ask = lambda: self.furniture.stroke(connection.map, message, there(), user, manages, there(connection))
+        ask = lambda: self.furniture.stroke(
+            connection.map, message, set().union(*(feet(other.x, other.y) for other in self.maps[connection.map])), user, manages,
+            {(other.x, other.y) for other in self.others(connection)})
         # Whether they manage is asked before anyone is made to wait for it,
         # and only for what is on no parcel
         if not lost() and ask()[0] == "manager":
@@ -1921,7 +2024,7 @@ class Village:
 
     @staticmethod
     def where(member):
-        """What the others are told of where a member is: their tile, and the
+        """What the others are told of where a member is: their place, and the
         seat they are on when they sit."""
         return {"id": member.user, "x": member.x, "y": member.y, "f": member.f, **({"s": list(member.seat)} if member.seat else {})}
 
@@ -1941,7 +2044,7 @@ class Village:
         connection.map = connection.seat = None
 
     def place(self, connection, map_id, x, y, f):
-        """Puts a member on a tile of a map, wherever they were. False when
+        """Puts a member at a place of a map, wherever they were. False when
         nobody can stand there."""
         if not walkable(self.world, map_id, x, y):
             return False
@@ -2228,10 +2331,18 @@ class Village:
 
     def step(self, connection, message):
         where = place_of(message)
-        if (connection.map is None or not where or not connection.moves.take()
-                or abs(where[0] - connection.x) + abs(where[1] - connection.y) > 1
+        if (connection.map is None or not where or not self.way(connection, *where[:2])
                 or not self.place(connection, connection.map, *where)):
             self.lost(connection)
+
+    def way(self, connection, x, y):
+        """Whether a member can be there with one step more: a tile at most, in
+        a line, each place on the way one they can stand on. A page says each
+        quarter, one from before they were each tile."""
+        dx, dy = x - connection.x, y - connection.y
+        many = int(QUARTERS * (abs(dx) + abs(dy)))
+        return (not (dx and dy) and many <= QUARTERS and connection.moves.take(max(1, many))
+                and all(walkable(self.world, connection.map, connection.x + dx * n / many, connection.y + dy * n / many) for n in range(1, many)))
 
     async def talk(self, connection):
         while True:

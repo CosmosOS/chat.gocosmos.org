@@ -11,6 +11,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+import { basesOf } from "./bases.js";
 
 // What a sign says of a parcel nobody has, and of one whose member has no
 // name here: a guest is told that it is taken, not by whom
@@ -69,7 +70,7 @@ export function makeParcels(scene) {
             return plot.forSale ? "free" : plot.isOwnedByLocalMember ? "mine" : "theirs";
         },
         /** Whether that piece stands on the parcel of another. */
-        kept: (map, piece) => [...parcels.values()].some((parcel) => parcel.map === map && parcel.plot.kept && overlap(piece, parcel.plot)),
+        kept: (map, piece) => [...parcels.values()].some((parcel) => parcel.map === map && parcel.plot.kept && basesOf(piece).some((box) => overlap(box, parcel.plot))),
         /** The parcel whose sign is at that place of a map, in tiles, or null. */
         signAt(map, x, y) {
             for (const [id, sign] of drawn) {
