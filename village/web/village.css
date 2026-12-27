@@ -775,10 +775,9 @@ button:focus-visible, .village-canvas:focus-visible {
 }
 
 /* The bottom left of the window, from top to bottom: what was just said in
-   the room of the map, a line to write, the hint, then the room's name with
-   its call. That bar has a second row in a call: the rest goes up by as
-   much. Not a card: the map shows between its parts and beside each line,
-   and is clicked through them */
+   the room of the map, a line to write, the hint, then the room's name.
+   Not a card: the map shows between its parts and beside each line, and is
+   clicked through them */
 .village-chat-composer {
     position: absolute;
     z-index: 4;
@@ -814,7 +813,7 @@ button:focus-visible, .village-canvas:focus-visible {
     text-decoration: underline;
 }
 
-.village-chat-note, .village-voice-note {
+.village-chat-note {
     color: var(--text-dim);
 }
 
@@ -822,30 +821,13 @@ button:focus-visible, .village-canvas:focus-visible {
     color: #9dbcf7;
 }
 
-.village-voice {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-left: auto;
-}
-
-/* With something to say of the call, it takes a row of its own: the words
-   on the left, the buttons where they were */
-.village-voice:has(.village-voice-note:not([hidden])) {
-    flex: 1 0 100%;
-}
-
-.village-voice-note {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-/* The buttons of the room: small and round, so that they read as switches
-   and not as the line to write */
-.village-voice button, .village-speech {
+/* Small and round, on the right, so that it reads as a switch and not as
+   the line to write */
+.village-speech {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    margin-left: auto;
     padding: 3px 10px;
     border: 1px solid var(--hud-line);
     border-radius: 999px;
@@ -853,17 +835,8 @@ button:focus-visible, .village-canvas:focus-visible {
     font-size: 12px;
 }
 
-.village-voice button:hover, .village-speech:hover {
+.village-speech:hover {
     background: rgba(255, 255, 255, 0.13);
-}
-
-/* To the right, with the call's buttons when there are any */
-.village-speech {
-    margin-left: auto;
-}
-
-.village-speech:not([hidden]) + .village-voice {
-    margin-left: 0;
 }
 
 /* A light says whether the lines are read aloud: on, or an empty ring */
@@ -882,26 +855,6 @@ button:focus-visible, .village-canvas:focus-visible {
 .village-speech[aria-pressed="false"]::before {
     background: transparent;
     box-shadow: inset 0 0 0 1.5px currentColor;
-}
-
-#village-voice-join {
-    border-color: transparent;
-    color: var(--accent-text);
-    background: var(--accent-soft);
-}
-
-#village-voice-join:hover {
-    color: #fff;
-    background: var(--accent);
-}
-
-#village-voice-join[data-on] {
-    color: #fff;
-    background: #a33d3d;
-}
-
-#village-voice-join[data-on]:hover {
-    background: #b94747;
 }
 
 /* The last lines, the newest at the bottom, each on a ground of its own

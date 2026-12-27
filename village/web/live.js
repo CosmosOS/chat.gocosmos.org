@@ -38,7 +38,7 @@ const whole = (value) => Number.isInteger(value);
  *   address   the server's, ws: or wss:
  *   start     { map, x, y, f }: where the player stands now
  *   on        what the page is told, each optional:
- *               welcome({ you, rooms, voice, speech, furniture, parcels, houses, paint, music })   the server knows the member
+ *               welcome({ you, rooms, speech, furniture, parcels, houses, paint, music })   the server knows the member
  *               people([{ userId, name, avatarUrl, x, y, facing, seat }])   who else is on the map, at each
  *                                  change. seat: [piece, place] for one who sits, else null
  *               here(mapId)        the server has the member on that map
@@ -52,10 +52,9 @@ const whole = (value) => Number.isInteger(value);
  *               stand()            the player is on no seat any more: it was taken away
  *               used(userId, piece)   someone on the map does something with that piece of furniture
  *               music(music)       what plays in the club changed: { map, now, next }
- *               voice(answer)      the answer to askVoice
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
- * Returns { at(map, x, y, f), said(), askVoice(), speak(who, text), choices(), link(map, room), furnish(question),
+ * Returns { at(map, x, y, f), said(), speak(who, text), choices(), link(map, room), furnish(question),
  * claim(parcel), free(parcel), build(house), raze(parcel), paint(stroke), sit(map, piece, place), use(map, piece), video(id), music(change), lasts(k, seconds), stop(), has(id), face(id), called(id),
  * name(id), state, info }.
  */
@@ -245,7 +244,7 @@ export function goLive(session, { address, start, on = {} }) {
         case "welcome":
             tries = 0;
             info = {
-                you: message.you, rooms: message.rooms ?? {}, voice: !!message.voice, speech: !!message.speech,
+                you: message.you, rooms: message.rooms ?? {}, speech: !!message.speech,
                 // What was changed of it so far. Null where nobody may furnish
                 furniture: message.furniture && typeof message.furniture === "object" ? message.furniture : null,
                 // Whose each parcel is that somebody has. Null where there are none to claim
@@ -291,9 +290,6 @@ export function goLive(session, { address, start, on = {} }) {
             break;
         case "used":
             if (typeof message.id === "string" && typeof message.piece === "string") on.used?.(message.id, message.piece);
-            break;
-        case "voice":
-            on.voice?.(message);
             break;
         case "spoken":
             // The line will not be said, and why
@@ -457,7 +453,6 @@ export function goLive(session, { address, start, on = {} }) {
     return {
         at,
         said: () => send({ t: "said" }),
-        askVoice: () => send({ t: "voice" }),
         speak,
         /** The rooms one may link, for a manager: a promise of { rooms: [{ room, name, under }] } or of { error }. */
         choices: () => question({ t: "choices" }),

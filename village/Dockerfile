@@ -1,9 +1,8 @@
 # The village of chat.gocosmos.org (README.md): Valour's 2D world as a static
 # page. upstream.sh fetches Valour's files at the commit build.py names,
-# livekit.sh the client of the voice server, build.py makes the page from
-# them and from the artwork, and Caddy serves the result under /village/. A
-# rule of build.py that no longer fits stops the build, and the image that
-# was running stays.
+# build.py makes the page from them and from the artwork, and Caddy serves
+# the result under /village/. A rule of build.py that no longer fits stops
+# the build, and the image that was running stays.
 #
 # Three images come out of it: the page (the last stage, what a build
 # without a target makes), the live server that tells the pages who stands
@@ -24,17 +23,16 @@ ARG PYTHON=python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad
 FROM ${NODE} AS build
 RUN apk add --no-cache git python3 bash
 WORKDIR /village
-# upstream.sh and livekit.sh read in build.py what they fetch
-COPY upstream.sh livekit.sh build.py ./
+# upstream.sh reads in build.py what it fetches
+COPY upstream.sh build.py ./
 RUN bash upstream.sh /upstream
-RUN bash livekit.sh /client
 # What the speech server says lines with: only its image takes it
 COPY voxpopuli.sh ./
 RUN bash voxpopuli.sh /voxpopuli
 COPY scene.py quarter.py houses.py rooms.json ./
 COPY web web
 COPY art /art
-RUN python3 -I build.py /upstream /dist /art --livekit /client
+RUN python3 -I build.py /upstream /dist /art
 # Which of this directory's commits the images are (id.sh): the deploy's
 # health check asks the running containers for it
 COPY Dockerfile Caddyfile id.sh live.py speech.py ./

@@ -15,7 +15,6 @@
  *   video.js     the YouTube video a line links to, played for whoever asks
  *   music.js     what plays in the club, its panel, and the lights (club.js)
  *   links.js     the addresses in what is said there, to click
- *   voice.js     the call of the map, which the engine plays from where each one stands
  *   speech.js    the lines of the room, said aloud
  *   ghosts.js    who speaks in the room without standing on the map, flying over it
  *   bubbles.js   the pictures sent there, above the head of whoever sent them
@@ -39,7 +38,6 @@ import { bubble, watchRoom } from "./rooms.js";
 import { pasted } from "./clipboard.js";
 import { pieces } from "./links.js";
 import { playerOf, stillOf, videoOf } from "./video.js";
-import { makeVoice } from "./voice.js";
 import { makeSpeech, TOGETHER } from "./speech.js";
 import * as ghosts from "./ghosts.js";
 import { keepPicture } from "./bubbles.js";
@@ -67,7 +65,7 @@ const PICTURE_BOX = [200, 72], PICTURE_UNSAID = [96, 72];
 // What the page shows, and what a test can read. Never the token
 const view = {
     mapId: null, x: null, y: null, facing: 0, zoom: null, building: null, plot: null, account: null, calls: [],
-    live: null, people: 0, room: null, manager: false, voice: { state: "off", people: 0, mic: null, why: "", speaking: [] },
+    live: null, people: 0, room: null, manager: false,
     speech: { offered: false, on: false, ready: false, saying: false },
     build: { offered: false, open: false, tool: null, item: null },
     object: null, parcels: null, houses: 0, painted: 0, music: null,
@@ -135,11 +133,6 @@ const NOT_CLAIMED = {
     "not kept": "The village could not keep that: nothing changed.",
     "slow down": "Too fast: wait a moment.",
     unreachable: "No answer: try again in a moment.",
-};
-const NO_MIC = {
-    muted: "you are muted",
-    blocked: "listening only, the browser may not use the microphone",
-    none: "listening only, no microphone found",
 };
 
 /**
@@ -218,8 +211,6 @@ async function start() {
     let live = null;        // the connection to the live server
     let rooms = {};         // map id -> { room, name }, as the live server lists them
     let room = null;        // the room of the map one stands on: { id, name, state, watch }
-    let voice = null;
-    let voiceOffered = false;   // the live server hands out calls, and the build has LiveKit's client
     let speech = null;          // what says the lines of the room, where the live server has them said
     let linking = null;         // the building whose room is being chosen, by its id
     const furniture = makeFurniture(scene);
@@ -553,8 +544,6 @@ async function start() {
             back.href = location.href;
             chat.note.append(" ", back);
         }
-        // A call is asked of the live server: no button without it
-        $("village-voice").hidden = !(voiceOffered && state === "live");
         $("village-speech").hidden = !(view.speech.offered && open);
         chat.join.hidden = !(state === "live" && room?.state === "outside");
         chat.join.textContent = "Join " + (name || "this room") + " to talk here";
@@ -1001,62 +990,6 @@ async function start() {
         chat.input.focus();
     });
 
-    // --- voice ---
-
-    function drawVoice() {
-        const { state, people, mic, why, speaking } = view.voice;
-        const on = state === "on";
-        $("village-voice-join").textContent = on ? "Leave voice" : state === "starting" ? "Joining…" : "Join voice";
-        $("village-voice-join").toggleAttribute("data-on", on);
-        $("village-voice-mute").hidden = !on || mic === "blocked" || mic === "none";
-        $("village-voice-mute").textContent = voice?.muted ? "Unmute" : "Mute";
-        let note = "";
-        if (state === "failed") note = why;
-        else if (on && speaking.length) note = speaking.join(", ") + (speaking.length > 1 ? " are talking" : " is talking");
-        else if (on) {
-            note = people > 1 ? people + " in the call" : "nobody else in the call yet";
-            if (mic && mic !== "live") note += ", " + NO_MIC[mic];
-        }
-        $("village-voice-note").textContent = note;
-        $("village-voice-note").hidden = !note;
-    }
-
-    function readyVoice(offered) {
-        const client = scene.voiceClient ? new URL(scene.voiceClient, import.meta.url).href : null;
-        voiceOffered = !!(offered && client);
-        if (!voiceOffered || voice) return;
-        voice = makeVoice({
-            engine, client, holder: $("village-voice-audio"),
-            ask: () => live?.askVoice() ?? false,
-            where: () => view.mapId,
-            on: {
-                state(name, why) {
-                    Object.assign(view.voice, { state: name, why }, name === "on" ? {} : { people: 0, mic: null, speaking: [] });
-                    drawVoice();
-                },
-                people(count) {
-                    view.voice.people = count;
-                    drawVoice();
-                },
-                mic(sent, why) {
-                    view.voice.mic = sent ? "live" : why;
-                    drawVoice();
-                },
-                speaking(ids) {
-                    // By the names drawn on the map, the member's own left out
-                    view.voice.speaking = ids.filter((id) => id !== member?.userId).map((id) => live?.name(id) ?? id);
-                    drawVoice();
-                },
-            },
-        });
-        $("village-voice-join").addEventListener("click", () => (voice.wanted ? voice.leave() : voice.join()));
-        $("village-voice-mute").addEventListener("click", () => {
-            voice.mute(!voice.muted);
-            drawVoice();
-        });
-        cosmosVillage.voice = voice;
-    }
-
     // --- lines said aloud ---
 
     function drawSpeech() {
@@ -1182,7 +1115,6 @@ async function start() {
                     // Whether they manage is said again after each welcome
                     view.manager = false;
                     rooms = info.rooms;
-                    readyVoice(info.voice);
                     readySpeech(info.speech);
                     if (info.furniture) furnish(info.furniture);
                     tellParcels(info.parcels);
@@ -1230,25 +1162,18 @@ async function start() {
                     view.people = list.length;
                     drawMap();
                 },
-                here(mapId) {
-                    voice?.follow(mapId);
+                here() {
                     objects.again();
                 },
                 said() {
                     room?.watch.poke();
                 },
-                voice(answer) {
-                    voice?.answer(answer);
-                },
                 state(name) {
                     view.live = name;
                     // The village moved to another tab, or the server does
-                    // not know the member: the call ends. A connection that
-                    // dropped comes back, and the call with it
-                    if (name === "elsewhere" || name === "refused") {
-                        voice?.leave();
-                        music.leave();
-                    } else if (name !== "live") voice?.offline();
+                    // not know the member: the music ends. A connection that
+                    // dropped comes back, and the music goes on meanwhile
+                    if (name === "elsewhere" || name === "refused") music.leave();
                     if (name !== "live") view.manager = false;
                     // A parcel is claimed from its card, while there is
                     // somebody to ask

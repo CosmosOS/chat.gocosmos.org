@@ -130,10 +130,10 @@
             </form>
         </aside>
 
-        <!-- The room of the map one stands on, and its call: host.js fills
-             it. Always shown, with one line at least: the engine keeps the
-             joystick of a touch screen clear of this element, which it finds
-             by this class among the canvas's siblings, and measures -->
+        <!-- The room of the map one stands on: host.js fills it. Always
+             shown, with one line at least: the engine keeps the joystick of a
+             touch screen clear of this element, which it finds by this class
+             among the canvas's siblings, and measures -->
         <section id="village-chat" class="village-chat-composer" aria-label="Room" data-state="alone">
             <ol id="village-chat-log" class="village-chat-log" aria-live="polite" hidden></ol>
             <button type="button" id="village-chat-join" class="village-chat-join" hidden></button>
@@ -156,8 +156,6 @@
                     </svg>
                 </button>
             </form>
-            <!-- One <audio> per member heard in the call (voice.js) -->
-            <div id="village-voice-audio" hidden></div>
 
             <footer class="village-movement-hint">
                 <span class="village-hint-keys"><kbd>WASD</kbd> or the arrow keys to move</span>
@@ -176,11 +174,6 @@
                 <span id="village-chat-note" class="village-chat-note" role="status"></span>
                 <!-- What is written in the room, read aloud (speech.js) -->
                 <button type="button" id="village-speech" class="village-speech" aria-pressed="true" hidden>Read aloud</button>
-                <span id="village-voice" class="village-voice" hidden>
-                    <span id="village-voice-note" class="village-voice-note" role="status" hidden></span>
-                    <button type="button" id="village-voice-mute" hidden>Mute</button>
-                    <button type="button" id="village-voice-join">Join voice</button>
-                </span>
             </div>
         </section>
 

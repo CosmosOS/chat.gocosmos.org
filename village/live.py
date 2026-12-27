@@ -14,14 +14,12 @@ Then, in JSON, one object per message:
 
     page                                  server
     {t: hello, token, map, x, y, f}  ->
-                                     <-   {t: welcome, you, rooms, voice, speech, furniture, parcels, houses, paint}
+                                     <-   {t: welcome, you, rooms, speech, furniture, parcels, houses, paint}
                                      <-   {t: here, map, players: [{id, x, y, f}]}
     {t: move, x, y, f}               ->   others on the map: {t: move, id, x, y, f}
     {t: map, map, x, y, f}           ->   others: {t: leave, id} / {t: join, id, x, y, f}
                                      <-   {t: here, ...}, or {t: lost} when nobody stands there
     {t: said}                        ->   others on the map: {t: said, id}
-    {t: voice}                       ->
-                                     <-   {t: voice, map, room, url, token} or {t: voice, error}
     {t: speak, n, who, text}         ->
                                      <-   a binary message: n as four bytes, then a wav
                                      <-   or {t: spoken, n, error}
@@ -76,10 +74,6 @@ then knows which of its questions an answer is to.
 `said` carries no text: it tells the others that the member just wrote in
 the map's room, so that their pages read it now. What is shown above a head
 is always a message of the Matrix room, read from the homeserver.
-
-Voice: a member asks for the call of the map they stand on and gets a
-LiveKit token for that one room, with the microphone as the only thing
-they may publish. Leaving the map takes them out of its call.
 
 Speech: a page asks for a line it shows to be said aloud, with the id of who
 wrote it, and gets the sound: a wav the speech server makes (speech.py), in
@@ -179,7 +173,6 @@ import asyncio
 import base64
 import collections
 import hashlib
-import hmac
 import http.client
 import json
 import os
@@ -192,7 +185,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import weakref
 
 SETTINGS = {
     "VILLAGE_LISTEN": "0.0.0.0:8081",
@@ -206,13 +198,6 @@ SETTINGS = {
     "VILLAGE_WALK": "/srv/village/walk.json",
     "VILLAGE_ROOMS": "/srv/village/rooms.json",
     "VILLAGE_ID": "/village.id",
-    # Voice (livekit/README.md). Without the secret there is no voice.
-    # LIVEKIT_URL is the address a browser connects to, LIVEKIT_API the same
-    # server from inside the stack
-    "LIVEKIT_URL": "wss://matrix.gocosmos.org/livekit/sfu",
-    "LIVEKIT_API": "http://livekit:7880",
-    "LIVEKIT_KEY": "lk-jwt",
-    "LIVEKIT_SECRET": "",
     # The speech server (speech.py), by its name in the stack. Empty: no
     # line is said aloud
     "VILLAGE_SPEECH": "http://village-speech:8082",
@@ -252,7 +237,6 @@ BACKLOG_BYTES = 1 << 18     # a page that does not read is dropped
 CONNECTIONS = 400
 WAITING = 60                # connections that have not said who they are
 ASKING = 8                  # questions to the homeserver at once
-VOICE_SECONDS = 60          # a voice token is used at once, LiveKit renews it
 SOUND_BYTES = 1 << 20       # the longest sound taken from the speech server
 SOUNDS_BYTES = 8 << 20      # sounds kept, the oldest dropped first
 SOUNDS = 512
@@ -261,7 +245,7 @@ SAYING = 4                  # questions to the speech server at once
 HANDING = 16                # sounds on their way to pages at once
 WAITING_SOUNDS = 4          # lines one page may be waiting for
 LEVELS_SECONDS = 60         # the space's levels, as told to a member who comes in
-ANSWER_BYTES = 1 << 16      # the longest answer read from the homeserver or LiveKit
+ANSWER_BYTES = 1 << 16      # the longest answer read from the homeserver
 PAGE_BYTES = 1 << 20        # and the longest page of a space's rooms
 SPACE_PAGES = 20            # pages of fifty rooms, the most the homeserver gives at once
 SPACE_DEPTH = 4             # spaces inside spaces
@@ -1060,17 +1044,14 @@ def place_of(message):
     return x, y, f
 
 
-# --- the homeserver and LiveKit, asked from a thread ---
+# --- the homeserver, asked from a thread ---
 
-def ask(url, body=None, bearer=None, timeout=8, most=ANSWER_BYTES):
+def ask(url, bearer=None, timeout=8, most=ANSWER_BYTES):
     """(status, JSON or None). 0 when nothing answered."""
     headers = {"Accept": "application/json"}
-    if body is not None:
-        headers["Content-Type"] = "application/json"
     if bearer:
         headers["Authorization"] = "Bearer " + bearer
-    request = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
-                                     headers=headers, method="POST" if body is not None else "GET")
+    request = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             text = response.read(most)
@@ -1263,44 +1244,6 @@ class Music:
         return {"map": self.map, "now": now, "next": [one(entry) for entry in self.next]}
 
 
-def signed(key, secret, claims, seconds):
-    """A LiveKit token: a JWT signed with the key LiveKit and this server share."""
-    now = int(time.time())
-    part = lambda value: base64.urlsafe_b64encode(json.dumps(value, separators=(",", ":")).encode()).rstrip(b"=")
-    body = part({"alg": "HS256", "typ": "JWT"}) + b"." + part({"iss": key, "nbf": now - 10, "exp": now + seconds, **claims})
-    mark = base64.urlsafe_b64encode(hmac.new(secret.encode(), body, hashlib.sha256).digest()).rstrip(b"=")
-    return (body + b"." + mark).decode()
-
-
-class LiveKit:
-    def __init__(self):
-        self.url, self.api = setting("LIVEKIT_URL"), setting("LIVEKIT_API").rstrip("/")
-        self.key, self.secret = setting("LIVEKIT_KEY"), setting("LIVEKIT_SECRET")
-        self.on = bool(self.secret and self.url and self.api)
-
-    def room(self, map_id):
-        return "village-" + map_id
-
-    def call(self, method, body, grant):
-        token = signed(self.key, self.secret, {"sub": "village", "video": grant}, 60)
-        return ask(f"{self.api}/twirp/livekit.RoomService/{method}", body, token)[0]
-
-    def open(self, room):
-        """The room of a map, made if it is not there. LiveKit closes an
-        empty one by itself."""
-        return self.call("CreateRoom", {"name": room, "empty_timeout": 120, "departure_timeout": 20,
-                                        "max_participants": 100}, {"roomCreate": True}) == 200
-
-    def put_out(self, room, user):
-        # 404 when they were not in it, which is the usual case
-        self.call("RemoveParticipant", {"room": room, "identity": user}, {"roomAdmin": True, "room": room})
-
-    def token(self, room, user):
-        return signed(self.key, self.secret, {"sub": user, "video": {
-            "room": room, "roomJoin": True, "canSubscribe": True, "canPublish": True,
-            "canPublishData": False, "canPublishSources": ["microphone"]}}, VOICE_SECONDS)
-
-
 class Space:
     """The community's space, as the village's own account sees it. Every
     answer is None when the homeserver gave none: nobody is let through on
@@ -1398,13 +1341,11 @@ class Connection:
         self.user = None
         self.map = None             # where the member stands, once placed
         self.x = self.y = self.f = 0
-        self.voice = None           # the LiveKit room they asked a token for
         self.closed = False
         self.messages = Budget(80, 40)
         self.moves = Budget(24, 12)     # the engine walks under 8 tiles a second
         self.places = Budget(8, 0.5)
         self.pokes = Budget(4, 0.5)
-        self.calls = Budget(4, 0.2)
         self.speeches = Budget(8, 0.5)
         self.waiting = 0                # lines asked for and not yet answered
         self.sounds = asyncio.Lock()    # one sound at a time, in the order asked
@@ -1513,7 +1454,6 @@ class Village:
         self.path = setting("VILLAGE_PATH")
         self.synapse = setting("VILLAGE_SYNAPSE").rstrip("/")
         self.server_name = setting("VILLAGE_SERVER_NAME")
-        self.livekit = LiveKit()
         self.speech = setting("VILLAGE_SPEECH").rstrip("/")
         self.videos = Videos()
         music = setting("VILLAGE_MUSIC")
@@ -1531,14 +1471,13 @@ class Village:
         self.members = {}                                   # user id -> their one connection
         self.maps = {map_id: set() for map_id in {**self.world, **self.furniture.grounds}}  # map id -> connections placed there
         self.asking = asyncio.Semaphore(ASKING)
-        self.voices = weakref.WeakValueDictionary()         # user id -> a lock: one LiveKit call at a time
         self.tasks = set()                                  # what runs on its own, kept until it ends
         self.kept = collections.OrderedDict()               # (who, text) as a hash -> the sound, the oldest first
         self.kept_bytes = 0
         self.making = {}                                    # the same -> the question being asked for it
         self.saying = asyncio.Semaphore(SAYING)
         self.handing = asyncio.Semaphore(HANDING)
-        self.counts = {"hello": 0, "refused": 0, "lost": 0, "calls": 0, "spoken": 0, "made": 0, "links": 0,
+        self.counts = {"hello": 0, "refused": 0, "lost": 0, "spoken": 0, "made": 0, "links": 0,
                        "furnished": 0, "claimed": 0, "built": 0, "strokes": 0, "tracks": 0}
         self.started = time.time()
         self.wind_music()
@@ -1994,15 +1933,12 @@ class Village:
             other.send(message)
 
     def leave(self, connection):
-        """Off their map, and out of its call."""
+        """Off their map."""
         if connection.map is None:
             return
         self.tell_others(connection, {"t": "leave", "id": connection.user})
         self.maps[connection.map].discard(connection)
         connection.map = connection.seat = None
-        if connection.voice:
-            room, connection.voice = connection.voice, None
-            self.own(asyncio.ensure_future(self.out_of_call(room, connection.user)))
 
     def place(self, connection, map_id, x, y, f):
         """Puts a member on a tile of a map, wherever they were. False when
@@ -2026,37 +1962,6 @@ class Village:
     def lost(self, connection, echo=None):
         self.counts["lost"] += 1
         connection.send({"t": "lost", **(echo or {})})
-
-    # --- voice ---
-
-    def voice_lock(self, user):
-        lock = self.voices.get(user)
-        if lock is None:
-            lock = self.voices[user] = asyncio.Lock()
-        return lock
-
-    async def out_of_call(self, room, user):
-        async with self.voice_lock(user):
-            await asyncio.to_thread(self.livekit.put_out, room, user)
-
-    async def call(self, connection):
-        if not self.livekit.on:
-            return connection.send({"t": "voice", "error": "off"})
-        if connection.map is None:
-            return connection.send({"t": "voice", "error": "lost"})
-        async with self.voice_lock(connection.user):
-            map_id = connection.map
-            if map_id is None or connection.closed:
-                return
-            room = self.livekit.room(map_id)
-            if not await asyncio.to_thread(self.livekit.open, room):
-                return connection.send({"t": "voice", "error": "unreachable"})
-            if connection.map != map_id or connection.closed:
-                return      # they walked on meanwhile, and will ask again from there
-            connection.voice = room
-            self.counts["calls"] += 1
-            connection.send({"t": "voice", "map": map_id, "room": room, "url": self.livekit.url,
-                             "token": self.livekit.token(room, connection.user)})
 
     # --- speech ---
 
@@ -2301,8 +2206,8 @@ class Village:
         connection.user = user
         self.members[user] = connection
         self.counts["hello"] += 1
-        connection.send({"t": "welcome", "you": user, "rooms": self.rooms, "voice": self.livekit.on,
-                         "speech": bool(self.speech), "furniture": self.furniture.told() if self.furniture.on else None,
+        connection.send({"t": "welcome", "you": user, "rooms": self.rooms, "speech": bool(self.speech),
+                         "furniture": self.furniture.told() if self.furniture.on else None,
                          "parcels": self.parcels.told() if self.parcels.known else None,
                          "houses": self.houses.told() if self.houses.parcels else None,
                          "paint": self.paint.told() if self.paint.on else None,
@@ -2341,11 +2246,6 @@ class Village:
             elif kind == "said":
                 if connection.map is not None and connection.pokes.take():
                     self.tell_others(connection, {"t": "said", "id": connection.user})
-            elif kind == "voice":
-                if connection.calls.take():
-                    await self.call(connection)
-                else:
-                    connection.send({"t": "voice", "error": "slow down"})
             elif kind == "speak":
                 self.speak(connection, message)
             elif kind in ("choices", "link"):
@@ -2366,7 +2266,7 @@ class Village:
                 self.about_video(connection, message)
             elif kind == "music":
                 self.about_music(connection, message)
-            # Anything else is from a page newer than this server: let be
+            # Anything else is from a page of another version than this server's: let be
 
     async def serve(self, reader, writer):
         connection = None
@@ -2463,7 +2363,7 @@ class Village:
     def health(self):
         return {"ok": True, "id": self.id, "up": int(time.time() - self.started), "members": len(self.members),
                 "maps": {map_id: len(there) for map_id, there in self.maps.items() if map_id in self.world},
-                "rooms": len(self.rooms), "voice": self.livekit.on, "speech": bool(self.speech),
+                "rooms": len(self.rooms), "speech": bool(self.speech),
                 "sounds": len(self.kept), "videos": len(self.videos.kept), "changed": sum(len(changes) for changes in self.furniture.changes.values()),
                 "parcels": len(self.parcels.known), "owned": len(self.parcels.whose), "houses": len(self.houses.built),
                 "music": len(self.music.next) + bool(self.music.now),
@@ -2493,7 +2393,7 @@ async def main():
         asyncio.get_running_loop().add_signal_handler(name, stop.set)
     watch = asyncio.ensure_future(village.watch())
     print(f"village live {village.id or '(no id)'}: {len(village.world)} maps, {len(village.rooms)} rooms, "
-          f"voice {'on' if village.livekit.on else 'off'}, speech {'on' if village.speech else 'off'}, "
+          f"speech {'on' if village.speech else 'off'}, "
           f"links {'on' if village.space.on else 'off'} ({len(village.links)} kept), "
           f"furniture {'on' if village.furniture.on else 'off'} "
           f"({sum(len(changes) for changes in village.furniture.changes.values())} changes kept), "

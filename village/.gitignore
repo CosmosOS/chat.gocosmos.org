@@ -1,8 +1,6 @@
-# What build.py writes, the checkout of Valour it reads, and LiveKit's client
-# as livekit.sh fetches it
+# What build.py writes, and the checkout of Valour it reads
 dist/
 upstream/
-client/
 # The artwork is bought, and may not be handed on: never in this repository
 art/
 *.png
