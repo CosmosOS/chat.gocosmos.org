@@ -2070,6 +2070,29 @@ from before it was taken out.
     Matrix never failed. As a guest: no button on the card of a building,
     the walk's 305 results, nothing refused; in LibreWolf 162 a key press
     moves the guest. Not tried there: a room linked by a manager.
+- **The page around the map in pixel art**, on 27 December 2026, on builds
+  with the artwork and in the local copy of the stack.
+  - As a member, in Chromium: the room with its lines, a picture, one pasted
+    and a video that plays; the card of a building with its form and that of a
+    parcel; a bench, and a piece in hand; build mode; the club. Then an
+    account that is in no room, and a guest. In a window of 1280 by 800 and on
+    phones of 390 and 360 pixels, made up: nothing over another thing, and
+    nothing the page's policy refused. In LibreWolf 162, the room, a line
+    typed, sent and read aloud.
+  - Words on the pack's papers: 4.5 to 1 at least. The cross that closes a
+    video, drawn for paper, was hard to see on the dark of its line: it is
+    lighter there.
+  - `build.py` refuses an art dir without the frames, with one missing or with
+    one changed, and a style that asks for a frame nobody cuts. `gui.py`
+    refuses another pack, another version of this one, and a directory that is
+    no art dir. Each says why.
+  - On chat.gocosmos.org, after the deploy: the 59 files served are byte for
+    byte those of a build here with the server's artwork, and the 231 changes
+    of furniture, 5 houses and 6 parcels of before are there, none changed.
+    The chat site answered 502 for some 7 seconds, Matrix never failed. As a
+    guest, in Chromium, on a phone made up there and in LibreWolf 162, the
+    frames and the font are drawn.
+  - Not tried: a real phone, and a member's page on chat.gocosmos.org.
 - **The pieces that answer**, on 27 December 2026, on builds with the artwork
   and in the local copy of the stack:
   - `sayings.py` and `live.py` alone: 34 checks. Each of the 57 lines is said
