@@ -25,6 +25,8 @@
  *   parcels.js   whose the parcels are, and the sign before each
  *   houses.js    the houses on them, and the room inside each
  *   paint.js     the ground and the walls members painted
+ *   items.js     what lies about, and what members hold and wear
+ *   bag.js       the bag they carry it in
  *
  * A guest walks alone: all but the first need a member. They see the village
  * as it is furnished and painted when they come.
@@ -53,6 +55,9 @@ import { makeHouses } from "./houses.js";
 import { makeMusic } from "./music.js";
 import { makePaint, paintAreas } from "./paint.js";
 import * as seats from "./seats.js";
+import * as items from "./items.js";
+import { makeBag } from "./bag.js";
+import { resolveVillagePreviewImages } from "./engine/VillageAtlasProtection.js";
 import * as voices from "./voices.js";
 import * as tileRules from "./engine/VillageTileRendering.js";
 import * as wallRules from "./engine/VillageWallRendering.js";
@@ -73,7 +78,7 @@ const view = {
     live: null, people: 0, room: null, manager: false,
     speech: { offered: false, on: false, ready: false, saying: false },
     build: { offered: false, open: false, tool: null, item: null },
-    object: null, parcels: null, houses: 0, painted: 0, music: null,
+    object: null, parcels: null, houses: 0, painted: 0, music: null, bag: null,
 };
 
 function show(message) {
@@ -220,6 +225,7 @@ async function start() {
     let stay = null;            // what keeps the page awake, on a phone
     let linking = null;         // the building whose room is being chosen, by its id
     knowBases(scene.buildCatalog);
+    items.knowThings(scene.items);
     const furniture = makeFurniture(scene);
     const parcels = makeParcels(scene);
     const paint = makePaint(scene, tileRules, wallRules);
@@ -229,6 +235,7 @@ async function start() {
     const parcel = { asking: false, note: "", sure: null };
     let palette = null;         // the panel one furnishes from, once the engine runs
     let objects = null;         // what a click on a piece of furniture opens, as well
+    let bag = null;             // what the player carries, as well
     let uses = 0;               // counted, to tell their bubbles apart
     const music = makeMusic({
         where: () => view.mapId,
@@ -249,8 +256,8 @@ async function start() {
         // A house a member built stands for its parcel, which it covers
         const lot = houses.plotOf(building?.id);
         const plot = lot ?? find(view.mapId, "plots", view.plot);
-        // While one builds, a click is for the furniture
-        const place = palette?.opened ? null : building ?? plot;
+        // While one builds, a click is for the furniture. The bag opens where the card is
+        const place = palette?.opened || bag?.opened ? null : building ?? plot;
         $("village-place").hidden = !place;
         if (!place) return;
         $("village-place-name").textContent = lot ? called(lot) : place.name;
@@ -1081,7 +1088,9 @@ async function start() {
                     if (palette.opened) {
                         objects.close();
                         objects.letGo();
+                        bag?.close();
                     }
+                    offerThings();
                     drawPlace();
                 },
             },
@@ -1111,6 +1120,56 @@ async function start() {
         });
     }
 
+    // --- what one carries ---
+
+    function readyBag() {
+        bag = makeBag({
+            canvas, room: scene.items?.room ?? 0,
+            where: () => ({ map: view.mapId, x: view.x, y: view.y }),
+            ask: (change) => live?.item(change) ?? Promise.resolve({ error: "unreachable" }),
+            // A thing that lies there takes a tile, as a member does
+            walk: (map, find, then) => objects.walk(map, () => {
+                const heap = find();
+                return heap && { ...heap, width: 1, height: 1 };
+            }, items.REACH, then),
+            say: (words) => objects.say(words),
+            free: () => !palette.opened && !objects.carrying && !large.box.open,
+            on: {
+                open() {
+                    palette.close();
+                    objects.close();
+                },
+                change() {
+                    view.bag = bag?.state ?? null;
+                    $("village-canvas").parentElement.toggleAttribute("data-bag", !!bag?.opened);
+                    if (bag) drawPlace();
+                },
+            },
+        });
+        // The engine has decoded it already: this is the same address
+        const address = scene.buildCatalogImageUrl;
+        if (address) resolveVillagePreviewImages([address]).then(async (found) => {
+            const image = new Image();
+            image.src = found[address];
+            await image.decode();
+            items.showThings(image);
+            bag.draw();
+        }).catch(() => {});
+    }
+
+    /** What the player is told of what is at hand: they pick it up by a key, or by a finger on it. */
+    function offerThings() {
+        const may = view.live === "live" && !!live?.info?.items;
+        bag?.offer(may);
+        items.offerThings(may && !palette.opened ? (finger ? "" : "E") : null);
+    }
+
+    /** What the live server says the player carries, and has on. */
+    function tellBag(mine) {
+        items.dress(me?.userId, mine?.on);
+        bag.tell(mine);
+    }
+
     /** Above their head, as the emotes of the room are written. Nothing for a piece whose own words are enough. */
     function showUse(userId, act) {
         if (act.said) engine.pushBubble(userId, "* " + act.said, "use-" + ++uses);
@@ -1120,6 +1179,12 @@ async function start() {
     function seatOthers(list) {
         seats.only([me?.userId, ...list.map((person) => person.userId)]);
         for (const { userId, seat } of list) seats.seat(userId, seat && objects.placeOf(view.mapId, ...seat));
+    }
+
+    /** And they are drawn with what they have on. */
+    function dressOthers(list) {
+        items.onlyDressed([me?.userId, ...list.map((person) => person.userId)]);
+        for (const { userId, worn } of list) items.dress(userId, worn);
     }
 
     /** Whether the member may furnish: anyone the live server knows, where it can keep what they do. In a house, whoever lives there. */
@@ -1139,6 +1204,7 @@ async function start() {
             palette.close();
             objects.drop();
         }
+        offerThings();
         // What the box offers is the server's to do
         objects.close();
         offerPaint();
@@ -1166,6 +1232,8 @@ async function start() {
                     tellHouses(info.houses);
                     tellPaint(info.paint);
                     music.tell(info.music);
+                    if (info.items) items.lieAll(info.items.lying);
+                    tellBag(info.items);
                     openRoom();
                     drawPlace();
                 },
@@ -1182,6 +1250,8 @@ async function start() {
                     if (mapId) layPaint([mapId]);
                 },
                 music: music.tell,
+                lying: items.lie,
+                bag: tellBag,
                 stand: () => objects.stood(),
                 used(userId, id) {
                     const piece = furniture.piece(view.mapId, id);
@@ -1214,6 +1284,7 @@ async function start() {
                     for (const person of list) ghosts.leave(person.userId);
                     engine.setPresences(list);
                     seatOthers(list);
+                    dressOthers(list);
                     view.people = list.length;
                     drawMap();
                 },
@@ -1278,6 +1349,17 @@ async function start() {
         // A click outside build mode: the piece it is on, or null. The place
         // of the click on the canvas, then on the map in tiles, `size` pixels each
         OnObjectSelected(objectId, mapId, left, top, x, y, size) {
+            // What lies there comes first: it is small, and whatever it lies on is not
+            const heap = items.heapAt(mapId, x, y);
+            if (heap && !objects?.carrying) {
+                engine.setSelection(null, null);
+                Object.assign(view, { building: null, plot: null });
+                objects?.select(null, mapId, { left, top, x, y, size });
+                drawPlace();
+                if (bag?.state.offered) bag.fetch(mapId, heap);
+                else if (view.account?.state === "guest") objects?.say("Sign in to the chat to pick things up.");
+                return;
+            }
             // A sign stands before its parcel: a click on it is for that one
             const signed = objectId === null && view.building === null && view.plot === null ? parcels.signAt(mapId, x, y) : null;
             if (signed !== null) {
@@ -1289,11 +1371,13 @@ async function start() {
         OnBuildingSelected(buildingId, mapId) {
             if (view.building !== buildingId) Object.assign(parcel, { note: "", sure: null });
             view.building = buildingId;
+            if (buildingId !== null) bag?.close();
             drawPlace();
         },
         OnPlotSelected(plotId, mapId) {
             if (view.plot !== plotId) Object.assign(parcel, { note: "", sure: null });
             view.plot = plotId;
+            if (plotId !== null) bag?.close();
             drawPlace();
         },
         // In build mode: a tile, with the piece on it or the one in hand
@@ -1321,7 +1405,7 @@ async function start() {
     Object.assign(view, { mapId: scene.startingMapId, x: me?.x ?? null, y: me?.y ?? null });
     drawMap();
     // What a test reads; the engine joins it once it runs
-    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts, music, stay };
+    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts, music, stay, items };
 
     // The scene as built has a guest for player. A member takes their own
     // id, name and picture: the engine reads all three from `me` each time
@@ -1357,6 +1441,7 @@ async function start() {
     engine = cosmosVillage.engine = init("village-canvas", host, scene, finger);
     readyPalette();
     readyObjects();
+    readyBag();
     changedFurniture.then((said) => {
         // Not over what the live server told since, which is newer
         if (live?.info) return;
@@ -1364,6 +1449,7 @@ async function start() {
         if (Array.isArray(said?.taken)) tellParcels(Object.fromEntries(said.taken.map((id) => [id, ""])));
         if (said?.houses) tellHouses(said.houses);
         if (said?.paint) tellPaint(said.paint);
+        if (said?.lying) items.lieAll(said.lying);
     });
     if (member) together();
 

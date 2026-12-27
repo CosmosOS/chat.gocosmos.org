@@ -84,9 +84,10 @@ the only part replaced here.
 | `forest_pictures.py` | What the pictures of the forest are made of, and the ground each takes |
 | `forest_plan.py` | Draws the plan. Run by hand, never by a build |
 | `sayings.py` | What the old tree, the mushroom and the backpacks answer, each fact with the page it was checked on: see [What one does with a piece](#what-one-does-with-a-piece) |
+| `items.py` | The things members pick up, carry, hold and wear, a line each, and where they lie about by themselves: see [What one carries](#what-one-carries) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And twelve the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
-| `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted and what plays in the club. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel, `bag.js` the bag and picking up. And thirteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
+| `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club, what members carry and what lies about. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
 | `voxpopuli.sh` | Fetches voxpopuli, the version and the sum it names |
@@ -94,13 +95,13 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 84
-  places, by seventy-six rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 87
+  places, by seventy-nine rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
   any page. Thirty-six change what it does, twenty-six of them
-  for the quarters of a tile and six for walking, and thirty-eight add what it does not do: see
+  for the quarters of a tile and six for walking, and forty-one add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
@@ -289,6 +290,10 @@ at again with each newer commit: once Valour changes them, ours go.
   may put a piece in hand and make the player step, and whoever sits is drawn
   on the seat with what they say above it (`web/seats.js`). See
   [What one does with a piece](#what-one-does-with-a-piece).
+- **One carries things.** Valour's village has furniture, and nothing one
+  could pick up: no bag, nothing held or worn. Three rules: the engine asks
+  `web/items.js` to draw what lies about among what stands, and what a member
+  has on over their token. See [What one carries](#what-one-carries).
 - **The Studio is a club.** Two rules: the engine asks `web/club.js` for a
   floor under whatever stands and for the light over all of it. On a map
   where no music plays it draws nothing. See [Music](#music).
@@ -980,6 +985,40 @@ pixels. The facts are in English and each names the page it was checked on;
 the build refuses a line over 120 letters, or a list for a piece one does
 nothing with.
 
+### What one carries
+
+Small things lie about the forest, the commons and the rooms: 48 kinds, 114
+of them in all. They are no furniture: they block nobody, and a piece of
+furniture does not go in a bag.
+
+- **Picking up.** A click, or a finger, on what lies there walks the member up
+  to it and picks it up. **E** picks up what is at hand, whose name shows.
+- **The bag** (**Bag**, or **I**) holds twenty kinds of thing, and 99 of each.
+  From there a member holds one in the hand, wears one on the head and one on
+  the face, puts it away, or lays one or all of them down.
+- **What is laid down is anybody's.** It lies before whoever laid it down, on
+  the land of whom it may be, and everyone sees it. The first to pick it up
+  has it. Two who reach for one at once: one has it, the other is told.
+- **What lay there by itself comes back**: ten minutes after it was picked up
+  there is another, somewhere else in the same place (forest, commons or
+  rooms). What a member laid down stays until it is picked up.
+
+The live server decides of all of it, from where it knows the member to be: a
+tile and a half away at most, on their map. One member has forty heaps lying
+about at most, and a map three hundred of them. Whoever is banned from the
+space picks up and lays down nothing; a guest sees what lies about. What lay
+where a house is built goes before its door.
+
+**What is kept** is in `/data/items.json`: the bags, what everyone has on and
+what lies about, in one file, written before anybody is told, so that a thing
+is never both in a bag and on the ground. `items.log` beside it has who picked
+up and laid down what, and whose it was. As with the furniture, a file that
+cannot be read stops the server and is not written over.
+
+To add a thing, add a line to `KINDS` in `items.py`, pack the artwork again and
+put the art dir on the server before the push: the build refuses an art dir
+that has not the pictures of exactly those things.
+
 ## Music
 
 Not Valour's. The Studio is a club (`VILLAGE_MUSIC`, the map's id, empty for
@@ -1112,7 +1151,8 @@ as WizardChat's and the bridge's are:
   site's Caddy sends `/village/live` to it. It runs as nobody, on a file
   system it cannot write but for its volume, which holds the rooms managers
   chose, what members changed of the furniture, whose the parcels are, the
-  houses on them, what is painted and what plays in the club, and reaches
+  houses on them, what is painted, what plays in the club, what members carry
+  and what lies about, and reaches
   Synapse inside the stack.
   Outside it, it asks YouTube alone (`VILLAGE_YOUTUBE`,
   `VILLAGE_YOUTUBE_PICTURES`, empty for nothing asked), with a video's id.
@@ -2271,6 +2311,28 @@ from before it was taken out.
     a tile, so a line was tried there over that tile alone.
   - Not tried: a real phone, a real slow connection, many members sprinting at
     once, and a member's page on chat.gocosmos.org.
+- **What one carries**, on 27 December 2026.
+  - `live.py` alone, against made-up pages: 101 checks. Picking up from afar,
+    from another map, by one banned, by two at once; a full bag and a full
+    heap; laying down less than nothing, more than one has, a number that is
+    none; 6,000 changes drawn at random, after which there are as many of each
+    thing as before; a file cut short, and one that cannot be written.
+    `web/items.js` and `web/live.js` under Node: 43. Seventy-one copies with
+    one rule taken out each fail them.
+  - The artwork packed from the three packs: above the things, the atlas is
+    that of before pixel for pixel. The build refuses an art dir without them,
+    with one less, or with one over another picture.
+  - In the local copy of the stack, in Chromium, with two members: one picks
+    up by a click and by the key, wears a cap and glasses, holds a lantern,
+    which the other sees; lays a flower down, which the other picks up. On a
+    phone of 390, with a finger. As a guest: a click says to sign in, and
+    there is no bag. The live server stopped while the bag was in use, then
+    started: the bag is as it was, and so is the ground. In LibreWolf 162,
+    with real clicks and keys: held, put away, laid down, picked up both ways.
+    A basketball picked up there lay somewhere else ten minutes later.
+  - Not tried: a real phone, more than two members, a house built over a thing
+    in a browser (the server alone was), and anything of it on
+    chat.gocosmos.org.
 - **The calls taken out**, on 27 December 2026, in the local copy of the
   stack.
   - A page that was in a call, its microphone sent, when the new live server

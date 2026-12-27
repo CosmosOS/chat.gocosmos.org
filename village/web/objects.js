@@ -58,7 +58,7 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
     const bar = { all: $("village-hand"), note: $("village-hand-note"), cancel: $("village-hand-cancel") };
     let shown = null;       // the piece the box is of: { map, id, piece, kind, place }
     let hand = null;        // the piece one carries: { map, id, piece, asking }
-    let errand = null;      // where one is walking to: { map, id, reach, then, steps, way }
+    let errand = null;      // where one is walking to: { map, find, reach, then, steps, way }
     let mine = null;        // the seat the player has: { map, id, place }
     let moves = 0;          // counted, to know whether one stayed where they asked from
     let timer = null;
@@ -204,7 +204,7 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
     /** One step nearer, or what one came for. The way is looked for once, and again when the furniture moved. */
     function advance() {
         const going = errand;
-        const piece = going && where().map === going.map ? furniture.piece(going.map, going.id) : null;
+        const piece = going && where().map === going.map ? going.find() : null;
         if (!piece) return head(null);
         const { x, y } = where();
         // That step was made
@@ -224,10 +224,13 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
         engine.step(going.way[0][0]);
     }
 
-    function go(piece, map, reach, then) {
-        head({ map, id: piece.id, reach, then, steps: 1600, way: null });
+    /** Up to what find() gives, as long as it does: a piece, or anything with a place and a size in tiles. */
+    function walk(map, find, reach, then) {
+        head({ map, find, reach, then, steps: 1600, way: null });
         advance();
     }
+
+    const go = (piece, map, reach, then) => walk(map, () => furniture.piece(map, piece.id), reach, then);
 
     // --- sitting ---
 
@@ -330,7 +333,7 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
     addEventListener("resize", close);
 
     return {
-        select, close, drop, placeOf,
+        select, close, drop, placeOf, walk, say,
         /** As drop(), when build mode is already somebody else's (palette.js). */
         letGo() {
             hand = null;

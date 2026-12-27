@@ -58,6 +58,12 @@ Then, in JSON, one object per message:
       do: add, id                    <-   {t: music, n} or {t: music, n, error}
       do: skip, k  /  do: drop, k         (now: {k, id, title, by, into, seconds} or null, next: [{k, id, title, by}],
     {t: music, do: length, k, seconds} ->  as in the welcome, where null stands for a village without music)
+    {t: item, n, map, do, ...}       ->   everyone: {t: lying, map, put: [[id, thing, how many, x, y]], gone: [id]}
+      do: take, id                   <-   {t: item, n} or {t: item, n, error}
+      do: lay, key, many             <-   {t: bag, bag: {thing: how many}, on: {slot: thing}}
+      do: lay, slot                       others on the map, when what they have on changed: {t: wears, id, on}
+      do: wear, key                       (items, in the welcome: {lying: {map: [...]}, bag, on}, or null; what
+      do: bare, slot                       somebody has on is also `w` where a player is told of by here and join)
                                      <-   {t: lost}      a move was not taken
                                      <-   {t: bye, why}  then the connection closes
 
@@ -176,6 +182,19 @@ that a restart does not stop the music, and losing it is no harm: a file that
 cannot be read or written is said in the log and stops nothing. A guest
 reads it with a plain GET of this address and ?music, without who added what.
 
+Things: small ones lie about (items.py), which a member picks up from beside
+them, into a bag that holds so many kinds and so many of each. From there they
+hold one in the hand, wear one on the head and one on the face, or lay some
+down before them, for anybody to pick up: what lies about is nobody's. Those
+that lay there by themselves lie somewhere else ten minutes after they were
+picked up. A thing blocks nobody and is no furniture. Whoever is banned from
+the space picks up and lays down nothing. So that the ground stays clear, one
+member has forty heaps lying about at most, and a map three hundred. What lay
+where a house is built goes before its door. The bags, what everyone has on
+and what lies about are kept in one file (VILLAGE_ITEMS), written before
+anybody is told, so that a thing is never both in a bag and on the ground;
+its .log has who picked up and laid down what. A guest sees what lies about.
+
 One member, one connection: a second one takes the place of the first.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -228,6 +247,8 @@ SETTINGS = {
     "VILLAGE_HOUSES": "/data/houses.json",
     # What they painted, the ground and the walls
     "VILLAGE_PAINT": "/data/paint.json",
+    # What members carry, and what lies about
+    "VILLAGE_ITEMS": "/data/items.json",
     # Where YouTube says the title of a video, and where its pictures are.
     # One of them empty: nothing is asked, and a video shows without either
     "VILLAGE_YOUTUBE": "https://www.youtube.com",
@@ -280,6 +301,11 @@ TRACKS = 30                 # videos waiting for their turn in the club
 UNSAID_SECONDS = 600        # how long one plays when no page said how long it is
 TRACK_SECONDS = 6 * 3600    # and the longest, a live one too
 TRACK_REST = 1.5            # after its end: the pages are a little behind
+REACH = 1.5                 # how far one picks a thing up from, in tiles across and down together
+LAID = 40                   # heaps one member may have lying about
+HEAPS = 300                 # and those members laid down on one map
+AGAIN_SECONDS = 600         # before what was picked up where it lay by itself lies somewhere again
+GROW_SECONDS = 30           # how often that is looked at
 RUG, FLOOR, SURFACE = -10, 0, 5     # the depth of a piece: under all, standing, on a desk
 QUARTERS = 4                # a member and a piece stand by quarters of a tile
 FEET = 1                    # the feet of a member: two quarters by two, the first one from their place (scene.py)
@@ -1221,6 +1247,231 @@ class Furniture:
                 for map_id, changes in self.changes.items() if changes}
 
 
+Heap = collections.namedtuple("Heap", "map key many x y by at")     # by: who laid it down, None for one that lies there by itself
+
+
+class Items:
+    """What members pick up, carry, hold and wear (items.py, in walk.json).
+    `heaps`: what lies about, by its id. `bags`: user id -> thing -> how many.
+    `worn`: user id -> slot (hand, head, face) -> thing, which is then out of
+    the bag. `due`: those that will lie about again, as [thing, when]."""
+
+    def __init__(self, path, kept_in):
+        with open(path, encoding="utf-8") as f:
+            said = json.load(f).get("items")
+        self.on, self.path = bool(said and kept_in), kept_in
+        said = said or {"kinds": {}, "found": {}, "spots": {}, "tall": {}, "stack": 0, "room": 0}
+        self.kinds, self.found, self.tall = said["kinds"], said["found"], said["tall"]
+        self.stack, self.room = said["stack"], said["room"]
+        self.spots = {place: [(map_id, x, y) for map_id, rows in maps.items() for x, y in sorted(tiles_of(rows) or ())]
+                      for place, maps in said["spots"].items()}
+        self.heaps, self.bags, self.worn, self.due, self.next = {}, {}, {}, [], 1
+        if self.on:
+            self.load()
+
+    def load(self):
+        """As the furniture: no file means nobody picked anything up, one that
+        cannot be read stops the server, and a thing there is no more is left
+        out, and forgotten at the next change."""
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                kept = json.load(f)
+        except FileNotFoundError:
+            return
+        number = lambda value: type(value) is int and value > 0
+        left, self.next = 0, int(kept["next"])
+        for heap_id, entry in kept["heaps"].items():
+            heap = Heap(entry["map"], entry["key"], entry["many"], quarter(entry["x"]), quarter(entry["y"]), entry["by"], entry["at"])
+            if heap.x is None or heap.y is None or not number(heap.many):
+                raise ValueError(f"items: {heap_id} is at no place, or is none")
+            if heap.key in self.kinds:
+                self.heaps[heap_id] = heap
+            else:
+                left += 1
+        for user, bag in kept["bags"].items():
+            if not USER_ID.fullmatch(user) or not all(number(many) for many in bag.values()):
+                raise ValueError(f"items: the bag of {user!r} is none")
+            left += sum(1 for key in bag if key not in self.kinds)
+            self.bags[user] = {key: many for key, many in bag.items() if key in self.kinds}
+        for user, worn in kept["worn"].items():
+            left += sum(1 for slot, key in worn.items() if self.kinds.get(key) != slot)
+            self.worn[user] = {slot: key for slot, key in worn.items() if self.kinds.get(key) == slot}
+        self.due = [[key, int(at)] for key, at in kept["due"] if key in self.found]
+        if left:
+            print(f"items: {left} left out, there are no such things any more", flush=True)
+
+    def fits(self, bag, key, many):
+        """How many of those that bag still takes."""
+        if key not in bag and len(bag) >= self.room:
+            return 0
+        return min(many, self.stack - bag.get(key, 0))
+
+    def put_in(self, bag, key, many=1):
+        """Puts them in the bag, or says why not."""
+        if self.fits(bag, key, many) < many:
+            return "stack" if key in bag else "full"
+        bag[key] = bag.get(key, 0) + many
+        return None
+
+    @staticmethod
+    def take_out(bag, key, many=1):
+        bag[key] -= many
+        if not bag[key]:
+            del bag[key]
+
+    def beside(self, map_id, x, y, f, free, heaps):
+        """Where a thing goes when somebody at that place, who looks that way,
+        lays it down: before them, or around them, beside what lies there
+        already. `free` says whether one can stand at a place."""
+        ahead = {0: (0, 1), 1: (-1, 0), 2: (1, 0), 3: (0, -1)}[f]
+        around = [ahead] + [way for way in ((0, 1), (1, 0), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)) if way != ahead]
+        there = [heap for heap in heaps.values() if heap.map == map_id and abs(heap.x - x) <= 2 and abs(heap.y - y) <= 2]
+        for dx, dy in around:
+            # A whole tile, or what they hold would hide it. Aslant that is further than one reaches
+            far = 0.75 if dx and dy else 1
+            place = quarter(x + far * dx), quarter(y + far * dy)
+            if free(*place) and not any(abs(heap.x - place[0]) < 0.5 and abs(heap.y - place[1]) < 0.5 for heap in there):
+                return place
+        return x, y
+
+    def ask(self, user, map_id, x, y, f, message, free):
+        """What a member at that place asks for: (why not, None), or (None,
+        what changes): their bag, what they have on, what lies about, and what
+        to tell of it."""
+        do, now = message.get("do"), int(time.time())
+        bag, worn, heaps, due = dict(self.bags.get(user, {})), dict(self.worn.get(user, {})), dict(self.heaps), self.due
+        told, line = [], None
+        if do == "take":
+            heap_id = message.get("id")
+            heap = heaps.get(heap_id) if isinstance(heap_id, str) else None
+            if heap is None or heap.map != map_id:
+                return "gone", None
+            if abs(heap.x - x) + abs(heap.y - y) > REACH:
+                return "far", None
+            many = self.fits(bag, heap.key, heap.many)
+            if not many:
+                return "stack" if heap.key in bag else "full", None
+            bag[heap.key] = bag.get(heap.key, 0) + many
+            if many == heap.many:
+                del heaps[heap_id]
+            else:
+                heaps[heap_id] = heap._replace(many=heap.many - many)
+            if heap.by is None:
+                due = [*due, [heap.key, now + AGAIN_SECONDS]]
+            told, line = [heap_id], {"do": do, "id": heap_id, "key": heap.key, "many": many, "from": heap.by}
+        elif do == "lay":
+            slot, key, many = message.get("slot"), message.get("key"), message.get("many")
+            if slot is not None:
+                if not isinstance(slot, str) or slot not in worn:
+                    return "unknown", None
+                key, many = worn.pop(slot), 1
+            elif not isinstance(key, str) or type(many) is not int or not 1 <= many <= bag.get(key, 0):
+                return "unknown", None
+            else:
+                self.take_out(bag, key, many)
+            # On those of the same kind they laid down there already
+            heap_id = next((other for other, heap in heaps.items() if heap.by == user and heap.map == map_id and heap.key == key
+                            and abs(heap.x - x) + abs(heap.y - y) <= REACH and heap.many + many <= self.stack), None)
+            if heap_id:
+                heaps[heap_id] = heaps[heap_id]._replace(many=heaps[heap_id].many + many, at=now)
+            else:
+                if sum(1 for heap in heaps.values() if heap.by == user) >= LAID:
+                    return "laid", None
+                if sum(1 for heap in heaps.values() if heap.by and heap.map == map_id) >= HEAPS:
+                    return "crowded", None
+                heap_id = f"h{self.next}"
+                heaps[heap_id] = Heap(map_id, key, many, *self.beside(map_id, x, y, f, free, heaps), user, now)
+            told, line = [heap_id], {"do": do, "id": heap_id, "key": key, "many": many}
+        elif do == "wear":
+            key = message.get("key")
+            if not isinstance(key, str) or key not in bag:
+                return "unknown", None
+            slot = self.kinds[key]
+            before = worn.get(slot)
+            self.take_out(bag, key)
+            worn[slot] = key
+            why = before and self.put_in(bag, before)
+            if why:
+                return why, None
+        elif do == "bare":
+            slot = message.get("slot")
+            if not isinstance(slot, str) or slot not in worn:
+                return "unknown", None
+            why = self.put_in(bag, worn.pop(slot))
+            if why:
+                return why, None
+        else:
+            return "unknown", None
+        return None, {"user": user, "map": map_id, "bag": bag, "worn": worn, "heaps": heaps, "due": due, "told": told, "line": line}
+
+    def keep(self, change):
+        """Writes a change, then makes it: OSError when it could not be
+        written, and nothing changed. What was picked up is in the bag and off
+        the ground in one file: never in both, nor in none."""
+        user = change["user"]
+        bags, worn = ({**every, user: change[name]} if change[name] else {other: had for other, had in every.items() if other != user}
+                      for every, name in ((self.bags, "bag"), (self.worn, "worn")))
+        following = self.next + sum(1 for heap_id in change["heaps"] if heap_id not in self.heaps)
+        self.write(following, change["heaps"], bags, worn, change["due"])
+        if change["line"]:
+            note(self.path.removesuffix(".json") + ".log", {"at": int(time.time()), "by": user, "map": change["map"], **change["line"]})
+        self.heaps, self.bags, self.worn, self.due, self.next = change["heaps"], bags, worn, change["due"], following
+
+    def write(self, following, heaps, bags, worn, due):
+        save(self.path, {"about": "What members of the village carry, and what lies about (live.py)", "next": following,
+                         "heaps": {heap_id: heap._asdict() for heap_id, heap in heaps.items()}, "bags": bags, "worn": worn, "due": due})
+
+    def missing(self):
+        """The things that should lie about by themselves by now, and do not."""
+        now, lie = time.time(), collections.Counter(heap.key for heap in self.heaps.values() if heap.by is None)
+        later = collections.Counter(key for key, at in self.due if at > now)
+        return [key for key, (_, many) in self.found.items() for _ in range(many - lie[key] - later[key])]
+
+    def grow(self, good):
+        """Puts back those that are due, each at a place of its own drawn at
+        random: `good` says whether a tile of a map will do. Their ids; what
+        finds no place waits for the next time."""
+        grown, heaps, now = [], dict(self.heaps), int(time.time())
+        for key in self.missing():
+            spots = self.spots.get(self.found[key][0]) or []
+            for _ in range(60 if spots else 0):
+                map_id, x, y = random.choice(spots)
+                if good(map_id, x, y) and not any(heap.map == map_id and abs(heap.x - x) < 2 and abs(heap.y - y) < 2 for heap in heaps.values()):
+                    heap_id = f"h{self.next}"
+                    heaps[heap_id], self.next = Heap(map_id, key, 1, x, y, None, now), self.next + 1
+                    grown.append(heap_id)
+                    break
+        self.heaps, self.due = heaps, [entry for entry in self.due if entry[1] > now]
+        return grown
+
+    def under(self, map_id, x, y, w, h):
+        """What lies on those tiles."""
+        return [heap_id for heap_id, heap in self.heaps.items() if heap.map == map_id and overlap(heap.x + 0.25, heap.y + 0.25, 0.5, 0.5, x, y, w, h)]
+
+    def aside(self, map_id, heap_ids, back, free):
+        """Those go around that place: a house was built over them."""
+        heaps = {heap_id: heap for heap_id, heap in self.heaps.items() if heap_id not in heap_ids}
+        for heap_id in heap_ids:
+            x, y = self.beside(map_id, *back, 0, free, heaps)
+            heaps[heap_id] = self.heaps[heap_id]._replace(x=x, y=y)
+        self.heaps = heaps
+
+    def entry(self, heap_id):
+        heap = self.heaps[heap_id]
+        return [heap_id, heap.key, heap.many, heap.x, heap.y]
+
+    def lying(self):
+        """All that lies about, map by map."""
+        maps = {}
+        for heap_id, heap in self.heaps.items():
+            maps.setdefault(heap.map, []).append(self.entry(heap_id))
+        return maps
+
+    def of(self, user):
+        """What a member carries, and what they have on."""
+        return {"bag": self.bags.get(user, {}), "on": self.worn.get(user, {})}
+
+
 def walkable(world, map_id, x, y):
     """Whether one can stand at that place: nothing under their feet."""
     known = world.get(map_id)
@@ -1560,6 +1811,8 @@ class Connection:
         self.videos = Budget(12, 0.5)
         self.tracks = Budget(12, 0.5)
         self.tracking = False           # a change of the music they asked for is being made
+        self.carries = Budget(16, 4)
+        self.carrying = False           # a thing is being picked up, laid down or put on
 
     def send(self, message):
         if self.closed:
@@ -1644,6 +1897,10 @@ class Village:
         self.placing = asyncio.Lock()                       # one change of the furniture, the parcels, the houses or the paint at a time
         for map_id in self.furniture.grounds:
             self.lay(map_id)
+        self.items = Items(setting("VILLAGE_WALK"), setting("VILLAGE_ITEMS"))
+        self.carrying = asyncio.Lock()                      # one change of what is carried at a time. Taken after `placing`, never before
+        if self.items.on:
+            self.items.grow(self.good_spot())
         self.origins = {origin.strip().rstrip("/") for origin in setting("VILLAGE_ORIGINS").split(",") if origin.strip()}
         self.path = setting("VILLAGE_PATH")
         self.synapse = setting("VILLAGE_SYNAPSE").rstrip("/")
@@ -1673,7 +1930,7 @@ class Village:
         self.saying = asyncio.Semaphore(SAYING)
         self.handing = asyncio.Semaphore(HANDING)
         self.counts = {"hello": 0, "refused": 0, "lost": 0, "spoken": 0, "made": 0, "links": 0,
-                       "furnished": 0, "claimed": 0, "built": 0, "strokes": 0, "tracks": 0}
+                       "furnished": 0, "claimed": 0, "built": 0, "strokes": 0, "tracks": 0, "taken": 0, "laid": 0}
         self.started = time.time()
         self.wind_music()
 
@@ -1950,6 +2207,8 @@ class Village:
                 if walls:
                     other.send({"t": "painted", "map": map_id, "ground": {}, "walls": {"": rows_of(walls)}})
                 other.send({"t": "houses", "houses": self.houses.told()})
+            if self.items.on:
+                await self.clear_ground(map_id, parcel_id)
         return None
 
     async def raze(self, connection, message):
@@ -2118,7 +2377,136 @@ class Village:
                 for member in list(self.maps[connection.map]):
                     member.send({"t": "says", "map": connection.map, "piece": message["id"], "text": line})
 
+    # --- what one carries ---
+
+    def good_spot(self):
+        """What says whether a thing may lie on a tile by itself: one can walk
+        there, and no piece a member placed since hides it."""
+        reached = {}
+
+        def good(map_id, x, y):
+            if map_id not in self.world:
+                return False
+            if map_id not in reached:
+                reached[map_id] = self.furniture.reach(map_id, self.world[map_id][2])
+            if not reached[map_id].has(x, y):
+                return False
+            for house in self.furniture.standing(map_id):
+                size = self.houses.looks[house["look"]]
+                if overlap(x, y, 1, 1, house["x"], house["y"] + size["h"] - size["tall"], size["w"], size["tall"]):
+                    return False
+            for piece_id in self.furniture.changes.get(map_id, {}):
+                piece = self.furniture.pieces[map_id].get(piece_id)
+                if piece:
+                    size = self.furniture.catalog[piece.key]
+                    wide, high = self.items.tall.get(piece.key, (size["w"], size["h"]))
+                    if overlap(x, y, 1, 1, piece.x + (size["w"] - wide) / 2, piece.y + size["h"] - high, wide, high):
+                        return False
+            return True
+        return good
+
+    def about_items(self, connection, message):
+        n = message.get("n")
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < 1 << 31:
+            return
+        why = None
+        if not self.items.on:
+            why = "off"
+        elif connection.carrying or not connection.carries.take():
+            why = "slow down"
+        if why:
+            return connection.send({"t": "item", "n": n, "error": why})
+        connection.carrying = True
+        self.own(asyncio.ensure_future(self.answer_items(connection, n, message)))
+
+    async def answer_items(self, connection, n, message):
+        try:
+            error = await self.carry(connection, message)
+            connection.send({"t": "item", "n": n, **({"error": error} if error else {})})
+        finally:
+            connection.carrying = False
+
+    async def carry(self, connection, message):
+        """Picks up, lays down, puts on or takes off what a member asks for.
+        What went wrong, or None."""
+        why = await self.kept_out(connection)
+        if why:
+            return why
+        async with self.carrying:
+            # From where they stand: not on a map they left meanwhile
+            map_id, user = connection.map, connection.user
+            if connection.closed or map_id is None or message.get("map") != map_id:
+                return "lost"
+            before = self.items.worn.get(user, {})
+            why, change = self.items.ask(user, map_id, connection.x, connection.y, connection.f, message,
+                                         lambda x, y: walkable(self.world, map_id, x, y))
+            if why:
+                return why
+            try:
+                await asyncio.to_thread(self.items.keep, change)
+            except OSError as error:
+                print(f"items: not kept: {type(error).__name__}: {error}", flush=True)
+                return "not kept"
+            if change["line"]:
+                self.counts["taken" if message["do"] == "take" else "laid"] += 1
+            self.tell_lying(map_id, change["told"])
+            # They may have come back on another connection meanwhile
+            mine = self.members.get(user)
+            if mine:
+                mine.send({"t": "bag", **self.items.of(user)})
+                if self.items.worn.get(user, {}) != before:
+                    self.tell_others(mine, {"t": "wears", "id": user, "on": self.items.worn.get(user, {})})
+        return None
+
+    def tell_lying(self, map_id, heap_ids):
+        """Everyone is told what became of those."""
+        if not heap_ids:
+            return
+        put = [self.items.entry(heap_id) for heap_id in heap_ids if heap_id in self.items.heaps]
+        gone = [heap_id for heap_id in heap_ids if heap_id not in self.items.heaps]
+        for other in list(self.members.values()):
+            other.send({"t": "lying", "map": map_id, "put": put, "gone": gone})
+
+    async def keep_items(self):
+        """Writes what changed by itself. Not written, it is no harm: it is
+        done again at the next start."""
+        items = self.items
+        try:
+            await asyncio.to_thread(items.write, items.next, items.heaps, items.bags, items.worn, items.due)
+        except OSError as error:
+            print(f"items: not kept: {type(error).__name__}: {error}", flush=True)
+
+    async def grow(self):
+        """Now and then, what was picked up lies somewhere again."""
+        while True:
+            if self.items.missing():
+                async with self.carrying:
+                    grown = self.items.grow(self.good_spot())
+                    if grown:
+                        await self.keep_items()
+                        for map_id in {self.items.heaps[heap_id].map for heap_id in grown}:
+                            self.tell_lying(map_id, [heap_id for heap_id in grown if self.items.heaps[heap_id].map == map_id])
+            await asyncio.sleep(GROW_SECONDS)
+
+    async def clear_ground(self, map_id, parcel_id):
+        """What lay where a house was just built, or behind it, where nobody
+        would see it, is before its door."""
+        house = self.houses.built[parcel_id]
+        size = self.houses.looks[house["look"]]
+        async with self.carrying:
+            under = self.items.under(map_id, house["x"], house["y"] + size["h"] - size["tall"], size["w"], size["tall"])
+            if under:
+                self.items.aside(map_id, under, self.houses.tile(house, "back"), lambda x, y: walkable(self.world, map_id, x, y))
+                await self.keep_items()
+                self.tell_lying(map_id, under)
+
     # --- who stands where ---
+
+    def seen(self, member):
+        """What those who did not see a member yet are told of them: where
+        they are, and what they have on."""
+        worn = self.items.worn.get(member.user)
+        return {**self.where(member), **({"w": worn} if worn else {})}
 
     @staticmethod
     def where(member):
@@ -2153,11 +2541,11 @@ class Village:
         self.leave(connection)
         connection.map, connection.x, connection.y, connection.f = map_id, x, y, f
         self.maps[map_id].add(connection)
-        self.tell_others(connection, {"t": "join", **self.where(connection)})
+        self.tell_others(connection, {"t": "join", **self.seen(connection)})
         return True
 
     def here(self, connection, echo=None):
-        connection.send({"t": "here", "map": connection.map, "players": [self.where(other) for other in self.others(connection)],
+        connection.send({"t": "here", "map": connection.map, "players": [self.seen(other) for other in self.others(connection)],
             **(echo or {})})
 
     def lost(self, connection, echo=None):
@@ -2414,7 +2802,8 @@ class Village:
                          "parcels": self.parcels.told() if self.parcels.known else None,
                          "houses": self.houses.told() if self.houses.parcels else None,
                          "paint": self.paint.told() if self.paint.on else None,
-                         "music": self.music.told() if self.music.map else None})
+                         "music": self.music.told() if self.music.map else None,
+                         "items": {"lying": self.items.lying(), **self.items.of(user)} if self.items.on else None})
         self.arrive(connection, message)
         if self.space.on:
             self.own(asyncio.ensure_future(self.tell_manager(connection)))
@@ -2497,6 +2886,8 @@ class Village:
                 self.about_video(connection, message)
             elif kind == "music":
                 self.about_music(connection, message)
+            elif kind == "item":
+                self.about_items(connection, message)
             # Anything else is from a page of another version than this server's: let be
 
     async def serve(self, reader, writer):
@@ -2567,11 +2958,11 @@ class Village:
             return plain("200 OK", json.dumps(self.health()).encode(), "application/json")
         if path != self.path:
             return plain("404 Not Found")
-        # The furniture, which parcels are taken, the houses and what was
-        # painted, for a page that has no connection: a guest's
+        # The furniture, which parcels are taken, the houses, what was painted
+        # and what lies about, for a page that has no connection: a guest's
         if query == "furniture" and self.furniture.on and "upgrade" not in headers:
             return plain("200 OK", json.dumps({"maps": self.furniture.told(), "taken": sorted(self.parcels.whose),
-                                               "houses": self.houses.told(), "paint": self.paint.told()},
+                                               "houses": self.houses.told(), "paint": self.paint.told(), "lying": self.items.lying()},
                                               separators=(",", ":")).encode(), "application/json")
         # What plays in the club, for a guest who walks in there
         if query == "music" and self.music.map and "upgrade" not in headers:
@@ -2597,7 +2988,7 @@ class Village:
                 "sounds": len(self.kept), "videos": len(self.videos.kept), "changed": sum(len(changes) for changes in self.furniture.changes.values()),
                 "parcels": len(self.parcels.known), "owned": len(self.parcels.whose), "houses": len(self.houses.built),
                 "music": len(self.music.next) + bool(self.music.now),
-                "painted": self.paint.count, **self.counts}
+                "painted": self.paint.count, "lying": len(self.items.heaps), "bags": len(self.items.bags), **self.counts}
 
     async def watch(self):
         """Pings every page, and drops those that no longer answer."""
@@ -2622,6 +3013,8 @@ async def main():
     for name in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(name, stop.set)
     watch = asyncio.ensure_future(village.watch())
+    if village.items.on:
+        village.own(asyncio.ensure_future(village.grow()))
     print(f"village live {village.id or '(no id)'}: {len(village.world)} maps, {len(village.rooms)} rooms, "
           f"speech {'on' if village.speech else 'off'}, "
           f"links {'on' if village.space.on else 'off'} ({len(village.links)} kept), "
@@ -2630,6 +3023,7 @@ async def main():
           f"parcels {len(village.parcels.known)} ({len(village.parcels.whose)} claimed), houses {len(village.houses.built)}, "
           f"paint {'on' if village.paint.on else 'off'} ({village.paint.count} tiles), "
           f"music {'on map ' + village.music.map if village.music.map else 'off'}, "
+          f"items {'on' if village.items.on else 'off'} ({len(village.items.heaps)} lying about, {len(village.items.bags)} bags), "
           f"for {sorted(village.origins)}, on {host}:{port}", flush=True)
     if village.space.on:
         village.own(asyncio.ensure_future(village.first_look()))

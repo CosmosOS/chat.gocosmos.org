@@ -91,7 +91,7 @@ strong, b {
 }
 
 /* Logs around a sheet of paper: what opens over the map */
-.village-place, .village-build, .village-music {
+.village-place, .village-build, .village-bag, .village-music {
     border: 12px solid var(--wood);
     border-image: url("gui/frame.png") 16 fill / 16px;
     background: var(--paper-low) padding-box;
@@ -355,13 +355,16 @@ button:focus-visible, .village-canvas:focus-visible {
     color: var(--ink-dim);
 }
 
-/* Build mode. The way in is under the name of the place, on the left: the
-   card of a house comes on the right */
-.village-build-open {
+/* The ways into build mode and into the bag, under the name of the place, on
+   the left: the card of a house comes on the right */
+.village-ways {
     position: absolute;
     z-index: 5;
     top: 76px;
     left: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
 }
 
 .village-build {
@@ -490,6 +493,113 @@ button:focus-visible, .village-canvas:focus-visible {
     text-align: center;
 }
 
+/* The bag, where build mode is: the one closes the other */
+.village-bag {
+    position: absolute;
+    z-index: 5;
+    top: 76px;
+    right: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 292px;
+    max-height: calc(100% - 92px);
+    padding: 2px 4px 4px;
+    overflow-y: auto;
+}
+
+.village-bag > * {
+    flex: none;
+}
+
+.village-bag header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* What one has on, over what is in the bag: places as large in both */
+.village-bag-on, .village-bag-things {
+    display: grid;
+    grid-template-columns: repeat(5, 48px);
+    justify-content: space-between;
+    gap: 4px 0;
+}
+
+.village-bag-on {
+    margin-bottom: 16px;
+}
+
+.village-bag-place {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 48px;
+    height: 48px;
+    min-height: 0;
+    padding: 0;
+    border: 6px solid var(--wood);
+    border-image: url("gui/slot.png") 8 fill / 8px;
+    background: var(--paper-low) padding-box;
+}
+
+button.village-bag-place:hover, button.village-bag-place[aria-pressed="true"] {
+    padding: 0;
+    border-image-source: url("gui/card.png");
+}
+
+/* The one chosen */
+button.village-bag-place[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 100px rgba(218, 164, 99, 0.55);
+}
+
+.village-bag-place canvas {
+    position: relative;
+    image-rendering: pixelated;
+}
+
+/* How many, on the corner of the picture */
+.village-bag-place b {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    padding: 0 2px;
+    background: var(--ink);
+    color: var(--glass-text);
+    line-height: 14px;
+}
+
+/* What the place is for, under it */
+.village-bag-place[data-label]::after {
+    content: attr(data-label);
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    margin-top: 6px;
+    color: var(--ink-dim);
+    transform: translateX(-50%);
+}
+
+.village-bag-do {
+    display: flex;
+    gap: 4px;
+    min-height: 32px;
+}
+
+.village-bag-do button {
+    white-space: nowrap;
+}
+
+/* A line, whatever it says: the panel does not grow for it */
+.village-bag-note {
+    min-height: 16px;
+    margin: 0;
+    color: var(--ink-wrong);
+}
+
 /* The music of the club, where the card of a house is outside. While one
    builds it stands beside the panel */
 .village-music {
@@ -504,7 +614,7 @@ button:focus-visible, .village-canvas:focus-visible {
     max-height: calc(100% - 92px);
 }
 
-.village-window[data-building] .village-music {
+.village-window:is([data-building], [data-bag]) .village-music {
     right: 316px;
 }
 
@@ -754,28 +864,41 @@ button:focus-visible, .village-canvas:focus-visible {
         grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
     }
 
-    .village-window[data-building] .village-chat-composer {
+    .village-bag {
+        top: auto;
+        right: 8px;
+        bottom: 8px;
+        left: 8px;
+        width: auto;
+        max-height: 50%;
+    }
+
+    .village-bag-on, .village-bag-things {
+        grid-template-columns: repeat(auto-fill, 48px);
+    }
+
+    .village-window:is([data-building], [data-bag]) .village-chat-composer {
         visibility: hidden;
     }
 
-    /* Beside the way into build mode, and above the panel once it is open */
-    .village-music, .village-window[data-building] .village-music {
+    /* Beside the ways into build mode and the bag, and above the panel once one is open */
+    .village-music, .village-window:is([data-building], [data-bag]) .village-music {
         right: 8px;
         max-height: calc(100% - 84px);
     }
 
-    /* Under the way into build mode, which is on the left */
+    /* Under those two, which are on the left */
     .village-hand {
-        top: 118px;
+        top: 154px;
     }
 
     .village-object button {
         min-height: 38px;
     }
 
-    /* The way into build mode is above it */
+    /* They are above it */
     .village-place {
-        top: 118px;
+        top: 154px;
     }
 }
 

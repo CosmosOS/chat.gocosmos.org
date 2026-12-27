@@ -16,6 +16,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { isPlace } from "./bases.js";
+import { onOf } from "./items.js";
 import { openId, profile, shownName } from "./account.js";
 
 // Before the second try, the third... and then the last one, again and again
@@ -43,9 +44,9 @@ const whole = (value) => Number.isInteger(value);
  *   address   the server's, ws: or wss:
  *   start     { map, x, y, f }: where the player stands now
  *   on        what the page is told, each optional:
- *               welcome({ you, rooms, speech, furniture, parcels, houses, paint, music })   the server knows the member
- *               people([{ userId, name, avatarUrl, x, y, facing, seat }])   who else is on the map, at each
- *                                  change. seat: [piece, place] for one who sits, else null
+ *               welcome({ you, rooms, speech, furniture, parcels, houses, paint, music, items })   the server knows the member
+ *               people([{ userId, name, avatarUrl, x, y, facing, seat, worn }])   who else is on the map, at each
+ *                                  change. seat: [piece, place] for one who sits, else null. worn: { slot: thing }
  *               here(mapId)        the server has the member on that map
  *               said(userId)       someone on the map just wrote in its room
  *               rooms(rooms)       a manager linked a room to a map: the whole list again
@@ -58,10 +59,12 @@ const whole = (value) => Number.isInteger(value);
  *               used(userId, piece)   someone on the map does something with that piece of furniture
  *               says(map, piece, text)    what that piece answers, to everyone there
  *               music(music)       what plays in the club changed: { map, now, next }
+ *               lying(change)      something was picked up or laid down: { map, put, gone }
+ *               bag(mine)          what the player carries now, and has on: { bag, on }
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
  * Returns { at(map, x, y, f), said(), speak(who, text), choices(), link(map, room), furnish(question),
- * claim(parcel), free(parcel), build(house), raze(parcel), paint(stroke), sit(map, piece, place), use(map, piece), video(id), music(change), lasts(k, seconds), stop(), has(id), face(id), called(id),
+ * claim(parcel), free(parcel), build(house), raze(parcel), paint(stroke), sit(map, piece, place), use(map, piece), video(id), music(change), lasts(k, seconds), item(change), stop(), has(id), face(id), called(id),
  * name(id), rest(), wake(), state, info }.
  */
 export function goLive(session, { address, start, on = {} }) {
@@ -224,6 +227,8 @@ export function goLive(session, { address, start, on = {} }) {
             userId: player.id, name: entry.name, avatarUrl: entry.avatarUrl,
             x: player.x, y: player.y, facing: whole(player.f) ? player.f : 0, buildingId: null,
             seat: typeof piece === "string" && whole(place) ? [piece, place] : null,
+            // Said when they come, and when it changes: not at each step
+            worn: player.t === "move" ? people.get(player.id)?.worn ?? {} : onOf(player.w),
         });
         changed();
     }
@@ -268,6 +273,8 @@ export function goLive(session, { address, start, on = {} }) {
                 paint: message.paint && typeof message.paint === "object" ? message.paint : null,
                 // What plays in the club, and since when. Null where there is none
                 music: message.music && typeof message.music === "object" ? message.music : null,
+                // What lies about, what the member carries and has on. Null where nobody carries anything
+                items: message.items && typeof message.items === "object" ? message.items : null,
             };
             on.welcome?.(info);
             break;
@@ -339,6 +346,18 @@ export function goLive(session, { address, start, on = {} }) {
             if (whole(message.n)) answered(message.n, message);
             else if (info && message.music && typeof message.music === "object") on.music?.(info.music = message.music);
             break;
+        case "lying":
+            on.lying?.(message);
+            break;
+        case "bag":
+            on.bag?.(message);
+            break;
+        case "wears":
+            if (!people.has(message.id)) break;
+            people.get(message.id).worn = onOf(message.on);
+            changed();
+            break;
+        case "item":
         case "claim":
         case "free":
         case "build":
@@ -510,6 +529,8 @@ export function goLive(session, { address, start, on = {} }) {
         music: (change) => question({ t: "music", ...change }),
         /** How long what plays there is, in whole seconds, 0 for a live one: the server cannot know. */
         lasts: (k, seconds) => send({ t: "music", do: "length", k, seconds }),
+        /** Picks something up, lays it down, puts it on or away: { map, do, ... } as live.py takes it, a promise of {} or of { error }. */
+        item: (change) => question({ t: "item", ...change }),
         rest,
         wake,
         stop() {

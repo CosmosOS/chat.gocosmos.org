@@ -80,7 +80,7 @@ import tempfile
 COMMIT = "fe3d137dc421d69f2f718712e92340b6c0f0cbf5"   # 11 December 2026
 HERE = pathlib.Path(__file__).resolve().parent
 
-# scene.py, quarter.py, houses.py, sayings.py, the forest's and gui.py, by their path: run with `python3 -I`, this directory is not searched
+# scene.py, quarter.py, houses.py, sayings.py, items.py, the forest's and gui.py, by their path: run with `python3 -I`, this directory is not searched
 def _beside(name):
     spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -90,7 +90,7 @@ def _beside(name):
 
 scene, quarter, houses = _beside("scene"), _beside("quarter"), _beside("houses")
 forest, forest_pictures = _beside("forest"), _beside("forest_pictures")
-sayings, gui = _beside("sayings"), _beside("gui")
+sayings, gui, items = _beside("sayings"), _beside("gui"), _beside("items")
 
 ENGINE = "Valour/Client/Components/Windows/Villages/VillageWindowComponent.razor.js"
 MODULES = "Valour/Client/wwwroot/ts"
@@ -413,6 +413,22 @@ RULES = {
     "what the others say on a seat, too": (
         r"return \{ x: remote\.renderX, y: remote\.renderY \};",
         "return seatedAt(remote.userId, state.currentMapId, remote.renderX, remote.renderY);", 1),
+    # Nobody carries anything in Valour's village. What lies about, and what a
+    # member holds and wears, is the page's to draw (web/items.js)
+    "the engine asks the page's script for what one carries": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { drawWorn, layThings } from "../items.js";\n', 1),
+    # drawWorldSorted: what lies about is drawn among what stands, a moment
+    # before whoever stands on it
+    "what lies about is drawn among the rest": (
+        r"(?P<sorted>    drawables\.sort\(\(a, b\) => a\.sort - b\.sort\);\n)",
+        "    layThings(drawables, ctx, state.currentMapId, px, state.renderCameraX, state.renderCameraY,\n"
+        "        state.viewportWidth, state.viewportHeight, player);\n"
+        r"\g<sorted>", 1),
+    # drawCharacter: over their token, and under their name
+    "what a member has on is drawn on them": (
+        r"(?P<ring>    ctx\.stroke\(\);\n\n)(?P<name>    drawCharacterName\(ctx, state, px, centerX, centerY \+ radius, character\);\n)",
+        r"\g<ring>    drawWorn(ctx, character.userId, px, centerX, centerY);\n\n\g<name>", 1),
     # Valour's village goes by whole tiles. Here a member walks, and a piece is
     # placed, by quarters of a tile, and a piece blocks its base alone
     # (scene.py, BASES): the page's to say (web/bases.js). What has no base, a
@@ -813,6 +829,13 @@ def forest_refused(manifest, places, taken):
     return ""
 
 
+def forest_cells(places):
+    """The cells of the atlas the pictures of the forest are drawn from."""
+    counts = {item["key"]: item["count"] for item in forest_pictures.PICTURES}
+    return {cell for key, (x, y) in places.items() for cell in
+            frame_cells({"x": x, "y": y, "count": counts.get(key, 1), "step": forest_pictures.SIZE[key][0] + 1}, *forest_pictures.SIZE[key])}
+
+
 def sway_refused(manifest, key, said):
     """Why a picture cannot lean as SWAYING says, or nothing."""
     definition = next((d for d in manifest["definitions"] if d.get("Key") == key), None)
@@ -946,6 +969,7 @@ def main():
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
                           ("paint.js", {"paintAreas", "paintFits"}), ("forest.js", {"drawFloor", "inThicket", "standing"}),
                           ("bases.js", {"basesAt", "basesOf", "blockedBy", "depthOf", "feetAt", "heldAt", "holdersOf", "pieceFits", "tileAt"}),
+                          ("items.js", {"drawWorn", "layThings"}),
                           ("stride.js", {"isFar", "stepFrom", "stepMs", "wayOfFinger", "wayOfKeys"})):
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
@@ -982,6 +1006,15 @@ def main():
         check(not reason, "the pictures of the forest are in the atlas, where nothing else is drawn from", reason or len(forest_pictures.SIZE))
         if reason:
             note.pop("forest", None)
+    # What members carry: on the second half too. It is no part of the
+    # manifest, whose definitions are what stands: the scene says where it is
+    wrong = items.refused()
+    if art and not wrong:
+        tile = manifest["tileSize"]
+        wrong = items.refused(note.get("items", {}), valours | forest_cells(note.get("forest") or {}),
+                              manifest["atlas"]["width"] // tile, manifest["atlas"]["height"] // tile)
+    check(not wrong, "what members carry has its pictures, where nothing else is drawn from", "; ".join(wrong[:4]) or len(items.KINDS))
+    things = note.get("items") if art and not wrong else None
     manifest["definitions"] += forest_pictures.definitions(note.get("forest") or {})
     # Pieces that stand on less ground: before anything reads the manifest, so
     # that the engine, the page and the live server are all told the same
@@ -1138,6 +1171,8 @@ def main():
         # Not the engine's either: the houses members may build, and the room
         # inside (web/houses.js)
         built["houses"] = lodging
+        # Nor what members carry (web/items.js)
+        built["items"] = items.drawn(things)
         files["scene.json"] = json.dumps(built, separators=(",", ":"))
 
         # What the live server holds members to (live.py). Where the engine
@@ -1185,6 +1220,13 @@ def main():
         apart += sorted(styles - set(walk["paint"]["walls"]))
         check(walk["paint"]["grounds"] and walk["paint"]["walls"] and not apart, "the page and the server know the same grounds and walls",
               ", ".join(apart) or f"{len(walk['paint']['grounds'])} and {len(walk['paint']['walls'])}")
+        # What members carry, and where it lies about by itself: each place
+        # has room for all of its own, many times over
+        walk["items"] = items.walk(built, scene.Tileset(manifest), plan["village"], lambda map_id, x, y: not stand(map_id, {"x": x, "y": y}))
+        room = {place: sum(sum(rows[2::3]) for rows in maps.values()) for place, maps in walk["items"]["spots"].items()}
+        lie = {place: sum(many for found, many in walk["items"]["found"].values() if found == place) for place in room}
+        check(all(room[place] >= 5 * lie[place] for place in room), "there is ground for what lies about by itself",
+              ", ".join(f"{lie[place]} on the {room[place]} tiles of the {place}" for place in room))
         files["walk.json"] = json.dumps(walk, separators=(",", ":"))
         # rooms.json: the Matrix room said on each map. Its maps are this
         # world's: a newer world with other ids must not open the wrong room

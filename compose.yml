@@ -144,8 +144,9 @@ services:
     # the village until the pages come back, which they do by themselves:
     # all it keeps is which room managers linked to which map, what members
     # changed of the furniture, whose the parcels are, the houses on them,
-    # what is painted and what plays in the club, in its volume. The lines
-    # it has said aloud are made by village-speech below
+    # what is painted, what plays in the club, what members carry and what
+    # lies about, in its volume. The lines it has said aloud are made by
+    # village-speech below
     profiles: [village]
     build:
       context: ./village

@@ -39,7 +39,10 @@
 
         <!-- Build mode, for a member: palette.js fills it. Each tool is
              named as the engine names it -->
-        <button type="button" id="village-build-open" class="village-build-open" aria-controls="village-build" aria-expanded="false" hidden>Build</button>
+        <div class="village-ways">
+            <button type="button" id="village-build-open" aria-controls="village-build" aria-expanded="false" hidden>Build</button>
+            <button type="button" id="village-bag-open" aria-controls="village-bag" aria-expanded="false" aria-keyshortcuts="I" title="What you carry (I)" hidden>Bag</button>
+        </div>
         <aside id="village-build" class="village-build" aria-label="Build" hidden>
             <header>
                 <strong>Build</strong>
@@ -60,6 +63,23 @@
                 <input id="village-build-search" type="search" autocomplete="off" placeholder="Search" aria-label="Search the furniture">
             </div>
             <div id="village-build-items" class="village-build-items" role="group" aria-label="Furniture"></div>
+        </aside>
+
+        <!-- What a member carries, and has on: bag.js fills it -->
+        <aside id="village-bag" class="village-bag" aria-label="Bag" hidden>
+            <header>
+                <strong>Bag</strong>
+                <button type="button" id="village-bag-close" class="village-quiet">Close</button>
+            </header>
+            <div id="village-bag-on" class="village-bag-on" role="group" aria-label="On you"></div>
+            <div id="village-bag-things" class="village-bag-things" role="group" aria-label="In the bag"></div>
+            <strong id="village-bag-name" class="village-bag-name"></strong>
+            <div class="village-bag-do">
+                <button type="button" id="village-bag-use" class="village-main" hidden>Hold</button>
+                <button type="button" id="village-bag-lay" hidden>Lay down</button>
+                <button type="button" id="village-bag-every" hidden>Lay all down</button>
+            </div>
+            <p id="village-bag-note" class="village-bag-note" role="status"></p>
         </aside>
 
         <!-- What one can do with the piece of furniture one clicked on, beside
