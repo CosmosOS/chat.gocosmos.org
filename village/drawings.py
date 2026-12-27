@@ -76,18 +76,6 @@ DRAWINGS = {
         ...kccek.kck
         ....kkk..kkk
     """),
-    "pine-cone": ({"b": "8a5a34", "h": "c08a52", "d": "5e3a2c"}, """
-        ...kk....
-        ..khbk...
-        .khbhbk..
-        .kbhbdk..
-        khbhbhbk.
-        kbhbhbdk.
-        khbhbhdk.
-        kbhbdbdk.
-        .kbdbdk..
-        ..kkkk...
-    """),
     "stick": ({"b": "9a6a42", "h": "c9965c", "d": "6d4632", "g": "6cc04a"}, """
         ......kk.
         .....kbk.
@@ -130,19 +118,6 @@ DRAWINGS = {
         kbbwbkkbbwbk
         .kkkk..kkkk.
     """),
-    "skull": ({"w": "f6efe0", "s": "cdc0ae"}, """
-        ..kkkkkkk..
-        .kwwwwwwsk.
-        kwwwwwwwwsk
-        kwwwwwwwwsk
-        kwkkwwwkksk
-        kwkkwwwkksk
-        kwwwwkwwwsk
-        .kswwwwwsk.
-        ..kwkwkwk..
-        ..kwkwksk..
-        ...kkkkk...
-    """),
     "flower.pink": ({"p": "f28fb8", "d": "cf5f95", "y": "ffd24a", "g": "4fae4a"}, """
         ...kkk...
         .kkpppkk.
@@ -171,18 +146,6 @@ DRAWINGS = {
         .kooookodk.
         .kkodkddkk.
         ...kkkkk...
-    """),
-    "can": ({"r": "e2453c", "d": "a82c3c"}, """
-        .kkkkk.
-        kstkstk
-        ktssstk
-        krrrrdk
-        krwwrdk
-        krrwwdk
-        krrrrdk
-        krrrddk
-        ksssttk
-        .kkkkk.
     """),
     "shovel": ({"s": "c3c9dc", "b": "9a6a42", "r": "d8433f", "h": "f4f6ff", "d": "8d93b3"}, """
         .......kkkk..
@@ -224,21 +187,6 @@ DRAWINGS = {
         kggggkkkgkkgkk.
         .kddk..kgkkgk..
         ..kk...kkkkkk..
-    """),
-    "candy-cane": ({"r": "e2453c"}, """
-        ..kkkkk.
-        .kwwrrwk
-        krrkkkwk
-        kwwk.krk
-        kwrk.kkk
-        krrk....
-        krwk....
-        kwwk....
-        kwrk....
-        krrk....
-        krwk....
-        kwwk....
-        .kk.....
     """),
     "coffee": ({"b": "7a4526"}, """
         ....w..w...
@@ -292,52 +240,6 @@ DRAWINGS = {
         .ksssssssk
         ..kkkkkkk.
     """),
-    "teapot": ({"t": "3f9a9a", "h": "86d2c8", "d": "2b6f7c", "o": "f0b83c"}, """
-        ......kk......
-        .....kook.....
-        ...kkkkkkkk...
-        kkkhhttttdk.kk
-        ktkhttttttkkhk
-        k.khtttttttthk
-        k.kttwwwtttdk.
-        ktkttttttttkk.
-        kkkdtttttdk...
-        ...kddddddk...
-        ....kkkkkk....
-    """),
-    "robot": ({"r": "e2453c", "h": "ff9a80", "d": "a82c3c", "b": "37b6e6", "y": "ffd24a"}, """
-        .....r.....
-        .....k.....
-        ..kkkkkkk..
-        ..kwssstk..
-        ..ksbsbsk..
-        ..ksssstk..
-        ...kkkkk...
-        .kkrrrrrkk.
-        kskrhrrdksk
-        kskryyrdksk
-        kkkrrrrdkkk
-        ..kkkkkkk..
-        ..kstkstk..
-        ..kkk.kkk..
-    """),
-    "doll": ({"r": "d9542f", "f": "f7cfa8", "m": "c2243c", "b": "4a7fd0"}, """
-        ...kkkkk...
-        .kkrrrrrkk.
-        krkrrrrrkrk
-        krkfkfkfkrk
-        .kkfffffkk.
-        ...kfmfk...
-        ..kkkkkkk..
-        .kbbbwbbbk.
-        kfkbbwbbkfk
-        kkkbbbbbkkk
-        ..kbbbbbk..
-        .kbbbbbbbk.
-        .kkkkkkkkk.
-        ..kfk.kfk..
-        ..kkk.kkk..
-    """),
     "cap.red": ({"r": "e8413c", "h": "ff8a75", "d": "b02a3c", "v": "f3efe6", "n": "c9c3cf"}, CAP),
     "cap.blue": ({"r": "3f86e0", "h": "8cc4ff", "d": "2c5bb4", "v": "f3efe6", "n": "c9c3cf"}, CAP),
     "beanie": ({"b": "3f8f9a", "h": "7cc6c4", "d": "2c6a7c", "c": "f0a63c", "o": "c9762c", "p": "fff3d6", "q": "e0c9a4"}, """
@@ -355,19 +257,6 @@ DRAWINGS = {
         .kkcocococokk.
         ...kkkkkkkk...
     """),
-    "cap.dino": ({"g": "5fb04a", "h": "9ad86a", "d": "3a7d44", "y": "ffd75e"}, """
-        ........k..k....
-        ....kkkkykkyk...
-        ...kkggghyhhykk.
-        ..kgwwwgggghhkyk
-        ..kgwkwwgggghkk.
-        .kggwkwwggggggyk
-        kkggwwgggggggkk.
-        khhgggggggggdk..
-        kggggggddddddk..
-        .kwkwkwddkkkk...
-        ..kkkkkkk.......
-    """),
     "hat.detective": ({"b": "a9683f", "h": "d3925c", "d": "7c4636", "o": "3f3550", "y": "f0b83c"}, """
         ....kkkk.kkk....
         ...kbhhbkbbbk...
@@ -380,19 +269,6 @@ DRAWINGS = {
         .kbbbbbbbbbbbdk.
         ..kkkddddddkkk..
         .....kkkkkk.....
-    """),
-    "hat.top": ({"k": "23233a", "g": "4a4a6c", "h": "8484ac", "d": "36365a", "r": "d8433f", "e": "a02c3c"}, """
-        ...kkkkkkkkkk...
-        ..kghhggggggdk..
-        ..kghggggggddk..
-        ..kghggggggddk..
-        ..kghggggggddk..
-        ..kghggggggddk..
-        ..krrrrrrrreek..
-        kkkrrrrrrrreekkk
-        kghhgggggggggddk
-        .kkghgggggggdkk.
-        ...kkkkkkkkkk...
     """),
     "hat.chef": ({}, """
         ....kkk.kkk.....
@@ -408,55 +284,111 @@ DRAWINGS = {
         ...ksssssssk....
         ....kkkkkkk.....
     """),
-    "hat.party": ({"r": "ef4f6a", "e": "b9305a", "y": "ffd24a", "b": "4fb4f0"}, """
-        .....yb.....
-        ....byyb....
-        .....by.....
-        .....kk.....
-        ....krrk....
-        ....kyrk....
-        ...kryyek...
-        ...krryyk...
-        ..kyrrryek..
-        ..kyyrrrek..
-        .krryyrrryk.
-        .krrryyreyk.
-        krrrrryyrrek
-        .kkrrrryykk.
-        ...kkkkkk...
-    """),
     "glasses": ({"l": "bfe6ff"}, GLASSES),
     "glasses.red": ({"k": "d42a44", "l": "bfe6ff"}, GLASSES),
-    "monocle": ({"g": "f0b83c", "e": "a8642a", "l": "bfe6ff"}, """
-        .ggg...
-        gwwlg..
-        gwllg..
-        glllg..
-        .gggee.
-        .....g.
-        ......e
-        ......g
-        .....e.
-        ....g..
+    # What one makes, catches and fills
+    "rod": ({"b": "9a6a42", "h": "d9a866", "d": "6d4632", "c": "f3e6cf", "r": "e2453c", "l": "eef2ff"}, """
+        ............kkk.
+        ...........khhk.
+        ..........khkkl.
+        .........khk..l.
+        ........khk...l.
+        .......kbk....l.
+        ......kbk.....l.
+        .....kbk......l.
+        ....kbk.......l.
+        ..kkbk........l.
+        .kstbk.......krk
+        .ktskk.......kwk
+        kcck..........k.
+        kcck............
+        .kk.............
     """),
-    "moustache": ({"b": "8a4a26", "h": "c07a44"}, """
-        kk.........kk
-        kbk.kkkkk.kbk
-        kbbkhhkhhkbbk
-        .kbbbbkbbbbk.
-        ..kkkk.kkkk..
+    "fish.raw": ({"b": "3f7fb8", "h": "8cc9ea", "d": "2c5b92", "s": "dbeaf5", "t": "a9c4dc"}, """
+        .....kkkkk.....
+        kk..kddbbbkk...
+        kbkkdbhhhbbbkk.
+        kdbkbhhhhhbkwbk
+        .kddshhhhhbkkbk
+        kdbksssssstbbtk
+        kbkktssssssttk.
+        kk..kttssttkk..
+        .....kkkkkk....
     """),
-    "beard": ({"b": "c9762c", "h": "f0a650", "d": "94502a"}, """
-        kk..........kk
-        kbk........kbk
-        khbkkkkkkkkbbk
-        khbbhbbhbbbbdk
-        kbhbbkkkkbbbdk
-        .khbbbbbbbbdk.
-        ..kbhbbhbdbk..
-        ...kbbbbdbk...
-        ....kkbdkk....
-        ......kk......
+    "fish.grilled": ({"b": "b56a34", "h": "e09a52", "d": "7d4326", "s": "f0b870", "t": "c98246", "m": "5a2f22"}, """
+        .....kkkkk.....
+        kk..kdmbbmkk...
+        kbkkdbmhhbmbkk.
+        kdbkbmhhmhbkwbk
+        .kddsmhhmhbkkbk
+        kdbkssmssmtbbtk
+        kbkktsmssmsttk.
+        kk..kttmstmkk..
+        .....kkkkkk....
+    """),
+    "bucket.full": ({"r": "e2453c", "h": "ff9a80", "d": "a82c3c", "b": "4aa8e8", "c": "a8e2ff"}, """
+        ...kkkkkk...
+        ..kt....tk..
+        .kt......tk.
+        .ktkkkkkktk.
+        kkcbbcbbbbkk
+        kbbbcccbbbbk
+        kkkkkkkkkkkk
+        .krhrrrrrdk.
+        .krhrrrrrdk.
+        .krhrrrrddk.
+        ..krrrrrdk..
+        ..krrrrddk..
+        ...kkkkkk...
+    """),
+    # --- on the ground, of what one did there -----------------------------
+    "hole": ({"a": "5b3f34", "b": "432d2b", "e": "8a5f42", "h": "b58659"}, """
+        ....hhhhhh....
+        ..hheeeeeehh..
+        .heeaaaaaaeeh.
+        heaabbbbbbaaeh
+        heabbbbbbbbaeh
+        eeaabbbbbbaaee
+        .eeeaaaaaaeee.
+        ..eeeeeeeeee..
+    """),
+    "sprout": ({"g": "5fb04a", "h": "9ad86a", "d": "3a7d44", "e": "a97a4f", "f": "8a5f42", "l": "c79a68"}, """
+        ..kk...kk..
+        .khgk.khgk.
+        .kggdkdggk.
+        ..kkdgdkk..
+        ....kgk....
+        ..llegell..
+        .leeeeeeel.
+        lefeeefeeee
+        .eeffeeffe.
+    """),
+    "sprout.wet": ({"g": "5fb04a", "h": "9ad86a", "d": "3a7d44", "e": "6b4a3a", "f": "523730", "l": "86604a", "b": "6fc3f2", "p": "ffd24a"}, """
+        .....k.....
+        ....kpk....
+        ...kgpgk...
+        ...kgggk...
+        .kk.kdk.kk.
+        khgkkgkkhgk
+        kggdkgkdggk
+        .kkdgggdkk.
+        ...kkgkk...
+        ..lbegell..
+        .leeeeeebl.
+        lefbeefeeee
+        .eeffeeffe.
+    """),
+    "buried": ({"r": "e2453c", "h": "ff9a80", "d": "a82c3c"}, """
+        .kk....kk.
+        krhk..khrk
+        krrrkkrrdk
+        .krrrrrdk.
+        ..krrrdk..
+        ..krrrrk..
+        .krrddrrk.
+        krrdkkdrrk
+        krdk..kdrk
+        .kk....kk.
     """),
 }
 

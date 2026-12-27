@@ -14,9 +14,18 @@ const QUARTER = 0.25;
 // How many times faster than a walk. The live server takes 48 quarters of a
 // tile and 40 messages a second: a sprint is some 23 of each, 33 quarters aslant
 const SPRINT = 1.75;
+// And after a meal (items.py): some 43 quarters aslant, still under it
+const FED = 1.3;
 // How far the finger goes from where it landed before one sprints, in pixels:
 // out of the ring the engine draws, 46 wide
 const FAR = 64;
+
+let fed = 0;                // until when one walks faster, on the clock of performance.now()
+
+/** One ate: they walk faster for so many seconds more. */
+export function hasten(seconds, now = performance.now()) {
+    fed = now + 1000 * seconds;
+}
 
 const WAYS = {
     up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0],
@@ -55,7 +64,7 @@ export function stepFrom(way, x, y, walkable) {
 }
 
 /** How long that step takes when one of a quarter in a line takes `walk` ms: a slant is longer. */
-export function stepMs(walk, from, to, sprints) {
+export function stepMs(walk, from, to, sprints, now = performance.now()) {
     const length = Math.hypot(to.x - from.x, to.y - from.y) / QUARTER;
-    return walk * length / (sprints ? SPRINT : 1);
+    return walk * length / (sprints ? SPRINT : 1) / (now < fed ? FED : 1);
 }

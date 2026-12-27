@@ -46,17 +46,18 @@ const NOT_SAT = {
  *   kept(map, piece)    why it is not the player's to move (NOT_DONE), or null
  *   server()    the connection to the live server, or null when it keeps
  *               nothing of what this player does: a guest, or no answer
+ *   deed(piece) what they do there with what they carry, before what one does with such a piece: { label, run(piece) } or null
  *   on.act(piece, act)  the player does something with that piece
  *   on.change()         what is shown changed
  */
-export function makeObjects({ engine, scene, canvas, furniture, finger, who, where, kept, server, on = {} }) {
+export function makeObjects({ engine, scene, canvas, furniture, finger, who, where, kept, server, deed = () => null, on = {} }) {
     const catalog = new Map((scene.buildCatalog ?? []).map((item) => [item.key, item]));
     const box = {
         all: $("village-object"), name: $("village-object-name"), use: $("village-object-use"), move: $("village-object-move"),
         remove: $("village-object-delete"), note: $("village-object-note"),
     };
     const bar = { all: $("village-hand"), note: $("village-hand-note"), cancel: $("village-hand-cancel") };
-    let shown = null;       // the piece the box is of: { map, id, piece, kind, place }
+    let shown = null;       // the piece the box is of: { map, id, piece, kind, place, does }
     let hand = null;        // the piece one carries: { map, id, piece, asking }
     let errand = null;      // where one is walking to: { map, find, reach, then, steps, way }
     let mine = null;        // the seat the player has: { map, id, place }
@@ -125,11 +126,12 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
         if (!kind || hand || map !== where().map) return;
         const known = !!server();
         if (!kind.seat && !known) return;
-        shown = { map, id: piece.id, piece, kind, place: null };
+        const does = known && !kind.seat ? deed(piece) : null;
+        shown = { map, id: piece.id, piece, kind, place: null, does };
         box.name.textContent = kind.name;
         box.note.hidden = true;
         box.use.disabled = false;
-        box.use.hidden = !kind.seat && !kind.act;
+        box.use.hidden = !kind.seat && !kind.act && !does;
         if (kind.seat) {
             const here = mine?.map === map && mine.id === piece.id;
             // Of a bench, the end one clicked on
@@ -138,8 +140,8 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
             shown.place = here ? null : place ?? null;
             box.use.textContent = here ? "Stand up" : place === undefined ? "Taken" : "Sit";
             box.use.disabled = !here && place === undefined;
-        } else if (kind.act) {
-            box.use.textContent = kind.act.label;
+        } else if (does || kind.act) {
+            box.use.textContent = (does ?? kind.act).label;
         }
         box.move.hidden = box.remove.hidden = !known;
         // The server would say no: said before they carry it across the place
@@ -275,11 +277,12 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
 
     box.use.addEventListener("click", () => {
         if (!shown) return;
-        const { map, piece, kind, place } = shown;
+        const { map, piece, kind, place, does } = shown;
         close();
         if (kind.seat && place === null) return void stand();
         if (kind.seat) return go(piece, map, BESIDE, () => sit(map, piece.id, place));
         go(piece, map, AT_HAND, (there) => {
+            if (does) return does.run(there);
             server()?.use(map, there.id);
             on.act?.(there, kind.act);
         });

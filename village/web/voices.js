@@ -1,5 +1,6 @@
 /*
- * The pieces that say something: the old tree, the mushroom, the backpacks.
+ * The pieces that say something: the old tree, the mushroom, the backpacks,
+ * and what a member reads aloud from a book.
  *
  * The live server picks the line and tells everyone on the map (live.py,
  * Voices). The page pushes it as a bubble of the engine, whose speaker is no
@@ -25,7 +26,11 @@ const RAISED = 0.07;
  */
 export const SIZE = 13, WIDE = 250, EDGE = 8, UNDER = 72;
 
+// How high a member's line may start over the window and still be kept in it, in tiles
+const HEAD = 1;
+
 const voices = new Map();   // speaker -> { map, where }
+const readers = new Map();  // user id -> the lines they read aloud, the last one at the end
 
 /** Who says it, for the engine: no Matrix id begins so. */
 export const speakerOf = (id) => "piece " + id;
@@ -41,6 +46,11 @@ export function mouthOf(piece, high) {
 /** `where()` is asked at each picture, as a piece may be moved meanwhile: a place, or null once it is gone. */
 export function speak(speaker, map, where) {
     voices.set(speaker, { map: String(map), where });
+}
+
+/** A member reads that line: it is drawn as a piece's, over them, whom the engine knows where to find. */
+export function recite(userId, text) {
+    readers.set(String(userId), [...(readers.get(String(userId)) ?? []).slice(-4), text]);
 }
 
 /** Where that speaker is on a map, for the engine. Null for anyone else. */
@@ -63,14 +73,16 @@ function rowsOf(ctx, text, most) {
 /**
  * Draws what a piece says, the foot of its bubble at `bottom` and its middle
  * at `center`, and says how high it is. Null, and nothing drawn, for any
- * other speaker. A piece says one thing at a time: only its `last` line
- * shows. `across` is the width of the window: the bubble stays inside it, and
+ * other speaker, and for what a member says that they do not read. A piece
+ * says one thing at a time: only its `last` line shows, and of what a member
+ * reads the last one too, whatever they said since. `across` is the width of the window: the bubble stays inside it, and
  * under the bar at its top for as long as the foot of the piece shows. The box is
  * drawn as the engine draws one (drawBubble).
  */
 export function drawSaid(ctx, speaker, text, px, center, bottom, across, alpha, last) {
-    if (!voices.has(speaker)) return null;
-    if (!last) return 0;
+    const reads = readers.get(String(speaker));
+    if (!voices.has(speaker) && !reads?.includes(text)) return null;
+    if (reads ? reads.at(-1) !== text : !last) return 0;
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.font = `500 ${SIZE}px sans-serif`;
@@ -78,7 +90,7 @@ export function drawSaid(ctx, speaker, text, px, center, bottom, across, alpha, 
     const rows = rowsOf(ctx, text, Math.min(WIDE, across - 2 * (EDGE + beside)));
     const width = Math.max(...rows.map((words) => ctx.measureText(words).width)) + 2 * beside;
     const height = rows.length * row + 2 * over;
-    const seen = center >= 0 && center <= across && bottom + MOUTH * px > 0;
+    const seen = center >= 0 && center <= across && bottom + (reads ? HEAD : MOUTH) * px > 0;
     const left = seen ? Math.max(EDGE, Math.min(center - width / 2, across - EDGE - width)) : center - width / 2;
     const top = seen ? Math.max(UNDER, bottom - height) : bottom - height;
 

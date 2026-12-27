@@ -417,7 +417,7 @@ RULES = {
     # member holds and wears, is the page's to draw (web/items.js)
     "the engine asks the page's script for what one carries": (
         r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
-        r'\g<last>import { drawWorn, layThings } from "../items.js";\n', 1),
+        r'\g<last>import { drawWorn, layThings, leastZoom, sizeOf } from "../items.js";\n', 1),
     # drawWorldSorted: what lies about is drawn among what stands, a moment
     # before whoever stands on it
     "what lies about is drawn among the rest": (
@@ -430,7 +430,25 @@ RULES = {
     "what a member has on is drawn on them": (
         r'(?P<ring>    ctx\.strokeStyle = isLocalPlayer \? "#ffffff" : accent;\n    ctx\.lineWidth = [^\n]+\n    ctx\.stroke\(\);\n\n)'
         r"(?P<name>    drawCharacterName\(ctx, state, px, centerX, centerY \+ radius, character\);\n)",
-        r'\g<ring>    drawWorn(ctx, character.userId, px, centerX, centerY, isLocalPlayer ? "#ffffff" : accent);\n\n\g<name>', 1),
+        r'\g<ring>    drawWorn(ctx, character.userId, px * size, centerX, centerY, isLocalPlayer ? "#ffffff" : accent);\n\n\g<name>', 1),
+    # The same function: whoever ate a red mushroom is small, and stands
+    # where they stood
+    "a member may be small": (
+        r"    const centerY = \(y \+ 0\.35\) \* px - state\.renderCameraY;\n    const radius = 0\.36 \* px;\n",
+        "    const size = sizeOf(character.userId);\n"
+        "    const centerY = (y + 0.35 + 0.36 * (1 - size)) * px - state.renderCameraY;\n"
+        "    const radius = 0.36 * px * size;\n", 1),
+    # setTargetZoom, for the wheel, the fingers and the buttons alike: one
+    # sees farther with binoculars in the hand. The button steps by quarters
+    # and stops at a half: from less than that it goes no nearer
+    "one sees farther with binoculars": (
+        r"    state\.targetZoom = clamp\(zoom, 0\.5, 2\);\n",
+        "    state.targetZoom = clamp(zoom, leastZoom(), 2);\n", 1),
+    "the page may set how near one looks": (
+        r"(?P<out>        zoomOut\(\) \{\n            setTargetZoom\(state, )adjustVillageZoom\(state\.targetZoom, -1\)\);\n        \},\n",
+        r"\g<out>state.targetZoom <= 0.5 ? leastZoom() : adjustVillageZoom(state.targetZoom, -1));\n        },\n"
+        "        zoomTo(zoom) {\n            setTargetZoom(state, zoom);\n        },\n"
+        "        targetZoom: () => state.targetZoom,\n", 1),
     # Valour's village goes by whole tiles. Here a member walks, and a piece is
     # placed, by quarters of a tile, and a piece blocks its base alone
     # (scene.py, BASES): the page's to say (web/bases.js). What has no base, a
@@ -971,7 +989,7 @@ def main():
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
                           ("paint.js", {"paintAreas", "paintFits"}), ("forest.js", {"drawFloor", "inThicket", "standing"}),
                           ("bases.js", {"basesAt", "basesOf", "blockedBy", "depthOf", "feetAt", "heldAt", "holdersOf", "pieceFits", "tileAt"}),
-                          ("items.js", {"drawWorn", "layThings"}),
+                          ("items.js", {"drawWorn", "layThings", "leastZoom", "sizeOf"}),
                           ("stride.js", {"isFar", "stepFrom", "stepMs", "wayOfFinger", "wayOfKeys"})):
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
@@ -1224,7 +1242,15 @@ def main():
               ", ".join(apart) or f"{len(walk['paint']['grounds'])} and {len(walk['paint']['walls'])}")
         # What members carry, and where it lies about by itself: each place
         # has room for all of its own, many times over
-        walk["items"] = items.walk(built, scene.Tileset(manifest), plan["village"], lambda map_id, x, y: not stand(map_id, {"x": x, "y": y}))
+        walk["items"] = items.walk(built, scene.Tileset(manifest), plan["village"], lambda map_id, x, y: not stand(map_id, {"x": x, "y": y}),
+                                   walk["paint"]["grounds"])
+        # A deed is done at pieces there are, and a book read from a list there is
+        apart = [f"nothing is called {start}" for start in sorted({start for deed in items.DEEDS.values() for start in deed[0] or ()})
+                 if not any(key.startswith(start) for key in walk["catalog"])]
+        apart += [f"no list of sayings.py is called {items.READ}"] if items.READ not in walk["sayings"]["lines"] else []
+        apart += [f"there is no {start} to begin with" for deed in ("fish", "open", "grill") for start in items.DEEDS[deed][0]
+                  if not any(piece[0].startswith(start) for m in walk["maps"].values() for piece in m["pieces"].values())]
+        check(not apart, "what one does with things has where to be done", "; ".join(apart) or len(items.DEEDS))
         room = {place: sum(sum(rows[2::3]) for rows in maps.values()) for place, maps in walk["items"]["spots"].items()}
         lie = {place: sum(many for found, many in walk["items"]["found"].values() if found == place) for place in room}
         check(all(room[place] >= 5 * lie[place] for place in room), "there is ground for what lies about by itself",

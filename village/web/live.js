@@ -45,8 +45,9 @@ const whole = (value) => Number.isInteger(value);
  *   start     { map, x, y, f }: where the player stands now
  *   on        what the page is told, each optional:
  *               welcome({ you, rooms, speech, furniture, parcels, houses, paint, music, items })   the server knows the member
- *               people([{ userId, name, avatarUrl, x, y, facing, seat, worn }])   who else is on the map, at each
- *                                  change. seat: [piece, place] for one who sits, else null. worn: { slot: thing }
+ *               people([{ userId, name, avatarUrl, x, y, facing, seat, worn, small }])   who else is on the map, at each
+ *                                  change. seat: [piece, place] for one who sits, else null. worn: { slot: thing }.
+ *                                  small: until when, on the clock of performance.now(), or 0
  *               here(mapId)        the server has the member on that map
  *               said(userId)       someone on the map just wrote in its room
  *               rooms(rooms)       a manager linked a room to a map: the whole list again
@@ -60,6 +61,11 @@ const whole = (value) => Number.isInteger(value);
  *               says(map, piece, text)    what that piece answers, to everyone there
  *               music(music)       what plays in the club changed: { map, now, next }
  *               lying(change)      something was picked up or laid down: { map, put, gone }
+ *               soil(change)       something was planted or watered, or grew, or a hole was dug: { map, put, gone }
+ *               buried(places)     what the player's hat shows them: [[map, x, y]]
+ *               thrown(flight)     somebody threw something: { map, id, key, from, to, ms }
+ *               did(userId, key)   someone on the map uses that thing
+ *               tells(userId, text)   and reads that aloud, the player too
  *               bag(mine)          what the player carries now, and has on: { bag, on }
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
@@ -229,6 +235,7 @@ export function goLive(session, { address, start, on = {} }) {
             seat: typeof piece === "string" && whole(place) ? [piece, place] : null,
             // Said when they come, and when it changes: not at each step
             worn: player.t === "move" ? people.get(player.id)?.worn ?? {} : onOf(player.w),
+            small: player.t === "move" ? people.get(player.id)?.small ?? 0 : player.z > 0 ? performance.now() + player.z * 1000 : 0,
         });
         changed();
     }
@@ -351,6 +358,26 @@ export function goLive(session, { address, start, on = {} }) {
             break;
         case "bag":
             on.bag?.(message);
+            break;
+        case "soil":
+            on.soil?.(message);
+            break;
+        case "buried":
+            on.buried?.(message.at);
+            break;
+        case "thrown":
+            on.thrown?.(message);
+            break;
+        case "did":
+            if (people.has(message.id) && typeof message.key === "string") on.did?.(message.id, message.key);
+            break;
+        case "tells":
+            if (typeof message.id === "string" && typeof message.text === "string") on.tells?.(message.id, message.text);
+            break;
+        case "small":
+            if (!people.has(message.id) || !(message.for > 0)) break;
+            people.get(message.id).small = performance.now() + message.for * 1000;
+            changed();
             break;
         case "wears":
             if (!people.has(message.id)) break;
@@ -529,7 +556,7 @@ export function goLive(session, { address, start, on = {} }) {
         music: (change) => question({ t: "music", ...change }),
         /** How long what plays there is, in whole seconds, 0 for a live one: the server cannot know. */
         lasts: (k, seconds) => send({ t: "music", do: "length", k, seconds }),
-        /** Picks something up, lays it down, puts it on or away: { map, do, ... } as live.py takes it, a promise of {} or of { error }. */
+        /** Picks something up, lays it down, puts it on or away, makes or uses it: { map, do, ... } as live.py takes it, a promise of { got } or of { error }. */
         item: (change) => question({ t: "item", ...change }),
         rest,
         wake,

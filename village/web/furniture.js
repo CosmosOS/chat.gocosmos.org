@@ -79,6 +79,8 @@ export function makeFurniture(scene) {
         has: (map, id) => shown.get(map)?.has(id) ?? false,
         /** That piece as it is shown now, or null: another object once it was moved. */
         piece: (map, id) => shown.get(map)?.get(id) ?? null,
+        /** All of a map, as they are shown now. */
+        of: (map) => [...(shown.get(map)?.values() ?? [])],
         /** How many pieces a map shows. */
         count: (map) => shown.get(map)?.size ?? 0,
     };

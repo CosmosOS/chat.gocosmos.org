@@ -324,7 +324,7 @@ def add_items(manifest, png, places, interiors, exteriors):
     taken = build.drawn_from(manifest) | build.forest_cells(places)
     # In rows, a free cell around each
     x, y, put = 1, max(cy for _, cy in taken) + 2, {}
-    for item in items.KINDS:
+    for item in items.pictures():
         if x + 1 > across - 1:
             x, y = 1, y + 2
         if y + 1 > down - 1:
@@ -342,7 +342,7 @@ def add_items(manifest, png, places, interiors, exteriors):
     first = (min(cy for _, cy in put.values()) - 1) * tile
     if whole.crop((0, 0, whole.width, first)).tobytes() != before.crop((0, 0, whole.width, first)).tobytes():
         raise Refused("adding what one carries changed the atlas above it")
-    print(f"  ok  {len(put)} things one carries under the forest, down to row {y + 1} of {down}")
+    print(f"  ok  {len(put)} pictures of what one carries under the forest, down to row {y + 1} of {down}")
     out = io.BytesIO()
     whole.save(out, "PNG", optimize=True)
     return put, out.getvalue()

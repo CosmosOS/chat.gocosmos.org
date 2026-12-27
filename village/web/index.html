@@ -42,6 +42,9 @@
         <div class="village-ways">
             <button type="button" id="village-build-open" aria-controls="village-build" aria-expanded="false" hidden>Build</button>
             <button type="button" id="village-bag-open" aria-controls="village-bag" aria-expanded="false" aria-keyshortcuts="I" title="What you carry (I)" hidden>Bag</button>
+            <!-- What one does with what is in the hand, and what one feels: bag.js -->
+            <button type="button" id="village-deed" class="village-deed" aria-keyshortcuts="F" hidden></button>
+            <span id="village-feels" class="village-feels" hidden></span>
         </div>
         <aside id="village-build" class="village-build" aria-label="Build" hidden>
             <header>
@@ -73,9 +76,13 @@
             </header>
             <div id="village-bag-on" class="village-bag-on" role="group" aria-label="On you"></div>
             <div id="village-bag-things" class="village-bag-things" role="group" aria-label="In the bag"></div>
-            <strong id="village-bag-name" class="village-bag-name"></strong>
+            <div class="village-bag-about">
+                <strong id="village-bag-name" class="village-bag-name"></strong>
+                <p id="village-bag-hint"></p>
+            </div>
             <div class="village-bag-do">
-                <button type="button" id="village-bag-use" class="village-main" hidden>Hold</button>
+                <button type="button" id="village-bag-use" class="village-main" hidden>Eat</button>
+                <button type="button" id="village-bag-hold" hidden>Hold</button>
                 <button type="button" id="village-bag-lay" hidden>Lay down</button>
                 <button type="button" id="village-bag-every" hidden>Lay all down</button>
             </div>

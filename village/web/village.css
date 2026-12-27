@@ -362,9 +362,31 @@ button:focus-visible, .village-canvas:focus-visible {
     z-index: 5;
     top: 76px;
     left: 12px;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: max-content max-content;
     gap: 4px;
+}
+
+.village-ways > button {
+    grid-column: 1;
+}
+
+/* What is in the hand is used beside the bag it came from, and what one feels
+   is said above that: the two rows are no higher for it */
+.village-ways > .village-deed {
+    grid-area: 2 / 2;
+    justify-self: start;
+    white-space: nowrap;
+}
+
+.village-feels {
+    grid-area: 1 / 2;
+    align-self: center;
+    justify-self: start;
+    padding: 4px 8px;
+    color: var(--glass-text);
+    background: var(--glass);
+    white-space: nowrap;
 }
 
 .village-build {
@@ -583,8 +605,19 @@ button.village-bag-place[aria-pressed="true"] {
     transform: translateX(-50%);
 }
 
+/* Its name, then what it is for in two lines at most: as high for all of them */
+.village-bag-about {
+    min-height: 52px;
+}
+
+.village-bag-about p {
+    margin: 2px 0 0;
+    color: var(--ink-dim);
+}
+
 .village-bag-do {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
     min-height: 32px;
 }

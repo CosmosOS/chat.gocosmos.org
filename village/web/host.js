@@ -25,7 +25,7 @@
  *   parcels.js   whose the parcels are, and the sign before each
  *   houses.js    the houses on them, and the room inside each
  *   paint.js     the ground and the walls members painted
- *   items.js     what lies about, and what members hold and wear
+ *   items.js     what lies about, what members hold and wear, and what is in the ground
  *   bag.js       the bag they carry it in
  *
  * A guest walks alone: all but the first need a member. They see the village
@@ -57,6 +57,7 @@ import { makePaint, paintAreas } from "./paint.js";
 import * as seats from "./seats.js";
 import * as items from "./items.js";
 import { makeBag } from "./bag.js";
+import { hasten } from "./stride.js";
 import { resolveVillagePreviewImages } from "./engine/VillageAtlasProtection.js";
 import * as voices from "./voices.js";
 import * as tileRules from "./engine/VillageTileRendering.js";
@@ -236,6 +237,7 @@ async function start() {
     let palette = null;         // the panel one furnishes from, once the engine runs
     let objects = null;         // what a click on a piece of furniture opens, as well
     let bag = null;             // what the player carries, as well
+    let nearer = 0.65;          // how near they looked before they took the binoculars: the engine's own to begin with
     let uses = 0;               // counted, to tell their bubbles apart
     const music = makeMusic({
         where: () => view.mapId,
@@ -1111,6 +1113,7 @@ async function start() {
                 return parcels.kept(map, piece) ? "parcel" : null;
             },
             server: () => (view.build.offered ? live : null),
+            deed: (piece) => bag?.at(piece) ?? null,
             on: {
                 act: (piece, act) => showUse(me.userId, act),
                 change() {
@@ -1134,7 +1137,14 @@ async function start() {
             }, items.REACH, then),
             say: (words) => objects.say(words),
             free: () => !palette.opened && !objects.carrying && !large.box.open,
+            finger,
+            pieces: () => furniture.of(view.mapId),
             on: {
+                did: (key) => showDeed(me?.userId, key),
+                feels({ fast = 0, small = 0 }) {
+                    hasten(fast);
+                    items.shrink(me?.userId, small);
+                },
                 open() {
                     palette.close();
                     objects.close();
@@ -1168,6 +1178,27 @@ async function start() {
     function tellBag(mine) {
         items.dress(me?.userId, mine?.on);
         bag.tell(mine);
+        look();
+    }
+
+    /** With binoculars in the hand one sees farther outdoors, and as before once they are put away. */
+    function look() {
+        const far = items.wornBy(me?.userId).hand === scene.items?.far && maps.get(view.mapId)?.mapKind === "Outdoor";
+        const was = items.leastZoom(), zoom = engine.targetZoom();
+        items.lookFar(far);
+        const least = items.leastZoom();
+        if (least < was) {
+            if (zoom >= was) nearer = zoom;
+            engine.zoomTo(least);
+        } else if (zoom < least) {
+            engine.zoomTo(nearer);
+        }
+    }
+
+    /** Somebody uses a thing: read above their head as what one does with a piece is. */
+    function showDeed(userId, key) {
+        const said = items.kindOf(key)?.use?.said;
+        if (said) showUse(userId, { said });
     }
 
     /** Above their head, as the emotes of the room are written. Nothing for a piece whose own words are enough. */
@@ -1184,7 +1215,10 @@ async function start() {
     /** And they are drawn with what they have on. */
     function dressOthers(list) {
         items.onlyDressed([me?.userId, ...list.map((person) => person.userId)]);
-        for (const { userId, worn } of list) items.dress(userId, worn);
+        for (const { userId, worn, small } of list) {
+            items.dress(userId, worn);
+            items.shrink(userId, Math.max(0, small - performance.now()) / 1000);
+        }
     }
 
     /** Whether the member may furnish: anyone the live server knows, where it can keep what they do. In a house, whoever lives there. */
@@ -1232,7 +1266,11 @@ async function start() {
                     tellHouses(info.houses);
                     tellPaint(info.paint);
                     music.tell(info.music);
-                    if (info.items) items.lieAll(info.items.lying);
+                    if (info.items) {
+                        items.lieAll(info.items.lying);
+                        items.growAll(info.items.soil);
+                    }
+                    items.showBuried(info.items?.buried);
                     tellBag(info.items);
                     openRoom();
                     drawPlace();
@@ -1252,6 +1290,14 @@ async function start() {
                 music: music.tell,
                 lying: items.lie,
                 bag: tellBag,
+                soil: items.grow,
+                buried: items.showBuried,
+                thrown: (flight) => items.fly(flight),
+                did: showDeed,
+                tells(userId, text) {
+                    voices.recite(userId, text);
+                    engine.pushBubble(userId, text, "reads-" + ++uses);
+                },
                 stand: () => objects.stood(),
                 used(userId, id) {
                     const piece = furniture.piece(view.mapId, id);
@@ -1335,6 +1381,10 @@ async function start() {
             objects?.drop();
             objects?.moved();
             if (palette && objects) offerPalette();
+            if (bag) {
+                bag.draw();
+                look();
+            }
             drawMap();
             live?.at(mapId, x, y, view.facing);
             openRoom();
@@ -1345,6 +1395,7 @@ async function start() {
             Object.assign(view, { x, y, facing, mapId });
             live?.at(mapId, x, y, facing);
             objects?.moved();
+            bag?.moved();
         },
         // A click outside build mode: the piece it is on, or null. The place
         // of the click on the canvas, then on the map in tiles, `size` pixels each
@@ -1450,6 +1501,7 @@ async function start() {
         if (said?.houses) tellHouses(said.houses);
         if (said?.paint) tellPaint(said.paint);
         if (said?.lying) items.lieAll(said.lying);
+        if (said?.soil) items.growAll(said.soil);
     });
     if (member) together();
 

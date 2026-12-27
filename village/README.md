@@ -84,7 +84,7 @@ the only part replaced here.
 | `forest_pictures.py` | What the pictures of the forest are made of, and the ground each takes |
 | `forest_plan.py` | Draws the plan. Run by hand, never by a build |
 | `sayings.py` | What the old tree, the mushroom and the backpacks answer, each fact with the page it was checked on: see [What one does with a piece](#what-one-does-with-a-piece) |
-| `items.py` | The things members pick up, carry, hold and wear, a line each, and where they lie about by themselves: see [What one carries](#what-one-carries) |
+| `items.py` | The things members pick up, carry, hold and wear, a line each, what one does with them, and where they lie about by themselves: see [What one carries](#what-one-carries) |
 | `drawings.py` | Those of them drawn for this village, a letter a pixel. Read by `art.py` alone |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
 | `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel, `bag.js` the bag and picking up. And thirteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
@@ -292,9 +292,10 @@ at again with each newer commit: once Valour changes them, ours go.
   on the seat with what they say above it (`web/seats.js`). See
   [What one does with a piece](#what-one-does-with-a-piece).
 - **One carries things.** Valour's village has furniture, and nothing one
-  could pick up: no bag, nothing held or worn. Three rules: the engine asks
+  could pick up: no bag, nothing held or worn. Six rules: the engine asks
   `web/items.js` to draw what lies about among what stands, and what a member
-  has on over their token. See [What one carries](#what-one-carries).
+  has on over their token, how large that member is, and how far the player
+  sees, who may hold binoculars. See [What one carries](#what-one-carries).
 - **The Studio is a club.** Two rules: the engine asks `web/club.js` for a
   floor under whatever stands and for the light over all of it. On a map
   where no music plays it draws nothing. See [Music](#music).
@@ -988,9 +989,10 @@ nothing with.
 
 ### What one carries
 
-Small things lie about the forest, the commons and the rooms: 48 kinds, 114
-of them in all. They are no furniture: they block nobody, and a piece of
-furniture does not go in a bag.
+Small things lie about the forest, the commons and the rooms: 31 kinds, 68 of
+them lying there at once and three keys in the ground. They are no furniture:
+they block nobody, and a piece of furniture does not go in a bag. Each is good
+for something, or is worn: one that would only lie there is not in the list.
 
 - **Picking up.** A click, or a finger, on what lies there walks the member up
   to it and picks it up. **E** picks up what is at hand, whose name shows.
@@ -1007,26 +1009,66 @@ furniture does not go in a bag.
 The live server decides of all of it, from where it knows the member to be: a
 tile and a half away at most, on their map. One member has forty heaps lying
 about at most, and a map three hundred of them. Whoever is banned from the
-space picks up and lays down nothing; a guest sees what lies about. What lay
-where a house is built goes before its door.
+space picks up, lays down and uses nothing; a guest sees what lies about. What
+lay where a house is built goes before its door.
 
-**What is kept** is in `/data/items.json`: the bags, what everyone has on and
-what lies about, in one file, written before anybody is told, so that a thing
-is never both in a bag and on the ground. `items.log` beside it has who picked
-up and laid down what, and whose it was. As with the furniture, a file that
-cannot be read stops the server and is not written over.
+**What one does with them.** The bag says what each is for. What is eaten,
+read, planted or put together is used from there. What is in the hand is used
+with **F**, or by the button beside **Bag**, which says what it would do where
+one stands; at a fire, a fountain, the pond or the door, a click on it too.
+
+| Thing | What it is for |
+| --- | --- |
+| Apple, orange, bread, donut, mushroom, coffee | One walks 1.3 times as fast for a minute, sprinting too |
+| Red mushrooms | One is small for a minute, and everyone sees it |
+| Stick and rope | Together, a fishing rod |
+| Fishing rod | Fishes at the pond of the forest: four to nine seconds, a fish three times in four. A step ends it |
+| Raw fish | Grilled at a campfire, in three seconds. Eaten then, it makes one fast for three minutes |
+| Shovel | Digs in grass and earth. One time in three there is a stick, a mushroom, a rope, a key or a book |
+| Key | Opens the mushroom house, once, for a hat or glasses one has not yet |
+| Flower | Planted in grass or earth, it waits a day for water, and five minutes after it there are three |
+| Bucket | Filled at a fountain, a sink or the pond, it waters all that is planted two tiles around |
+| Book | Read aloud: everyone there reads a fact of the old tree's over one's head |
+| Binoculars | Held, outdoors: one sees farther |
+| Basketball | Thrown to whoever stands before one, or six tiles away. Who is where it lands with a free hand has it |
+| Detective hat | Shows where the keys are buried, and which way the nearest is |
+| Work helmet | Digging gives something twice as often |
+| Chef hat | Two fish are grilled at once |
+| Caps, beanie, glasses | Just for style |
+
+Food, keys, sticks, ropes and flowers are used up, tools are not. Hats and
+glasses lie nowhere by themselves: they are behind the door of the mushroom.
+Nobody digs or plants in paving, nor on the parcel of another. A member has
+twenty holes open at most, which fill up after ten minutes, and what they
+planted counts among their forty heaps. Where a house is built, a flower goes
+before its door and a key is buried somewhere else. Only whoever wears the hat
+is told where the keys are, so no page can know it.
+
+The server decides of all this too, chance included. One thing is the page's,
+as it always was: how fast one walks. The server lets every page take the
+steps of somebody who sprints after a meal.
+
+**What is kept** is in `/data/items.json`: the bags, what everyone has on, what
+lies about, what is planted and what is buried, in one file, written before
+anybody is told, so that a thing is never both in a bag and on the ground.
+`items.log` beside it has who picked up, laid down and used what, and whose it
+was. As with the furniture, a file that cannot be read stops the server and is
+not written over. Holes, and what one feels after a meal, are kept nowhere: a
+restart ends them. A thing taken out of the list is gone from every bag at the
+next start.
 
 **On a member.** A token is a round of twelve pixels, and LimeZu draws hats
 and glasses for heads of sixteen: on a token his caps look like mushrooms. So
-all that is worn but the witch's hat and the helmet, and most of what is held,
-is drawn for this village (`drawings.py`), 35 of the 48. What one holds is in
+all that is worn but the helmet, and most of what is held, is drawn for this
+village (`drawings.py`), 26 of the 31, and so are the hole, the sprouts and
+the mark of what is buried. What one holds is in
 a hand of the colour of one's ring, at the place `items.py` says for each
 (`grip`), and a peak points away from that hand. On the ground and in the bag
 it is the same picture.
 
-To add a thing, add a line to `KINDS` in `items.py`, and its picture to
-`drawings.py` if no pack has a good one; look at it on a token at the size of
-the game. Then pack the artwork again and put the art dir on the server before
+To add a thing, add a line to `KINDS` in `items.py`, with what one does with it
+(`DEEDS`) and what the bag says of it, and its picture to `drawings.py` if no
+pack has a good one; look at it on a token at the size of the game. Then pack the artwork again and put the art dir on the server before
 the push: the build refuses an art dir that has not the pictures of exactly
 those things. It does not see that a picture changed under the same name.
 
@@ -2351,6 +2393,26 @@ from before it was taken out.
     guest, in Chromium: they are drawn, a click says to sign in, and there is
     no bag. In LibreWolf the page loads and walks. Not tried there: picking
     anything up as a member.
+- **What one does with what one carries**, on 27 December 2026, in the local
+  copy of the stack.
+  - `live.py` alone, against made-up pages: 137 checks, beside the 101 of
+    before. Each deed with the thing in the bag, in the hand and nowhere; in
+    paving, in a wall, on another's parcel, too far, at the wrong piece; with
+    a full bag; a fish left for a step, two lines at once; a ball to somebody
+    before one, behind one, behind a wall, with a hand taken; what cannot be
+    written, which then did not happen. The page's scripts under Node: 58. A
+    hundred and twenty-four copies with one rule taken out each fail them.
+  - The build refuses a thing for what nobody can do, one that does not say
+    what for, one nobody could ever have, a rod made of what there is not, a
+    pond, a book or a door the world has not.
+  - In Chromium, with two members: every row of the table but the helmet,
+    which the server's tests have. One eats, shrinks and reads on a phone of
+    390, and the other sees them small; one throws the ball, the other catches
+    it. The
+    binoculars through a door and back, build mode opened with a shovel in the
+    hand, and a guest, who has neither bag nor button. In LibreWolf 162, with
+    real clicks and keys: held, put away, laid down, picked up, eaten.
+  - Not tried: a real phone, more than two members.
 - **The calls taken out**, on 27 December 2026, in the local copy of the
   stack.
   - A page that was in a call, its microphone sent, when the new live server

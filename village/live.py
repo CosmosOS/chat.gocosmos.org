@@ -62,8 +62,15 @@ Then, in JSON, one object per message:
       do: take, id                   <-   {t: item, n} or {t: item, n, error}
       do: lay, key, many             <-   {t: bag, bag: {thing: how many}, on: {slot: thing}}
       do: lay, slot                       others on the map, when what they have on changed: {t: wears, id, on}
-      do: wear, key                       (items, in the welcome: {lying: {map: [...]}, bag, on}, or null; what
-      do: bare, slot                       somebody has on is also `w` where a player is told of by here and join)
+      do: wear, key                       (items, in the welcome: {lying: {map: [...]}, bag, on, soil, buried}, or null;
+      do: bare, slot                       what somebody has on is also `w` where a player is told of by here and join)
+      do: make, key                  <-   {t: item, n, got: {thing: how many}}, {} when nothing came of it
+      do: use, key                        everyone: {t: soil, map, put: [[id, flower or null for a hole, x, y, watered]], gone}
+      do: use, key, id: a piece           others on the map: {t: did, id, key}, everyone there: {t: tells, id, text} for a
+                                          book, {t: thrown, map, id: its heap, key, from, to, ms} for a ball
+                                          for a while: `feels: {fast or small: seconds}` with the bag, {t: small, id, for}
+                                          to the others there, `z` where a player is told of
+                                     <-   {t: buried, at: [[map, x, y]]}   to whoever wears the hat that shows it
                                      <-   {t: lost}      a move was not taken
                                      <-   {t: bye, why}  then the connection closes
 
@@ -190,10 +197,23 @@ that lay there by themselves lie somewhere else ten minutes after they were
 picked up. A thing blocks nobody and is no furniture. Whoever is banned from
 the space picks up and lays down nothing. So that the ground stays clear, one
 member has forty heaps lying about at most, and a map three hundred. What lay
-where a house is built goes before its door. The bags, what everyone has on
-and what lies about are kept in one file (VILLAGE_ITEMS), written before
+where a house is built goes before its door. The bags, what everyone has on,
+what lies about and what is in the ground are kept in one file (VILLAGE_ITEMS), written before
 anybody is told, so that a thing is never both in a bag and on the ground;
-its .log has who picked up and laid down what. A guest sees what lies about.
+its .log has who picked up, laid down and used what. A guest sees what lies about.
+
+What one does with them (items.py, DEEDS) is decided here, chance included:
+the page asks, and is told what came of it. Food is used up and its member
+walks faster for a minute, or is small. How fast one walks is the page's to
+do, as it always was, within the budget of steps every page has. A shovel
+opens a hole in soft ground, on one's own parcel or on none, where a third of
+the time there is something, and always what is buried there: keys, which
+only a hat shows. A key opens the mushroom house, for a hat or glasses. A
+flower is planted, waits for water, and five minutes later lies there as
+three. A fish or a grill takes a few seconds, which a step ends. A ball
+flies before its member, to somebody who stands there when there is one, and
+goes to whoever is where it lands with a free hand. Holes, and what one
+feels, are kept nowhere: a restart ends them.
 
 One member, one connection: a second one takes the place of the first.
 
@@ -302,10 +322,23 @@ UNSAID_SECONDS = 600        # how long one plays when no page said how long it i
 TRACK_SECONDS = 6 * 3600    # and the longest, a live one too
 TRACK_REST = 1.5            # after its end: the pages are a little behind
 REACH = 1.5                 # how far one picks a thing up from, in tiles across and down together
-LAID = 40                   # heaps one member may have lying about
-HEAPS = 300                 # and those members laid down on one map
+LAID = 40                   # heaps one member may have lying about, with the flowers they planted
+HEAPS = 300                 # and those of all members on one map
 AGAIN_SECONDS = 600         # before what was picked up where it lay by itself lies somewhere again
-GROW_SECONDS = 30           # how often that is looked at
+GROW_SECONDS = 10           # how often that is looked at, and what grows
+AT_HAND = 3                 # how far from a fire or a fountain one uses it, as any piece
+FOUND = 1 / 3               # how often digging gives something: twice as often with the helmet
+HOLES = 20                  # holes one member may have open
+HOLE_SECONDS = 600          # before a hole is filled up
+TREASURE = 1.25             # how near one digs to find what is buried there
+WATERED = 2                 # how far a bucket of water goes
+RIPE_SECONDS = 300          # from the water to the flowers
+BLOOM = 3                   # how many there are then
+WITHER_SECONDS = 24 * 3600  # how long a flower waits for water
+CAUGHT = 0.75               # how often a fish does not get away
+THROW, PASS = 6, 7          # how far a ball goes, and how far somebody may stand to have it thrown to them
+FLIGHT_SECONDS = 0.7        # how long it flies
+CATCH = 1.25                # how near where it lands one catches it
 RUG, FLOOR, SURFACE = -10, 0, 5     # the depth of a piece: under all, standing, on a desk
 QUARTERS = 4                # a member and a piece stand by quarters of a tile
 FEET = 1                    # the feet of a member: two quarters by two, the first one from their place (scene.py)
@@ -364,12 +397,17 @@ class Voices:
         self.spoke = {piece: at for piece, at in self.spoke.items() if now - at < self.HOLD}
         if name is None or (map_id, piece_id) in self.spoke:
             return None
+        self.spoke[map_id, piece_id] = now
+        return self.next(name)
+
+    def next(self, name):
+        """The next line of a list, for a piece or for whoever reads it aloud."""
         left = self.left[name]
         if not left:
             left += random.sample(self.lines[name], len(self.lines[name]))
             if left[-1] == self.told[name]:
                 left.reverse()
-        self.spoke[map_id, piece_id], self.told[name] = now, left.pop()
+        self.told[name] = left.pop()
         return self.told[name]
 
 
@@ -1248,31 +1286,46 @@ class Furniture:
 
 
 Heap = collections.namedtuple("Heap", "map key many x y by at")     # by: who laid it down, None for one that lies there by itself
+Plant = collections.namedtuple("Plant", "map key x y by at wet")    # a flower in the ground. wet: when it was watered, or None
+Hole = collections.namedtuple("Hole", "map x y by at")
+Buried = collections.namedtuple("Buried", "map key x y")
 
 
 class Items:
-    """What members pick up, carry, hold and wear (items.py, in walk.json).
-    `heaps`: what lies about, by its id. `bags`: user id -> thing -> how many.
-    `worn`: user id -> slot (hand, head, face) -> thing, which is then out of
-    the bag. `due`: those that will lie about again, as [thing, when]."""
+    """What members pick up, carry, hold and wear, and what they do with it
+    (items.py, in walk.json). `heaps`: what lies about, by its id. `bags`: user
+    id -> thing -> how many. `worn`: user id -> slot (hand, head, face) ->
+    thing, which is then out of the bag. `due`: those that will lie about
+    again, as [thing, when]. `plants` and `buried`: what is in the ground, by
+    its id, and `holes`, which are kept in no file, as `feels` is not: user id
+    -> fast or small -> until when."""
 
     def __init__(self, path, kept_in):
         with open(path, encoding="utf-8") as f:
             said = json.load(f).get("items")
         self.on, self.path = bool(said and kept_in), kept_in
-        said = said or {"kinds": {}, "found": {}, "spots": {}, "tall": {}, "stack": 0, "room": 0}
+        said = said or {**{name: {} for name in ("kinds", "found", "spots", "tall", "uses", "deeds", "lasts", "makes", "turns", "loot", "powers", "earth")},
+                        "stack": 0, "room": 0, "paint": [], "pond": [], "catch": None, "read": None}
         self.kinds, self.found, self.tall = said["kinds"], said["found"], said["tall"]
         self.stack, self.room = said["stack"], said["room"]
+        self.uses, self.deeds, self.lasts, self.makes = said["uses"], said["deeds"], said["lasts"], said["makes"]
+        self.turns, self.catch, self.loot, self.powers = said["turns"], said["catch"], said["loot"], said["powers"]
+        self.reads, self.pond = said["read"], tuple(said["pond"])
+        self.hats = [key for key, slot in self.kinds.items() if slot != "hand"]
+        self.earth = {map_id: tiles_of(rows) or set() for map_id, rows in said["earth"].items()}
+        self.earthy = frozenset(said["paint"])
         self.spots = {place: [(map_id, x, y) for map_id, rows in maps.items() for x, y in sorted(tiles_of(rows) or ())]
                       for place, maps in said["spots"].items()}
-        self.heaps, self.bags, self.worn, self.due, self.next = {}, {}, {}, [], 1
+        self.heaps, self.bags, self.worn, self.due, self.plants, self.buried, self.next = {}, {}, {}, [], {}, {}, 1
+        self.holes, self.feels = {}, {}
         if self.on:
             self.load()
 
     def load(self):
         """As the furniture: no file means nobody picked anything up, one that
         cannot be read stops the server, and a thing there is no more is left
-        out, and forgotten at the next change."""
+        out, and forgotten at the next change. So is one that no longer lies
+        about by itself, where nobody picked it up."""
         try:
             with open(self.path, encoding="utf-8") as f:
                 kept = json.load(f)
@@ -1280,14 +1333,18 @@ class Items:
             return
         number = lambda value: type(value) is int and value > 0
         left, self.next = 0, int(kept["next"])
-        for heap_id, entry in kept["heaps"].items():
-            heap = Heap(entry["map"], entry["key"], entry["many"], quarter(entry["x"]), quarter(entry["y"]), entry["by"], entry["at"])
-            if heap.x is None or heap.y is None or not number(heap.many):
-                raise ValueError(f"items: {heap_id} is at no place, or is none")
-            if heap.key in self.kinds:
-                self.heaps[heap_id] = heap
-            else:
-                left += 1
+        # The last two are of a later version than the first files
+        for name, made in (("heaps", Heap), ("plants", Plant), ("buried", Buried)):
+            there = getattr(self, name)
+            for thing_id, entry in kept.get(name, {}).items():
+                thing = made(**{**entry, "x": quarter(entry["x"]), "y": quarter(entry["y"])})
+                if thing.x is None or thing.y is None or not number(getattr(thing, "many", 1)):
+                    raise ValueError(f"items: {thing_id} is at no place, or is none")
+                lost = made is Heap and thing.by is None and self.found.get(thing.key, ("buried",))[0] == "buried"
+                if thing.key in self.kinds and not lost:
+                    there[thing_id] = thing
+                else:
+                    left += 1
         for user, bag in kept["bags"].items():
             if not USER_ID.fullmatch(user) or not all(number(many) for many in bag.values()):
                 raise ValueError(f"items: the bag of {user!r} is none")
@@ -1319,28 +1376,68 @@ class Items:
         if not bag[key]:
             del bag[key]
 
+    def power(self, user):
+        """What the hat of that member is good for, or None."""
+        return self.powers.get(self.worn.get(user, {}).get("head"))
+
+    @staticmethod
+    def ahead(f):
+        return {0: (0, 1), 1: (-1, 0), 2: (1, 0), 3: (0, -1)}[f]
+
+    @staticmethod
+    def spot(map_id, x, y, ways, good, there):
+        """The first place one of those ways from there that will do and where
+        none of `there` is, or None. A whole tile away, or what they hold
+        would hide what lies there: aslant that is further than one reaches."""
+        there = [other for other in there if other.map == map_id and abs(other.x - x) <= 2 and abs(other.y - y) <= 2]
+        for dx, dy in ways:
+            far = 0.75 if dx and dy else 1
+            place = quarter(x + far * dx), quarter(y + far * dy)
+            if good(*place) and not any(abs(other.x - place[0]) < 0.5 and abs(other.y - place[1]) < 0.5 for other in there):
+                return place
+        return None
+
+    def around(self, f):
+        """Before them, then the seven other ways."""
+        ahead = self.ahead(f)
+        return [ahead] + [way for way in ((0, 1), (1, 0), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)) if way != ahead]
+
     def beside(self, map_id, x, y, f, free, heaps):
         """Where a thing goes when somebody at that place, who looks that way,
         lays it down: before them, or around them, beside what lies there
         already. `free` says whether one can stand at a place."""
-        ahead = {0: (0, 1), 1: (-1, 0), 2: (1, 0), 3: (0, -1)}[f]
-        around = [ahead] + [way for way in ((0, 1), (1, 0), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)) if way != ahead]
-        there = [heap for heap in heaps.values() if heap.map == map_id and abs(heap.x - x) <= 2 and abs(heap.y - y) <= 2]
-        for dx, dy in around:
-            # A whole tile, or what they hold would hide it. Aslant that is further than one reaches
-            far = 0.75 if dx and dy else 1
-            place = quarter(x + far * dx), quarter(y + far * dy)
-            if free(*place) and not any(abs(heap.x - place[0]) < 0.5 and abs(heap.y - place[1]) < 0.5 for heap in there):
-                return place
-        return x, y
+        return self.spot(map_id, x, y, self.around(f), free, heaps.values()) or (x, y)
 
-    def ask(self, user, map_id, x, y, f, message, free):
+    @staticmethod
+    def fresh(change):
+        """The id of something new."""
+        change["next"] += 1
+        return f"h{change['next'] - 1}"
+
+    def crowded(self, change):
+        """Why a member may leave nothing more on that map, or None."""
+        lies = [*change["heaps"].values(), *change["plants"].values()]
+        if sum(1 for thing in lies if thing.by == change["user"]) >= LAID:
+            return "laid"
+        return "crowded" if sum(1 for thing in lies if thing.by and thing.map == change["map"]) >= HEAPS else None
+
+    def change(self, user, map_id):
+        """What a member may change, as it is: their bag, what they have on,
+        what lies about and what is in the ground. And what to tell of it:
+        the ids of the heaps, those of the plants and the holes, a line of the
+        journal, and what they `got`, {} for nothing."""
+        return {"user": user, "map": map_id, "bag": dict(self.bags.get(user, {})), "worn": dict(self.worn.get(user, {})), "heaps": dict(self.heaps),
+                "due": self.due, "plants": dict(self.plants), "holes": dict(self.holes), "buried": dict(self.buried), "next": self.next,
+                "told": [], "soil": [], "line": None, "got": None, "feels": {}}
+
+    def ask(self, user, map_id, x, y, f, message, free, soil=lambda x, y: None, piece=None, people=()):
         """What a member at that place asks for: (why not, None), or (None,
-        what changes): their bag, what they have on, what lies about, and what
-        to tell of it."""
+        what changes). `free` says whether one can stand at a place, `soil`
+        why one cannot dig there, or None, `piece` is the key of the piece of
+        furniture they do it at, and `people` who else is there: [x, y]."""
         do, now = message.get("do"), int(time.time())
-        bag, worn, heaps, due = dict(self.bags.get(user, {})), dict(self.worn.get(user, {})), dict(self.heaps), self.due
-        told, line = [], None
+        change = self.change(user, map_id)
+        bag, worn, heaps = change["bag"], change["worn"], change["heaps"]
         if do == "take":
             heap_id = message.get("id")
             heap = heaps.get(heap_id) if isinstance(heap_id, str) else None
@@ -1357,8 +1454,8 @@ class Items:
             else:
                 heaps[heap_id] = heap._replace(many=heap.many - many)
             if heap.by is None:
-                due = [*due, [heap.key, now + AGAIN_SECONDS]]
-            told, line = [heap_id], {"do": do, "id": heap_id, "key": heap.key, "many": many, "from": heap.by}
+                change["due"] = [*self.due, [heap.key, now + AGAIN_SECONDS]]
+            change["told"], change["line"] = [heap_id], {"do": do, "id": heap_id, "key": heap.key, "many": many, "from": heap.by}
         elif do == "lay":
             slot, key, many = message.get("slot"), message.get("key"), message.get("many")
             if slot is not None:
@@ -1375,13 +1472,12 @@ class Items:
             if heap_id:
                 heaps[heap_id] = heaps[heap_id]._replace(many=heaps[heap_id].many + many, at=now)
             else:
-                if sum(1 for heap in heaps.values() if heap.by == user) >= LAID:
-                    return "laid", None
-                if sum(1 for heap in heaps.values() if heap.by and heap.map == map_id) >= HEAPS:
-                    return "crowded", None
-                heap_id = f"h{self.next}"
+                why = self.crowded(change)
+                if why:
+                    return why, None
+                heap_id = self.fresh(change)
                 heaps[heap_id] = Heap(map_id, key, many, *self.beside(map_id, x, y, f, free, heaps), user, now)
-            told, line = [heap_id], {"do": do, "id": heap_id, "key": key, "many": many}
+            change["told"], change["line"] = [heap_id], {"do": do, "id": heap_id, "key": key, "many": many}
         elif do == "wear":
             key = message.get("key")
             if not isinstance(key, str) or key not in bag:
@@ -1400,9 +1496,196 @@ class Items:
             why = self.put_in(bag, worn.pop(slot))
             if why:
                 return why, None
+        elif do == "make":
+            key = message.get("key")
+            parts = self.makes.get(key) if isinstance(key, str) else None
+            if not parts or not all([self.spend(change, part) for part in parts]):
+                return "unknown", None
+            why = self.put_in(bag, key)
+            if why:
+                return why, None
+            change["got"], change["line"] = {key: 1}, {"do": do, "key": key}
+        elif do == "use":
+            why = self.use(change, message.get("key"), x, y, f, now, free, soil, piece, people)
+            if why:
+                return why, None
         else:
             return "unknown", None
-        return None, {"user": user, "map": map_id, "bag": bag, "worn": worn, "heaps": heaps, "due": due, "told": told, "line": line}
+        return None, change
+
+    # --- what one does with them (items.py, DEEDS) ---
+
+    def spend(self, change, key):
+        """Uses one up, of the bag before the one in the hand. False when they
+        have none."""
+        if key in change["bag"]:
+            self.take_out(change["bag"], key)
+        elif change["worn"].get("hand") == key:
+            del change["worn"]["hand"]
+        else:
+            return False
+        return True
+
+    def slow(self, message):
+        """How long one stays there for what they ask, in seconds, or None
+        when it is done at once."""
+        key = message.get("key")
+        deed = self.deeds.get(self.uses.get(key)) if message.get("do") == "use" and isinstance(key, str) else None
+        return random.uniform(*deed["stay"]) if deed and deed["stay"] else None
+
+    def use(self, change, key, x, y, f, now, free, soil, piece, people):
+        """Makes of `change` what comes of using that thing. What went wrong,
+        or None."""
+        bag, worn, map_id, user = change["bag"], change["worn"], change["map"], change["user"]
+        do = self.uses.get(key) if isinstance(key, str) else None
+        if do is None or (key not in bag and worn.get("hand") != key):
+            return "unknown"
+        deed = self.deeds[do]
+        if deed["held"] and worn.get("hand") != key:
+            return "hand"
+        if deed["at"] and not (piece and piece.startswith(tuple(deed["at"]))):
+            return "place"
+        change["line"] = {"do": do, "key": key}
+        # The hat they have on now
+        return getattr(self, do)(change, key, x, y, f, now, free, soil, people, self.powers.get(worn.get("head")))
+
+    def eat(self, change, key, *_):
+        self.spend(change, key)
+        change["feels"] = {"fast": self.lasts[key]}
+
+    def shrink(self, change, key, *_):
+        self.spend(change, key)
+        change["feels"] = {"small": self.lasts[key]}
+
+    def read(self, change, key, *_):
+        """Whoever is there hears it (Village.carry), and nothing changes."""
+        change["line"] = None
+
+    def plant(self, change, key, x, y, f, now, free, soil, people, power):
+        why = self.crowded(change)
+        if why:
+            return why
+        there = [*change["heaps"].values(), *change["plants"].values(), *change["holes"].values()]
+        place = self.spot(change["map"], x, y, self.around(f), lambda *at: free(*at) and soil(*at) is None, there)
+        if place is None:
+            return soil(quarter(x + self.ahead(f)[0]), quarter(y + self.ahead(f)[1])) or "taken"
+        self.spend(change, key)
+        plant_id = self.fresh(change)
+        change["plants"][plant_id] = Plant(change["map"], key, *place, change["user"], now, None)
+        change["soil"], change["line"]["id"] = [plant_id], plant_id
+
+    def dig(self, change, key, x, y, f, now, free, soil, people, power):
+        """Before them, or under their feet."""
+        there, ahead = [*change["plants"].values(), *change["holes"].values()], self.ahead(f)
+        place = self.spot(change["map"], x, y, [ahead, (0, 0)], lambda *at: free(*at) and soil(*at) is None, there)
+        if place is None:
+            return soil(quarter(x + ahead[0]), quarter(y + ahead[1])) or "taken"
+        buried = {buried_id: abs(other.x - place[0]) + abs(other.y - place[1]) for buried_id, other in change["buried"].items() if other.map == change["map"]}
+        nearest = min(buried, key=buried.get, default=None)
+        if nearest is not None and buried[nearest] <= TREASURE:
+            found = change["buried"].pop(nearest).key
+            change["due"] = [*self.due, [found, now + AGAIN_SECONDS]]
+        elif sum(1 for hole in change["holes"].values() if hole.by == change["user"]) >= HOLES:
+            return "tired"
+        else:
+            lucky = random.random() < FOUND * (2 if power == "dig" else 1)
+            found = random.choices(list(self.loot), list(self.loot.values()))[0] if lucky else None
+        why = found and self.put_in(change["bag"], found)
+        if why:
+            return why
+        hole_id = self.fresh(change)
+        change["holes"][hole_id] = Hole(change["map"], *place, change["user"], now)
+        change["soil"], change["got"] = [hole_id], {found: 1} if found else {}
+        change["line"]["got"] = found
+
+    def fill(self, change, key, *_):
+        change["worn"]["hand"] = self.turns[key]
+
+    def water(self, change, key, x, y, f, now, *_):
+        """All that waits for water around them, with one bucket."""
+        dry = [plant_id for plant_id, plant in change["plants"].items()
+               if plant.map == change["map"] and plant.wet is None and abs(plant.x - x) + abs(plant.y - y) <= WATERED]
+        if not dry:
+            return "dry"
+        for plant_id in dry:
+            change["plants"][plant_id] = change["plants"][plant_id]._replace(wet=now)
+        change["worn"]["hand"] = self.turns[key]
+        change["soil"], change["line"]["ids"] = dry, dry
+
+    def fish(self, change, key, *_):
+        if not self.fits(change["bag"], self.catch, 1):
+            return "stack" if self.catch in change["bag"] else "full"
+        change["got"] = {}
+        if random.random() < CAUGHT:
+            self.put_in(change["bag"], self.catch)
+            change["got"] = {self.catch: 1}
+        change["line"]["got"] = next(iter(change["got"]), None)
+
+    def grill(self, change, key, x, y, f, now, free, soil, people, power):
+        many = 1
+        self.spend(change, key)
+        if power == "grill" and self.spend(change, key):
+            many = 2
+        why = self.put_in(change["bag"], self.turns[key], many)
+        if why:
+            return why
+        change["got"], change["line"]["many"] = {self.turns[key]: many}, many
+
+    def open(self, change, key, *_):
+        """One of what is behind that door: one they have not, while there is."""
+        self.spend(change, key)
+        has = {*change["bag"], *change["worn"].values()}
+        hats = random.sample(self.hats, len(self.hats))
+        for hat in sorted(hats, key=lambda hat: hat in has):
+            if not self.put_in(change["bag"], hat):
+                change["got"], change["line"]["got"] = {hat: 1}, hat
+                return None
+        return "full"
+
+    def throw(self, change, key, x, y, f, now, free, soil, people, power):
+        """To somebody before them, or as far as nothing is in the way. It
+        lies where it lands: who catches it is seen then (Village.land)."""
+        why = self.crowded(change)
+        if why:
+            return why
+        dx, dy = self.ahead(f)
+
+        def flies(to_x, to_y):
+            """The last place on the way there before something is in it."""
+            many, last = int(QUARTERS * max(abs(to_x - x), abs(to_y - y))), (x, y)
+            for n in range(1, many + 1):
+                at = tuple(round(QUARTERS * (start + (end - start) * n / many)) / QUARTERS for start, end in ((x, to_x), (y, to_y)))
+                if not free(*at):
+                    break
+                last = at
+            return last
+
+        def off(other):
+            return abs((other[0] - x) * dy) + abs((other[1] - y) * dx)
+        before = [(other[0], other[1]) for other in people if 1 <= (other[0] - x) * dx + (other[1] - y) * dy <= PASS and off(other) <= (other[0] - x) * dx + (other[1] - y) * dy]
+        to = next((other for other in sorted(before, key=lambda other: (off(other), abs(other[0] - x) + abs(other[1] - y))) if flies(*other) == other), None)
+        to = to or flies(x + THROW * dx, y + THROW * dy)
+        del change["worn"]["hand"]
+        heap_id = self.fresh(change)
+        change["heaps"][heap_id] = Heap(change["map"], key, 1, *to, change["user"], now)
+        change["told"], change["thrown"], change["line"]["id"] = [heap_id], {"id": heap_id, "key": key, "from": [x, y], "to": list(to)}, heap_id
+
+    def caught(self, user, map_id, heap_id):
+        """What changes when that member catches what just landed: in the hand,
+        which is free. None when it is no longer there, or their hand is not."""
+        change = self.change(user, map_id)
+        heap = change["heaps"].get(heap_id)
+        if heap is None or "hand" in change["worn"]:
+            return None
+        change["worn"]["hand"] = heap.key
+        if heap.many == 1:
+            del change["heaps"][heap_id]
+        else:
+            change["heaps"][heap_id] = heap._replace(many=heap.many - 1)
+        change["told"], change["line"] = [heap_id], {"do": "catch", "id": heap_id, "key": heap.key, "from": heap.by}
+        return change
+
+    # --- what is kept ---
 
     def keep(self, change):
         """Writes a change, then makes it: OSError when it could not be
@@ -1411,54 +1694,111 @@ class Items:
         user = change["user"]
         bags, worn = ({**every, user: change[name]} if change[name] else {other: had for other, had in every.items() if other != user}
                       for every, name in ((self.bags, "bag"), (self.worn, "worn")))
-        following = self.next + sum(1 for heap_id in change["heaps"] if heap_id not in self.heaps)
-        self.write(following, change["heaps"], bags, worn, change["due"])
+        made = {"next": change["next"], "heaps": change["heaps"], "bags": bags, "worn": worn, "due": change["due"],
+                "plants": change["plants"], "buried": change["buried"]}
+        self.write(**made)
         if change["line"]:
             note(self.path.removesuffix(".json") + ".log", {"at": int(time.time()), "by": user, "map": change["map"], **change["line"]})
-        self.heaps, self.bags, self.worn, self.due, self.next = change["heaps"], bags, worn, change["due"], following
+        self.__dict__.update(made, holes=change["holes"])
+        for what, seconds in change["feels"].items():
+            self.feels.setdefault(user, {})[what] = time.monotonic() + seconds
 
-    def write(self, following, heaps, bags, worn, due):
-        save(self.path, {"about": "What members of the village carry, and what lies about (live.py)", "next": following,
-                         "heaps": {heap_id: heap._asdict() for heap_id, heap in heaps.items()}, "bags": bags, "worn": worn, "due": due})
+    def write(self, **changed):
+        """All of it as it is, but for what is given."""
+        now = {**{name: getattr(self, name) for name in ("next", "heaps", "bags", "worn", "due", "plants", "buried")}, **changed}
+        save(self.path, {"about": "What members of the village carry, what lies about and what is in the ground (live.py)", **now,
+                         **{name: {thing_id: thing._asdict() for thing_id, thing in now[name].items()} for name in ("heaps", "plants", "buried")}})
 
     def missing(self):
-        """The things that should lie about by themselves by now, and do not."""
+        """The things that should lie about by themselves by now, or be
+        buried, and do not."""
         now, lie = time.time(), collections.Counter(heap.key for heap in self.heaps.values() if heap.by is None)
+        lie.update(buried.key for buried in self.buried.values())
         later = collections.Counter(key for key, at in self.due if at > now)
         return [key for key, (_, many) in self.found.items() for _ in range(many - lie[key] - later[key])]
 
     def grow(self, good):
         """Puts back those that are due, each at a place of its own drawn at
-        random: `good` says whether a tile of a map will do. Their ids; what
-        finds no place waits for the next time."""
-        grown, heaps, now = [], dict(self.heaps), int(time.time())
+        random: `good` says whether a tile of a map will do. The ids of those
+        that lie about; what finds no place waits for the next time."""
+        grown, heaps, buried, now = [], dict(self.heaps), dict(self.buried), int(time.time())
         for key in self.missing():
-            spots = self.spots.get(self.found[key][0]) or []
+            place = self.found[key][0]
+            spots = self.spots.get(place) or []
             for _ in range(60 if spots else 0):
                 map_id, x, y = random.choice(spots)
-                if good(map_id, x, y) and not any(heap.map == map_id and abs(heap.x - x) < 2 and abs(heap.y - y) < 2 for heap in heaps.values()):
-                    heap_id = f"h{self.next}"
-                    heaps[heap_id], self.next = Heap(map_id, key, 1, x, y, None, now), self.next + 1
-                    grown.append(heap_id)
+                if good(map_id, x, y) and not any(other.map == map_id and abs(other.x - x) < 2 and abs(other.y - y) < 2
+                                                  for other in (*heaps.values(), *buried.values(), *self.plants.values())):
+                    thing_id, self.next = f"h{self.next}", self.next + 1
+                    if place == "buried":
+                        buried[thing_id] = Buried(map_id, key, x, y)
+                    else:
+                        heaps[thing_id] = Heap(map_id, key, 1, x, y, None, now)
+                        grown.append(thing_id)
                     break
-        self.heaps, self.due = heaps, [entry for entry in self.due if entry[1] > now]
+        self.heaps, self.buried, self.due = heaps, buried, [entry for entry in self.due if entry[1] > now]
         return grown
 
-    def under(self, map_id, x, y, w, h):
-        """What lies on those tiles."""
-        return [heap_id for heap_id, heap in self.heaps.items() if heap.map == map_id and overlap(heap.x + 0.25, heap.y + 0.25, 0.5, 0.5, x, y, w, h)]
+    def tend(self):
+        """What time does to the ground: a watered flower is three, one nobody
+        watered withers, a hole fills up. (ids of heaps, ids of the ground) by
+        map, of what changed."""
+        now, heaps, plants, holes, done = int(time.time()), dict(self.heaps), dict(self.plants), dict(self.holes), {}
+        for plant_id, plant in self.plants.items():
+            if now - (plant.at if plant.wet is None else plant.wet) >= (WITHER_SECONDS if plant.wet is None else RIPE_SECONDS):
+                del plants[plant_id]
+                told, soil = done.setdefault(plant.map, ([], []))
+                soil.append(plant_id)
+                if plant.wet is not None:
+                    heap_id, self.next = f"h{self.next}", self.next + 1
+                    heaps[heap_id] = Heap(plant.map, plant.key, BLOOM, plant.x, plant.y, plant.by, now)
+                    told.append(heap_id)
+        for hole_id, hole in self.holes.items():
+            if now - hole.at >= HOLE_SECONDS:
+                del holes[hole_id]
+                done.setdefault(hole.map, ([], []))[1].append(hole_id)
+        self.heaps, self.plants, self.holes = heaps, plants, holes
+        return done
 
-    def aside(self, map_id, heap_ids, back, free):
-        """Those go around that place: a house was built over them."""
-        heaps = {heap_id: heap for heap_id, heap in self.heaps.items() if heap_id not in heap_ids}
-        for heap_id in heap_ids:
+    @staticmethod
+    def within(there, map_id, x, y, w, h):
+        """What of `there` is on those tiles."""
+        return [thing_id for thing_id, thing in there.items() if thing.map == map_id and overlap(thing.x + 0.25, thing.y + 0.25, 0.5, 0.5, x, y, w, h)]
+
+    def clear(self, map_id, rect, back, free):
+        """A house was built there: what lay on that ground, and the flowers
+        planted in it, go around that place, holes are gone, and what was
+        buried is, to be buried somewhere else. The ids of the heaps, and those
+        of the ground, that changed."""
+        lay, planted, holes = (self.within(there, map_id, *rect) for there in (self.heaps, self.plants, self.holes))
+        for heap_id in planted:
+            plant = self.plants[heap_id]
+            self.heaps = {**self.heaps, heap_id: Heap(map_id, plant.key, 1, plant.x, plant.y, plant.by, plant.at)}
+        moved = [*lay, *planted]
+        heaps = {heap_id: heap for heap_id, heap in self.heaps.items() if heap_id not in moved}
+        for heap_id in moved:
             x, y = self.beside(map_id, *back, 0, free, heaps)
             heaps[heap_id] = self.heaps[heap_id]._replace(x=x, y=y)
+        under = self.within(self.buried, map_id, *rect)
         self.heaps = heaps
+        self.plants = {plant_id: plant for plant_id, plant in self.plants.items() if plant_id not in planted}
+        self.holes = {hole_id: hole for hole_id, hole in self.holes.items() if hole_id not in holes}
+        self.buried = {buried_id: other for buried_id, other in self.buried.items() if buried_id not in under}
+        return moved, [*planted, *holes]
+
+    # --- what is told ---
 
     def entry(self, heap_id):
         heap = self.heaps[heap_id]
         return [heap_id, heap.key, heap.many, heap.x, heap.y]
+
+    def patch(self, ground_id):
+        """A flower in the ground, and whether it was watered, or a hole. None
+        for one that is no more."""
+        plant, hole = self.plants.get(ground_id), self.holes.get(ground_id)
+        if plant:
+            return [ground_id, plant.key, plant.x, plant.y, plant.wet is not None]
+        return [ground_id, None, hole.x, hole.y, False] if hole else None
 
     def lying(self):
         """All that lies about, map by map."""
@@ -1467,9 +1807,25 @@ class Items:
             maps.setdefault(heap.map, []).append(self.entry(heap_id))
         return maps
 
+    def soil(self):
+        """All that is seen of the ground, map by map."""
+        maps = {}
+        for ground_id, there in (*self.plants.items(), *self.holes.items()):
+            maps.setdefault(there.map, []).append(self.patch(ground_id))
+        return maps
+
+    def lasting(self, user):
+        """What a member feels, and for how many seconds more."""
+        now = time.monotonic()
+        left = {what: round(until - now, 1) for what, until in self.feels.get(user, {}).items() if until > now}
+        if not left:
+            self.feels.pop(user, None)
+        return left
+
     def of(self, user):
-        """What a member carries, and what they have on."""
-        return {"bag": self.bags.get(user, {}), "on": self.worn.get(user, {})}
+        """What a member carries, what they have on, and what they feel."""
+        feels = self.lasting(user)
+        return {"bag": self.bags.get(user, {}), "on": self.worn.get(user, {}), **({"feels": feels} if feels else {})}
 
 
 def walkable(world, map_id, x, y):
@@ -1813,6 +2169,8 @@ class Connection:
         self.tracking = False           # a change of the music they asked for is being made
         self.carries = Budget(16, 4)
         self.carrying = False           # a thing is being picked up, laid down or put on
+        self.working = False            # they stay somewhere for a while, to fish or to grill
+        self.moved = asyncio.Event()    # set by their next step, which ends that
 
     def send(self, message):
         if self.closed:
@@ -1930,7 +2288,7 @@ class Village:
         self.saying = asyncio.Semaphore(SAYING)
         self.handing = asyncio.Semaphore(HANDING)
         self.counts = {"hello": 0, "refused": 0, "lost": 0, "spoken": 0, "made": 0, "links": 0,
-                       "furnished": 0, "claimed": 0, "built": 0, "strokes": 0, "tracks": 0, "taken": 0, "laid": 0}
+                       "furnished": 0, "claimed": 0, "built": 0, "strokes": 0, "tracks": 0, "taken": 0, "laid": 0, "used": 0}
         self.started = time.time()
         self.wind_music()
 
@@ -2409,54 +2767,154 @@ class Village:
         n = message.get("n")
         if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < 1 << 31:
             return
-        why = None
+        why, stay = None, self.items.slow(message)
+        # One may look in the bag while a fish is awaited
+        busy = connection.carrying if stay is None else connection.working
         if not self.items.on:
             why = "off"
-        elif connection.carrying or not connection.carries.take():
+        elif busy or not connection.carries.take():
             why = "slow down"
         if why:
             return connection.send({"t": "item", "n": n, "error": why})
-        connection.carrying = True
-        self.own(asyncio.ensure_future(self.answer_items(connection, n, message)))
+        if stay is None:
+            connection.carrying = True
+        else:
+            connection.working = True
+        self.own(asyncio.ensure_future(self.answer_items(connection, n, message, stay)))
 
-    async def answer_items(self, connection, n, message):
+    async def answer_items(self, connection, n, message, stay):
+        got = None
         try:
-            error = await self.carry(connection, message)
-            connection.send({"t": "item", "n": n, **({"error": error} if error else {})})
+            error = await self.kept_out(connection)
+            if not error and stay is not None:
+                error = await self.wait(connection, message, stay)
+            if not error:
+                error, got = await self.carry(connection, message)
+            connection.send({"t": "item", "n": n, **({"error": error} if error else {}), **({} if got is None else {"got": got})})
         finally:
-            connection.carrying = False
+            if stay is None:
+                connection.carrying = False
+            else:
+                connection.working = False
 
-    async def carry(self, connection, message):
-        """Picks up, lays down, puts on or takes off what a member asks for.
-        What went wrong, or None."""
-        why = await self.kept_out(connection)
+    async def wait(self, connection, message, stay):
+        """The others see what a member begins, who then stays there for that
+        long: a step ends it. What went wrong, or None. Whether it can be done
+        is looked at now, and again when it is."""
+        why, _ = self.weigh(connection, message)
         if why:
             return why
-        async with self.carrying:
-            # From where they stand: not on a map they left meanwhile
-            map_id, user = connection.map, connection.user
-            if connection.closed or map_id is None or message.get("map") != map_id:
-                return "lost"
-            before = self.items.worn.get(user, {})
-            why, change = self.items.ask(user, map_id, connection.x, connection.y, connection.f, message,
-                                         lambda x, y: walkable(self.world, map_id, x, y))
+        self.tell_others(connection, {"t": "did", "id": connection.user, "key": message["key"]})
+        connection.moved.clear()
+        try:
+            await asyncio.wait_for(connection.moved.wait(), stay)
+            return "moved"
+        except asyncio.TimeoutError:
+            return None
+
+    def soil(self, map_id, user):
+        """What says why a member cannot dig at a place of that map, or plant
+        there, or None: paving, a building, the land of another."""
+        ground = self.furniture.grounds[map_id]
+        painted = self.furniture.paint.changed["ground"].get(map_id, {})
+
+        def why(x, y):
+            tile = int(x + 0.5), int(y + 0.5)       # the one under the middle of their feet
+            for parcel_id, (left, top, w, h) in ground.parcels.items():
+                if left <= tile[0] < left + w and top <= tile[1] < top + h and self.parcels.owner(parcel_id) != user:
+                    return "theirs"
+            soft = painted[tile] in self.items.earthy if painted.get(tile) else tile in self.items.earth.get(map_id, ())
+            return None if soft else "hard"
+        return why
+
+    def weigh(self, connection, message):
+        """What comes of what a member asks for, from where they stand, as
+        (why not, what changes): nothing is changed yet."""
+        # Not on a map they left meanwhile
+        map_id, user, piece = connection.map, connection.user, None
+        if connection.closed or map_id is None or message.get("map") != map_id:
+            return "lost", None
+        if message.get("do") == "use" and message.get("id") is not None:
+            at, why = self.piece_near(connection, message, AT_HAND)
             if why:
-                return why
-            try:
-                await asyncio.to_thread(self.items.keep, change)
-            except OSError as error:
-                print(f"items: not kept: {type(error).__name__}: {error}", flush=True)
-                return "not kept"
-            if change["line"]:
-                self.counts["taken" if message["do"] == "take" else "laid"] += 1
-            self.tell_lying(map_id, change["told"])
-            # They may have come back on another connection meanwhile
-            mine = self.members.get(user)
-            if mine:
-                mine.send({"t": "bag", **self.items.of(user)})
-                if self.items.worn.get(user, {}) != before:
-                    self.tell_others(mine, {"t": "wears", "id": user, "on": self.items.worn.get(user, {})})
+                return why, None
+            # Of the racks of rods, one is by the pond
+            wild = message["id"] in self.furniture.grounds[map_id].rooted or not at.key.startswith(self.items.pond)
+            piece = at.key if wild else None
+        return self.items.ask(user, map_id, connection.x, connection.y, connection.f, message, lambda x, y: walkable(self.world, map_id, x, y),
+                              self.soil(map_id, user), piece, [(other.x, other.y) for other in self.others(connection)])
+
+    async def carry(self, connection, message):
+        """Picks up, lays down, puts on, takes off or uses what a member asks
+        for. (what went wrong, or None, and what they got)."""
+        do, key = message.get("do"), message.get("key")
+        deed = self.items.uses.get(key) if do == "use" and isinstance(key, str) else None
+        # What everyone on the map sees
+        if deed in ("read", "throw") and not connection.uses.take():
+            return "slow down", None
+        async with self.carrying:
+            why, change = self.weigh(connection, message)
+            if why:
+                return why, None
+            why = None if deed == "read" else await self.settle(change)
+            if why:
+                return why, None
+            if do in ("take", "lay"):
+                self.counts["taken" if do == "take" else "laid"] += 1
+            elif change["line"]:
+                self.counts["used"] += 1
+        if deed == "read":
+            line = self.voices.next(self.items.reads)
+            for member in list(self.maps[change["map"]]):
+                member.send({"t": "tells", "id": connection.user, "text": line})
+        elif deed in ("eat", "shrink", "open"):
+            self.tell_others(connection, {"t": "did", "id": connection.user, "key": key})
+        elif deed == "throw":
+            self.own(asyncio.ensure_future(self.land(change["map"], change["thrown"]["id"], connection.user)))
+        return None, change["got"]
+
+    async def settle(self, change):
+        """Keeps a change of what is carried, and tells whoever it is of. What
+        went wrong, or None. Under `carrying`."""
+        items, user, map_id = self.items, change["user"], change["map"]
+        worn, buried, found = items.worn.get(user, {}), items.buried, items.power(user) == "find"
+        try:
+            await asyncio.to_thread(items.keep, change)
+        except OSError as error:
+            print(f"items: not kept: {type(error).__name__}: {error}", flush=True)
+            return "not kept"
+        if change.get("thrown"):
+            # First that it flies: it is seen on the ground once it lands
+            for member in list(self.maps[map_id]):
+                member.send({"t": "thrown", "map": map_id, **change["thrown"], "ms": int(FLIGHT_SECONDS * 1000)})
+        self.tell_lying(map_id, change["told"])
+        self.tell_soil(map_id, change["soil"])
+        # They may have come back on another connection meanwhile
+        mine = self.members.get(user)
+        if mine:
+            mine.send({"t": "bag", **items.of(user)})
+            if items.worn.get(user, {}) != worn:
+                self.tell_others(mine, {"t": "wears", "id": user, "on": items.worn.get(user, {})})
+            if "small" in change["feels"]:
+                self.tell_others(mine, {"t": "small", "id": user, "for": change["feels"]["small"]})
+            if found != (items.power(user) == "find"):
+                self.tell_buried([mine])
+        if items.buried != buried:
+            self.tell_buried()
         return None
+
+    async def land(self, map_id, heap_id, thrower):
+        """What was thrown lands: whoever is there with a free hand has it."""
+        await asyncio.sleep(FLIGHT_SECONDS)
+        heap = self.items.heaps.get(heap_id)
+        far = lambda other: abs(other.x - heap.x) + abs(other.y - heap.y)
+        for other in sorted(self.maps.get(map_id, ()), key=far) if heap else ():
+            if other.user == thrower or other.away or far(other) > CATCH or await self.kept_out(other):
+                continue
+            async with self.carrying:
+                change = self.items.caught(other.user, map_id, heap_id) if other.map == map_id else None
+                if change and not await self.settle(change):
+                    return
 
     def tell_lying(self, map_id, heap_ids):
         """Everyone is told what became of those."""
@@ -2467,25 +2925,49 @@ class Village:
         for other in list(self.members.values()):
             other.send({"t": "lying", "map": map_id, "put": put, "gone": gone})
 
+    def tell_soil(self, map_id, ground_ids):
+        """And of those flowers and those holes."""
+        if not ground_ids:
+            return
+        there = {ground_id: self.items.patch(ground_id) for ground_id in ground_ids}
+        for other in list(self.members.values()):
+            other.send({"t": "soil", "map": map_id, "put": [patch for patch in there.values() if patch],
+                        "gone": [ground_id for ground_id, patch in there.items() if not patch]})
+
+    def buried(self, user):
+        """Where things are buried, for whoever has the hat that shows it:
+        nobody else is told, or their page would know."""
+        return [[other.map, other.x, other.y] for other in self.items.buried.values()] if self.items.power(user) == "find" else []
+
+    def tell_buried(self, members=None):
+        """Those, or all who can see it."""
+        for member in members or [member for member in self.members.values() if self.items.power(member.user) == "find"]:
+            member.send({"t": "buried", "at": self.buried(member.user)})
+
     async def keep_items(self):
         """Writes what changed by itself. Not written, it is no harm: it is
         done again at the next start."""
-        items = self.items
         try:
-            await asyncio.to_thread(items.write, items.next, items.heaps, items.bags, items.worn, items.due)
+            await asyncio.to_thread(self.items.write)
         except OSError as error:
             print(f"items: not kept: {type(error).__name__}: {error}", flush=True)
 
     async def grow(self):
-        """Now and then, what was picked up lies somewhere again."""
+        """Now and then, what was picked up lies somewhere again, and what is
+        planted grows."""
         while True:
-            if self.items.missing():
-                async with self.carrying:
-                    grown = self.items.grow(self.good_spot())
-                    if grown:
-                        await self.keep_items()
-                        for map_id in {self.items.heaps[heap_id].map for heap_id in grown}:
-                            self.tell_lying(map_id, [heap_id for heap_id in grown if self.items.heaps[heap_id].map == map_id])
+            async with self.carrying:
+                done, buried = self.items.tend(), self.items.buried
+                missing = self.items.missing()
+                for heap_id in self.items.grow(self.good_spot()) if missing else ():
+                    done.setdefault(self.items.heaps[heap_id].map, ([], []))[0].append(heap_id)
+                if done or self.items.buried != buried:
+                    await self.keep_items()
+                for map_id, (told, soil) in done.items():
+                    self.tell_lying(map_id, told)
+                    self.tell_soil(map_id, soil)
+                if self.items.buried != buried:
+                    self.tell_buried()
             await asyncio.sleep(GROW_SECONDS)
 
     async def clear_ground(self, map_id, parcel_id):
@@ -2494,19 +2976,23 @@ class Village:
         house = self.houses.built[parcel_id]
         size = self.houses.looks[house["look"]]
         async with self.carrying:
-            under = self.items.under(map_id, house["x"], house["y"] + size["h"] - size["tall"], size["w"], size["tall"])
-            if under:
-                self.items.aside(map_id, under, self.houses.tile(house, "back"), lambda x, y: walkable(self.world, map_id, x, y))
+            buried = self.items.buried
+            told, soil = self.items.clear(map_id, (house["x"], house["y"] + size["h"] - size["tall"], size["w"], size["tall"]),
+                                          self.houses.tile(house, "back"), lambda x, y: walkable(self.world, map_id, x, y))
+            if told or soil or self.items.buried != buried:
                 await self.keep_items()
-                self.tell_lying(map_id, under)
+                self.tell_lying(map_id, told)
+                self.tell_soil(map_id, soil)
+                if self.items.buried != buried:
+                    self.tell_buried()
 
     # --- who stands where ---
 
     def seen(self, member):
         """What those who did not see a member yet are told of them: where
-        they are, and what they have on."""
-        worn = self.items.worn.get(member.user)
-        return {**self.where(member), **({"w": worn} if worn else {})}
+        they are, what they have on, and for how long they are small."""
+        worn, small = self.items.worn.get(member.user), self.items.lasting(member.user).get("small")
+        return {**self.where(member), **({"w": worn} if worn else {}), **({"z": small} if small else {})}
 
     @staticmethod
     def where(member):
@@ -2525,6 +3011,7 @@ class Village:
         """Off their map."""
         if connection.map is None:
             return
+        connection.moved.set()
         self.tell_others(connection, {"t": "leave", "id": connection.user})
         self.maps[connection.map].discard(connection)
         connection.map = connection.seat = None
@@ -2534,6 +3021,7 @@ class Village:
         nobody can stand there."""
         if not walkable(self.world, map_id, x, y):
             return False
+        connection.moved.set()
         if connection.map == map_id:
             connection.x, connection.y, connection.f, connection.seat = x, y, f, None
             self.tell_others(connection, {"t": "move", **self.where(connection)})
@@ -2803,7 +3291,8 @@ class Village:
                          "houses": self.houses.told() if self.houses.parcels else None,
                          "paint": self.paint.told() if self.paint.on else None,
                          "music": self.music.told() if self.music.map else None,
-                         "items": {"lying": self.items.lying(), **self.items.of(user)} if self.items.on else None})
+                         "items": {"lying": self.items.lying(), "soil": self.items.soil(), "buried": self.buried(user), **self.items.of(user)}
+                         if self.items.on else None})
         self.arrive(connection, message)
         if self.space.on:
             self.own(asyncio.ensure_future(self.tell_manager(connection)))
@@ -2962,7 +3451,8 @@ class Village:
         # and what lies about, for a page that has no connection: a guest's
         if query == "furniture" and self.furniture.on and "upgrade" not in headers:
             return plain("200 OK", json.dumps({"maps": self.furniture.told(), "taken": sorted(self.parcels.whose),
-                                               "houses": self.houses.told(), "paint": self.paint.told(), "lying": self.items.lying()},
+                                               "houses": self.houses.told(), "paint": self.paint.told(), "lying": self.items.lying(),
+                                               "soil": self.items.soil()},
                                               separators=(",", ":")).encode(), "application/json")
         # What plays in the club, for a guest who walks in there
         if query == "music" and self.music.map and "upgrade" not in headers:
@@ -2988,7 +3478,8 @@ class Village:
                 "sounds": len(self.kept), "videos": len(self.videos.kept), "changed": sum(len(changes) for changes in self.furniture.changes.values()),
                 "parcels": len(self.parcels.known), "owned": len(self.parcels.whose), "houses": len(self.houses.built),
                 "music": len(self.music.next) + bool(self.music.now),
-                "painted": self.paint.count, "lying": len(self.items.heaps), "bags": len(self.items.bags), **self.counts}
+                "painted": self.paint.count, "lying": len(self.items.heaps), "bags": len(self.items.bags),
+                "planted": len(self.items.plants), "holes": len(self.items.holes), "buried": len(self.items.buried), **self.counts}
 
     async def watch(self):
         """Pings every page, and drops those that no longer answer."""
