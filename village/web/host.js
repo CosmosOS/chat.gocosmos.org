@@ -1073,9 +1073,9 @@ async function start() {
         });
     }
 
-    /** Above their head, as the emotes of the room are written. */
+    /** Above their head, as the emotes of the room are written. Nothing for a piece whose own words are enough. */
     function showUse(userId, act) {
-        engine.pushBubble(userId, "* " + act.said, "use-" + ++uses);
+        if (act.said) engine.pushBubble(userId, "* " + act.said, "use-" + ++uses);
     }
 
     /** The others who sit are drawn on their seat. */

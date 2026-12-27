@@ -912,6 +912,7 @@ A click on a piece, outside the panel, opens a small box above it:
 - Some of the forest's **answer**, in a bubble over the piece itself: the old
   tree tells a fact about operating systems, somebody in the mushroom says
   why the door stays shut, and a backpack holds something else each time.
+  Nothing is read above who asks the old tree: its own bubble is enough.
 - **Move**: the piece is in hand, and the next click says where it goes.
   Escape or **Cancel** lets go of it.
 - **Delete**, at once.

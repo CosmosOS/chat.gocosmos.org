@@ -195,8 +195,8 @@ SEATS = {
 }
 
 # What one can do with the others: how a key begins -> (the button, what is
-# then read above the member). The first that fits. A piece that is in
-# neither list can only be moved and removed
+# then read above the member, None for nothing). The first that fits. A piece
+# that is in neither list can only be moved and removed
 ACTS = (
     ("music.piano", "Play", "plays the piano"), ("music.keyboard", "Play", "plays the keyboard"),
     ("music.guitar", "Play", "plays the guitar"), ("music.harp", "Play", "plays the harp"),
@@ -229,7 +229,7 @@ ACTS = (
     ("forest.signpost", "Read", "reads the signpost"), ("forest.treehouse", "Climb up", "climbs up to the tree house"),
     ("forest.statue.bear", "Pet", "pets the moss bear"), ("forest.campfire.pot", "Taste", "tastes the soup"),
     ("forest.campfire", "Warm up", "warms up by the fire"), ("forest.fishing", "Fish", "is fishing"),
-    ("forest.tree.old", "Listen", "listens to the old tree"), ("forest.tree.lanterns", "Make a wish", "makes a wish under the lanterns"),
+    ("forest.tree.old", "Listen", None), ("forest.tree.lanterns", "Make a wish", "makes a wish under the lanterns"),
     ("forest.house.mushroom", "Knock", "knocks at the mushroom's door"),
 )
 
