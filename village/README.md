@@ -1341,6 +1341,12 @@ With the commit `build.py` names, in the browser of the test harness
     and written, the call with a microphone, furniture placed. The member who
     stayed sees them leave at **Sign out**.
   - A computer and a tablet are sent to the chat as before.
+  - On the site, after the deploy: every file served is the one built, and what
+    members furnished, claimed, built and painted is as it was. Under a
+    phone's name, **Sign in** leads to the form, a made-up account is refused
+    by the homeserver, and the policy refuses nothing. A computer still goes
+    to the chat. The village opens in LibreWolf. The chat answered 502 for
+    about seven seconds, Synapse never stopped.
   - Not tried: a real phone, its keyboard and what it offers to fill in; and
     the form sent with a password typed in it. The tests' browsers type none:
     there it was sent empty, to an account of the stand-in that has none.
