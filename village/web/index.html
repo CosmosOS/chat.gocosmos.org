@@ -4,6 +4,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Cosmos village</title>
+    <!-- What a phone or a computer installs it from, as an app -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#181b20">
+    <link rel="icon" href="/favicon.ico">
+    <link rel="apple-touch-icon" href="/branding/village-192.png">
     <link rel="stylesheet" href="village.css">
 </head>
 <body>
@@ -166,6 +171,8 @@
                 <span id="village-chat-note" class="village-chat-note" role="status"></span>
                 <!-- What is written in the room, read aloud (speech.js) -->
                 <button type="button" id="village-speech" class="village-speech" aria-pressed="true" hidden><i class="gui-icon" data-icon="sound" aria-hidden="true"></i>Read aloud</button>
+                <!-- On a phone: still there, and heard, from another app (stay.js) -->
+                <button type="button" id="village-stay" class="village-speech" aria-pressed="true" hidden><i class="village-light" aria-hidden="true"></i>Stay here</button>
             </div>
         </section>
 

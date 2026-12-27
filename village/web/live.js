@@ -62,7 +62,7 @@ const whole = (value) => Number.isInteger(value);
  *
  * Returns { at(map, x, y, f), said(), speak(who, text), choices(), link(map, room), furnish(question),
  * claim(parcel), free(parcel), build(house), raze(parcel), paint(stroke), sit(map, piece, place), use(map, piece), video(id), music(change), lasts(k, seconds), stop(), has(id), face(id), called(id),
- * name(id), state, info }.
+ * name(id), rest(), wake(), state, info }.
  */
 export function goLive(session, { address, start, on = {} }) {
     const people = new Map();   // user id -> what the engine draws of them
@@ -80,6 +80,7 @@ export function goLive(session, { address, start, on = {} }) {
     let tries = 0;
     let timer = null;
     let over = false;           // nothing more to try: replaced, refused, stopped
+    let resting = false;        // the member went out, and the page is still there: `wake` brings them back
     let state = "connecting";
     let pending = false;
     const sounds = new Map();   // the number of a line asked to be said -> what waits for its sound
@@ -369,7 +370,7 @@ export function goLive(session, { address, start, on = {} }) {
     }
 
     function again() {
-        if (over || timer) return;
+        if (over || resting || timer) return;
         const wait = RETRY_MS[Math.min(tries, RETRY_MS.length - 1)];
         tries++;
         timer = setTimeout(open, wait * (0.75 + Math.random() / 2));
@@ -377,9 +378,9 @@ export function goLive(session, { address, start, on = {} }) {
 
     async function open() {
         timer = null;
-        if (over || socket) return;
+        if (over || resting || socket) return;
         const token = await openId(session);
-        if (over || socket) return;
+        if (over || resting || socket) return;
         if (!token) return again();     // the homeserver did not answer, or no longer knows the session
         let made;
         try {
@@ -452,6 +453,19 @@ export function goLive(session, { address, start, on = {} }) {
     const back = (event) => {
         if (event.persisted && !over && !socket && !timer) open();
     };
+
+    /** The member goes out of the village and the page stays, until `wake`. */
+    function rest() {
+        resting = true;
+        left();
+    }
+
+    function wake() {
+        if (!resting) return;
+        resting = false;
+        tries = 0;
+        if (!over && !socket && !timer) open();
+    }
     globalThis.addEventListener?.("pagehide", left);
     globalThis.addEventListener?.("pageshow", back);
 
@@ -496,6 +510,8 @@ export function goLive(session, { address, start, on = {} }) {
         music: (change) => question({ t: "music", ...change }),
         /** How long what plays there is, in whole seconds, 0 for a live one: the server cannot know. */
         lasts: (k, seconds) => send({ t: "music", do: "length", k, seconds }),
+        rest,
+        wake,
         stop() {
             over = true;
             clearTimeout(timer);

@@ -15,9 +15,10 @@
 	# homeserver is the one whose accounts walk here: a session of another
 	# one makes a guest. The one other site it may show in a frame, where it
 	# reads nothing of this page, is YouTube's player without cookies, once a
-	# member presses play
+	# member presses play. The sound that keeps it awake on a phone is one it
+	# makes itself (stay.js)
 	@world not path /village/login.html
-	header @world Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org}; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	header @world Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; media-src blob:; manifest-src 'self'; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org}; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 	# The page one signs in from on a phone takes the password of an account:
 	# its own files and the homeserver, and what the captcha of /join needs
@@ -39,6 +40,7 @@
 	# their type by, and the site forbids a browser to guess one
 	@text path /village/engine/LICENSE /village/engine/SOURCE
 	header @text Content-Type "text/plain; charset=utf-8"
+	header /village/manifest.webmanifest Content-Type application/manifest+json
 
 	# Where the accounts are, for the page one signs in from on a phone
 	# (login.js): the homeserver the policy above lets it talk to

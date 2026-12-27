@@ -85,7 +85,7 @@ the only part replaced here.
 | `forest_plan.py` | Draws the plan. Run by hand, never by a build |
 | `sayings.py` | What the old tree, the mushroom and the backpacks answer, each fact with the page it was checked on: see [What one does with a piece](#what-one-does-with-a-piece) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud). `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And twelve the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel. And twelve the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted and what plays in the club. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -449,6 +449,41 @@ of `/join`. A tablet and a computer still go to the chat: `chatOpens` in
   its style. That style is named by its hash: a new `join/altcha.js` needs the
   new hash there, or the captcha shows without its style.
 
+### As an app
+
+The village installs from the browser's menu (**Install**, or **Add to Home
+screen**), and then opens in a window of its own, without the browser's bars.
+`manifest.webmanifest` is all there is to it: its name, its icons
+(`caddy/assets/village-*.png`, the Cosmos logo on the village's grass) and
+the addresses that are its own, `/village/` and what is under it. It is the
+same page, with the session of the browser it was installed from. There is no
+service worker: without a network there is no village.
+
+### From another app
+
+A phone puts a page one has left to sleep. On Android 16 its connection was
+dead after 68 seconds in Chromium and 109 in Firefox, the live server then
+took the member out, and no line was said any more. A page that plays sound is
+left awake, as a music player is. So on a phone the page plays one nobody
+hears (`web/stay.js`): a hum of 40 Hz, 60 dB under the loudest. Firefox takes
+plain silence for no sound, and lets the page sleep.
+
+- It starts with the first touch, muted, and is let out when the page is
+  left. Muted it takes nothing from another app. Let out, it takes the phone's
+  sound: **music another app was playing stops**, since a phone has one app
+  play at a time.
+- The phone shows it as it shows music, under the name of the village and of
+  the place. **Pause**, there, takes the member out of the village, until they
+  come back to the page.
+- When another app takes the sound (a video, a call), the page may sleep. The
+  live server then keeps the member where they were for ten minutes
+  (`VILLAGE_AWAY`), and the page connects again when it is shown.
+- The room goes on being read, every twelve seconds instead of four, and at
+  once when someone in the village wrote. This is so on a computer too, as
+  long as **Read aloud** is on: its lines are heard from another tab.
+- **Stay here**, beside **Read aloud**, turns it off and on. The choice stays
+  in the browser. A computer has no such button: it lets the page be.
+
 A display name is whatever its owner typed. It is drawn as text, without the
 characters that are not seen or that turn text around, and cut at 32. A
 member without one gets the first part of their user id. A picture that is
@@ -508,6 +543,10 @@ name and the picture of each member it meets, as it does for its own.
 - **Leaving the page is leaving the village.** A browser may keep a page one
   left, asleep, for the way back, with its connection open: the page closes
   it when it is left, and opens it again if one comes back.
+- **Going silent is not.** A connection that ends without a word, or answers
+  nothing for 70 seconds, is one a phone put to sleep or that lost its
+  network. For the others, the member stays where they were for ten minutes,
+  unless they come back sooner. The same goes for a browser that was killed.
 - **It keeps nothing and logs little**: a line when a member comes in or
   goes out, with their user id. Never a token, never a position. The rooms
   managers chose are the exception ([Links](#links)): they are in a file,
@@ -1022,7 +1061,7 @@ live server asks the speech server once for a line, however many pages want
 it, and keeps the sound for a while. What a page shows when it opens a room is not read, nor more than
 the last three of lines that come together, and nothing is said on a page
 nobody has touched yet: a browser plays no sound before the first key or
-click. **Read aloud**, beside the room's name, turns it off and on, and the
+click, or before the end of the first touch. **Read aloud**, beside the room's name, turns it off and on, and the
 choice stays in the browser.
 
 Of a line, the first 200 characters are said, 20 seconds at most, and a
@@ -1092,7 +1131,8 @@ village's own `Caddyfile` sets it, so that it travels with the page:
 
 ```
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:;
-font-src 'self'; connect-src 'self' https://matrix.gocosmos.org;
+font-src 'self'; media-src blob:; manifest-src 'self';
+connect-src 'self' https://matrix.gocosmos.org;
 frame-src https://www.youtube-nocookie.com;
 frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 ```
@@ -1160,6 +1200,27 @@ With the commit `build.py` names, in the browser of the test harness
 map had a call, on LiveKit: what the entries say of a call, or of voice on, is
 from before it was taken out.
 
+- **The village on a phone one uses for something else**, on 27 December 2026,
+  on Android 16 in an emulator, with Firefox 162 and Cromite 153, which is
+  Chromium, and a copy of the stack with a real Synapse:
+  - As it was, a page left for another app answered for the last time after
+    109 seconds in Firefox and 68 in Chromium. Kept awake as `stay.js` does, a
+    test page answered every three seconds for twelve minutes in both, on
+    battery and with the screen off, and played a sound every fifteen.
+  - In the village, a member left it for 200 seconds after one touch: ten
+    lines written meanwhile, ten sounds handed out, and never out. The phone's
+    pause takes them out, the page shown again brings them back.
+  - Another app that plays takes the sound: the page then went to sleep, the
+    live server kept its member, and they were back seconds after the page.
+  - Cromite installs it, in a window of its own: eight lines of eight heard
+    from another app. Firefox takes the lab, which has no https, for a plain
+    shortcut to a tab: eight of eight there.
+  - `live.py` alone, on who goes silent: 16 checks. `stay.js` alone: 36. Copies
+    with one rule taken out, 24, all fail.
+  - On a computer, a line written while the tab was behind another is said.
+    LibreWolf without a window, as a member: nothing refused by the policy.
+  - Not tried: a real phone, Chrome itself, an iPhone, the deepest sleep of
+    Android, Firefox's own window over https, and what it costs in battery.
 - **A walk through the whole world**, with real key presses: from the spawn
   to each of the four doors, in, around the room, out. 305 actions, each
   compared with the tile `scene.py` expects: 244 steps and 61 tries against

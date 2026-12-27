@@ -37,6 +37,7 @@ export const SENT_LENGTH = 2000;
 const HISTORY = 30;         // lines read when the room opens
 const NEWS = 50;            // lines read at once after that
 const EVERY_MS = 4000;      // how often the room is asked for news
+const AWAY_MS = 12000;      // and on a page that is not shown, where its lines are only heard
 const AGAIN_MS = 15000;     // after an answer that was none
 const LOG = 200;            // event ids remembered, so a line is shown once
 const FILTER = encodeURIComponent(JSON.stringify({ types: ["m.room.message"], lazy_load_members: true }));
@@ -109,13 +110,14 @@ export function bubble(text) {
  *   on.state(name)          loading, open, outside (the member is not in the room),
  *                           closed (the homeserver refuses it), unreachable
  *   on.title(name)          the room's name, when it has one
- *   visible()               false while the page is not shown: the room is then left alone
+ *   visible()               false while the page is not shown: the room is then left alone,
+ *   awake()                 unless this says its lines are still listened to
  *   known                   [[user id, name]] to start with: the member's own, whose first
  *                           line is shown before the room has said what they go by in it
  *
  * Returns { send(text), sendPicture(picture, text), join(), poke(), stop(), state }.
  */
-export function watchRoom(session, roomId, { on = {}, visible = () => true, known = [], every = EVERY_MS } = {}) {
+export function watchRoom(session, roomId, { on = {}, visible = () => true, awake = () => false, known = [], every = EVERY_MS, away = AWAY_MS } = {}) {
     const room = "v3/rooms/" + encodeURIComponent(roomId);
     const names = new Map(known);   // user id -> the name they go by in this room
     const shown = [];           // ids of the lines shown, oldest first
@@ -182,7 +184,7 @@ export function watchRoom(session, roomId, { on = {}, visible = () => true, know
     async function read() {
         if (stopped) return;
         if (state !== "open") return start();
-        if (!visible() && !poked) return later(every);
+        if (!visible() && !awake() && !poked) return later(every);
         if (reading) {
             poked = true;
             return;
@@ -205,7 +207,7 @@ export function watchRoom(session, roomId, { on = {}, visible = () => true, know
             return tell("outside");     // put out of the room meanwhile
         }
         if (poked) return read();
-        later(status === 200 ? every : AGAIN_MS);
+        later(status !== 200 ? AGAIN_MS : visible() || !awake() ? every : away);
     }
 
     const written = (text) => (typeof text === "string" ? text : "").trim().slice(0, SENT_LENGTH);

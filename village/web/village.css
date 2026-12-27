@@ -894,6 +894,25 @@ button:focus-visible, .village-canvas:focus-visible {
     margin-right: 0;
 }
 
+.village-speech:not([hidden]) + .village-speech {
+    margin-left: 4px;
+}
+
+/* A square light, on or out: three of its pixels a side, two of the screen each */
+.village-light {
+    flex: none;
+    box-sizing: border-box;
+    width: 10px;
+    height: 10px;
+    margin: 0 5px;
+    border: 2px solid currentColor;
+    background: #7fc35c;
+}
+
+.village-speech[aria-pressed="false"] .village-light {
+    background: none;
+}
+
 .village-speech:hover {
     text-decoration: underline;
 }

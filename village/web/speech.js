@@ -60,6 +60,8 @@ export function makeSpeech({ ask, on = {} }) {
         if (context.state === "suspended") context.resume().catch(() => {});
     }
     globalThis.addEventListener?.("pointerdown", wake, true);
+    // The end of a touch: a browser does not count its start as one
+    globalThis.addEventListener?.("pointerup", wake, true);
     globalThis.addEventListener?.("keydown", wake, true);
 
     function play(sound) {

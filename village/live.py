@@ -65,7 +65,10 @@ A place, of a member or of a piece, is in tiles and by quarters of one: 26,
 or 26.25. Houses, parcels, walls and the ground go by whole tiles.
 
 Positions are kept in memory, per map, and nowhere else: a restart empties
-the village until the pages come back, which they do by themselves.
+the village until the pages come back, which they do by themselves. A page
+that is left closes its connection, and its member is out at once. One that
+goes silent without a word was put to sleep by a phone, or lost its network:
+its member stays where they were for VILLAGE_AWAY seconds, then is out.
 
 What a member may do is Valour's rule (VillagePresenceService), by quarters:
 stand where nothing blocks under their feet, a box of half a tile (FEET), and
@@ -233,6 +236,9 @@ SETTINGS = {
     # list is kept in. No map: there is no music
     "VILLAGE_MUSIC": "5",
     "VILLAGE_MUSIC_KEPT": "/data/music.json",
+    # How long a member whose page went silent is still where they were, in
+    # seconds: a phone puts a page to sleep when another app is in front
+    "VILLAGE_AWAY": "600",
 }
 
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"     # RFC 6455
@@ -1528,6 +1534,7 @@ class Connection:
         self.map = None             # where the member stands, once placed
         self.x = self.y = self.f = 0
         self.closed = False
+        self.away = None            # what takes the member out, once their page went silent
         self.messages = Budget(80, 40)
         self.moves = Budget(96, 48)     # in quarters of a tile: 13 a second walked, 23 sprinted, 33 aslant
         self.places = Budget(8, 0.5)
@@ -1655,7 +1662,8 @@ class Village:
         except OSError:
             self.id = ""
         self.connections = set()
-        self.members = {}                                   # user id -> their one connection
+        self.members = {}                                   # user id -> their one connection, a silent one for a while
+        self.away_seconds = float(setting("VILLAGE_AWAY"))
         self.maps = {map_id: set() for map_id in {**self.world, **self.furniture.grounds}}  # map id -> connections placed there
         self.asking = asyncio.Semaphore(ASKING)
         self.tasks = set()                                  # what runs on its own, kept until it ends
@@ -2396,6 +2404,8 @@ class Village:
             # answered, or the watch does when it never answers
             self.leave(before)
             before.close(1000, "replaced")
+            if before.away:
+                before.away.cancel()
         connection.user = user
         self.members[user] = connection
         self.counts["hello"] += 1
@@ -2409,6 +2419,21 @@ class Village:
         if self.space.on:
             self.own(asyncio.ensure_future(self.tell_manager(connection)))
         print(f"in  {user} ({len(self.members)} here)", flush=True)
+
+    def out(self, connection):
+        """That member is no longer in the village, unless they came back on
+        another connection."""
+        if self.members.get(connection.user) is connection:
+            self.leave(connection)
+            del self.members[connection.user]
+            print(f"out {connection.user} ({len(self.members)} here)", flush=True)
+
+    def hold(self, connection):
+        """Their page went silent without a word: a phone put it to sleep, or
+        lost its network. They stay where they were for a while, for the
+        others, and are told nothing."""
+        connection.away = asyncio.get_running_loop().call_later(self.away_seconds, self.out, connection)
+        print(f"away {connection.user}", flush=True)
 
     def arrive(self, connection, message, allowed=True):
         """A hello or a `map`: the member says where they are."""
@@ -2475,7 +2500,7 @@ class Village:
             # Anything else is from a page of another version than this server's: let be
 
     async def serve(self, reader, writer):
-        connection = None
+        connection, silent = None, False
         try:
             try:
                 head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), HEAD_SECONDS)
@@ -2494,16 +2519,15 @@ class Village:
             if connection:
                 connection.close(gone.code, gone.why)
         except (asyncio.IncompleteReadError, ConnectionError, OSError):
-            pass
+            silent = True
         finally:
             if connection:
                 self.connections.discard(connection)
                 connection.closed = True
-                # A member who came back on another connection is not out
-                if connection.user and self.members.get(connection.user) is connection:
-                    self.leave(connection)
-                    del self.members[connection.user]
-                    print(f"out {connection.user} ({len(self.members)} here)", flush=True)
+                if silent and connection.map is not None and self.members.get(connection.user) is connection:
+                    self.hold(connection)
+                elif connection.user:
+                    self.out(connection)
             # What the page was still sending is read and dropped before the
             # socket closes: closing over unread bytes resets the connection,
             # and the page would never read why it ended
@@ -2567,7 +2591,7 @@ class Village:
                 f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode(), key
 
     def health(self):
-        return {"ok": True, "id": self.id, "up": int(time.time() - self.started), "members": len(self.members),
+        return {"ok": True, "id": self.id, "up": int(time.time() - self.started), "members": len(self.members), "away": sum(1 for member in self.members.values() if member.away),
                 "maps": {map_id: len(there) for map_id, there in self.maps.items() if map_id in self.world},
                 "rooms": len(self.rooms), "speech": bool(self.speech),
                 "sounds": len(self.kept), "videos": len(self.videos.kept), "changed": sum(len(changes) for changes in self.furniture.changes.values()),

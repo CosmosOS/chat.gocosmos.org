@@ -16,6 +16,7 @@
  *   music.js     what plays in the club, its panel, and the lights (club.js)
  *   links.js     the addresses in what is said there, to click
  *   speech.js    the lines of the room, said aloud
+ *   stay.js      the page kept awake on a phone, while one is in another app
  *   ghosts.js    who speaks in the room without standing on the map, flying over it
  *   bubbles.js   the pictures sent there, above the head of whoever sent them
  *   voices.js    the pieces that answer: the old tree, the mushroom, the backpacks
@@ -40,6 +41,7 @@ import { pasted } from "./clipboard.js";
 import { pieces } from "./links.js";
 import { playerOf, stillOf, videoOf } from "./video.js";
 import { makeSpeech, TOGETHER } from "./speech.js";
+import { makeStay } from "./stay.js";
 import * as ghosts from "./ghosts.js";
 import { keepPicture } from "./bubbles.js";
 import { knowBases } from "./bases.js";
@@ -215,6 +217,7 @@ async function start() {
     let rooms = {};         // map id -> { room, name }, as the live server lists them
     let room = null;        // the room of the map one stands on: { id, name, state, watch }
     let speech = null;          // what says the lines of the room, where the live server has them said
+    let stay = null;            // what keeps the page awake, on a phone
     let linking = null;         // the building whose room is being chosen, by its id
     knowBases(scene.buildCatalog);
     const furniture = makeFurniture(scene);
@@ -506,9 +509,13 @@ async function start() {
         canvas.focus({ preventScroll: true });
     });
 
-    function drawMap() {
+    function placeName() {
         const plot = houses.plotOfRoom(view.mapId);
-        const name = plot ? called(plot) : maps.get(view.mapId)?.name ?? "";
+        return plot ? called(plot) : maps.get(view.mapId)?.name ?? "";
+    }
+
+    function drawMap() {
+        const name = placeName();
         const others = view.live === "live" ? view.people : 0;
         $("village-map").textContent = others ? `${name} · ${others + 1} here` : name;
     }
@@ -549,6 +556,7 @@ async function start() {
             chat.note.append(" ", back);
         }
         $("village-speech").hidden = !(view.speech.offered && open);
+        $("village-stay").hidden = !(stay && open);
         chat.join.hidden = !(state === "live" && room?.state === "outside");
         chat.join.textContent = "Join " + (name || "this room") + " to talk here";
         chat.log.hidden = !open && !playing;
@@ -903,6 +911,8 @@ async function start() {
             const mine = room = { id: entry.room, name: entry.name || "", state: "loading", watch: null };
             mine.watch = watchRoom(session, entry.room, {
                 visible: () => document.visibilityState === "visible",
+                // Its lines are still heard while another tab or app is in front
+                awake: () => !!(speech?.on && speech.ready),
                 known: [[member.userId, member.name]],
                 on: {
                     lines(list, fresh) {
@@ -1013,6 +1023,34 @@ async function start() {
         drawSpeech();
     }
 
+    // --- the page kept awake, on a phone ---
+
+    if (finger) {
+        stay = makeStay({
+            about: () => ({
+                title: "Cosmos village", artist: placeName(),
+                artwork: [{ src: "/branding/village-512.png", sizes: "512x512", type: "image/png" }],
+            }),
+            on: { change: drawStay, out: () => live?.rest(), back: () => live?.wake() },
+        });
+    }
+
+    function drawStay() {
+        const button = $("village-stay");
+        button.setAttribute("aria-pressed", String(!!stay?.on));
+        button.title = stay?.on
+            ? "You stay in the village, and hear it, while you use another app. Touch to stop."
+            : "Stay in the village, and hear it, while you use another app.";
+        view.stay = stay && { on: stay.on, awake: stay.awake };
+    }
+
+    $("village-stay").addEventListener("click", () => stay?.turn(!stay.on));
+    drawStay();
+    // Shown again: what was said meanwhile, at once
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") room?.watch.poke();
+    });
+
     // --- the furniture ---
 
     /** Everything that was changed since the world was built, over whatever is shown. */
@@ -1113,6 +1151,7 @@ async function start() {
         const address = new URL("live", import.meta.url);
         address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
         view.live = "connecting";
+        stay?.begin();
         live = goLive(session, {
             address: address.href,
             start: { map: view.mapId, x: view.x, y: view.y, f: view.facing },
@@ -1189,7 +1228,10 @@ async function start() {
                     // The village moved to another tab, or the server does
                     // not know the member: the music ends. A connection that
                     // dropped comes back, and the music goes on meanwhile
-                    if (name === "elsewhere" || name === "refused") music.leave();
+                    if (name === "elsewhere" || name === "refused") {
+                        music.leave();
+                        stay?.end();
+                    }
                     if (name !== "live") view.manager = false;
                     // A parcel is claimed from its card, while there is
                     // somebody to ask
@@ -1279,7 +1321,7 @@ async function start() {
     Object.assign(view, { mapId: scene.startingMapId, x: me?.x ?? null, y: me?.y ?? null });
     drawMap();
     // What a test reads; the engine joins it once it runs
-    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts, music };
+    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts, music, stay };
 
     // The scene as built has a guest for player. A member takes their own
     // id, name and picture: the engine reads all three from `me` each time

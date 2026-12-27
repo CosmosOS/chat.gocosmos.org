@@ -1,0 +1,18 @@
+{
+    "id": "/village/",
+    "name": "Cosmos village",
+    "short_name": "Village",
+    "description": "Walk around the village of the Cosmos community and talk with whoever is there.",
+    "lang": "en",
+    "start_url": "/village/",
+    "scope": "/village/",
+    "display": "standalone",
+    "background_color": "#638c56",
+    "theme_color": "#181b20",
+    "categories": ["social", "games"],
+    "icons": [
+        { "src": "/branding/village-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "/branding/village-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "/branding/village-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}
