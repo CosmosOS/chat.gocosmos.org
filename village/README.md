@@ -2412,7 +2412,13 @@ from before it was taken out.
     binoculars through a door and back, build mode opened with a shovel in the
     hand, and a guest, who has neither bag nor button. In LibreWolf 162, with
     real clicks and keys: held, put away, laid down, picked up, eaten.
-  - Not tried: a real phone, more than two members.
+  - Online the same evening: the 63 files the site serves are those built here,
+    and a guest has 31 kinds, no bag, and is not told where the keys are.
+    Matrix answered all the while, the chat site 502 to 3 of 77 requests. The
+    three keys are in the ground, and the bags lost the twelve things there are
+    no more and nothing else.
+  - Not tried: a real phone, more than two members, and on the site itself what
+    a member does.
 - **The calls taken out**, on 27 December 2026, in the local copy of the
   stack.
   - A page that was in a call, its microphone sent, when the new live server
