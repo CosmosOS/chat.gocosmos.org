@@ -21,7 +21,7 @@ const $ = (id) => document.getElementById(id);
 // A thing in the panel, in pixels: two for one of the artwork
 const SIZE = 32;
 const TAKE = "e", OPEN = "i", USE = "f";
-// What takes a while, which a step ends (live.py): the member is seen at it from the start
+// What takes a while, which a step ends (live.py)
 const SLOW = ["fish", "grill"];
 // What is said when nothing came of it
 const NOTHING = { dig: "Nothing here", fish: "It got away" };
@@ -58,12 +58,12 @@ const NOT_CARRIED = {
  *   free()         whether the player walks: they do not build, nor look at a picture
  *   finger         whether the page is steered with one
  *   pieces()       the furniture of the map they are on
+ *   wait()         in how long what they do is seen to have come to something (ms): 0 when it is not seen
  *   on.open()      the panel opens
  *   on.change()    what is shown changed
- *   on.did(key)    the player uses that thing, for those who look at them
  *   on.feels(feels)    what they feel, and for how many seconds: { fast, small }
  */
-export function makeBag({ canvas, room, where, ask, walk, say, free, finger, pieces, on = {} }) {
+export function makeBag({ canvas, room, where, ask, walk, say, free, finger, pieces, wait = () => 0, on = {} }) {
     const box = {
         open: $("village-bag-open"), all: $("village-bag"), close: $("village-bag-close"), on: $("village-bag-on"),
         things: $("village-bag-things"), name: $("village-bag-name"), use: $("village-bag-use"), lay: $("village-bag-lay"),
@@ -189,7 +189,7 @@ export function makeBag({ canvas, room, where, ask, walk, say, free, finger, pie
         const { error, got } = await ask({ map: where().map, ...what });
         asking = false;
         draw();
-        if (!error) gained(got, what.do === "use" ? kindOf(what.key)?.use : null);
+        if (!error) gained(got, what.do === "use" ? kindOf(what.key)?.use?.do : null);
         return error ? NOT_CARRIED[error] ?? NOT_CARRIED.unreachable : null;
     }
 
@@ -197,16 +197,15 @@ export function makeBag({ canvas, room, where, ask, walk, say, free, finger, pie
         note();
         const wrong = await change(what);
         if (wrong) note(wrong);
-        else if (wrong === null && what.do === "use" && kindOf(what.key).use.said) on.did?.(what.key);
     }
 
     // --- what one does with them ---
 
-    /** What came of it is said over their head. */
-    function gained(got, use) {
+    /** What came of it is said over their head, once it is seen there. */
+    function gained(got, did) {
         if (!got) return;
         const words = Object.entries(got).filter(([key]) => kindOf(key)).map(([key, many]) => `+${many} ${kindOf(key).name}`);
-        if (words.length || NOTHING[use?.do]) sayGained(words.join(", ") || NOTHING[use.do], !!use?.said);
+        if (words.length || NOTHING[did]) sayGained(words.join(", ") || NOTHING[did], wait(), words.length > 0);
     }
 
     /** Uses that thing, at a piece of furniture or where they stand. `hold`: it goes in the hand first. */
@@ -221,18 +220,16 @@ export function makeBag({ canvas, room, where, ask, walk, say, free, finger, pie
         if (!SLOW.includes(use.do)) {
             const wrong = await change(what);
             if (wrong) say(wrong);
-            else if (wrong === null && use.said) on.did?.(key);
             return;
         }
         busy = true;
         draw();
-        on.did?.(key);
         const { error, got } = await ask({ map: where().map, ...what });
         busy = false;
         draw();
         // They walked off: they know
         if (error && error !== "moved") say(NOT_CARRIED[error] ?? NOT_CARRIED.unreachable);
-        else if (!error) gained(got, use);
+        else if (!error) gained(got, use.do);
     }
 
     function useHand() {

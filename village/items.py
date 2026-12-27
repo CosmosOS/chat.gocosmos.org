@@ -110,18 +110,18 @@ def worn(key, name, slot, picture, right, low, hint="Just for style.", crop=None
             "right": right, "low": low}
 
 
-def food(what, label="Eat", said=None, deed="eat"):
-    return deed, label, said or f"eats {what}"
+def food(label="Eat", deed="eat"):
+    return deed, label
 
 
 FASTER = "it: you walk faster for a minute."
 FLOWER = "Plant it on grass and water it: five minutes later there are three."
-PLANT = ("plant", "Plant", None)
+PLANT = ("plant", "Plant")
 KINDS = (
     # --- in the forest ---------------------------------------------------
-    thing("apple", "Apple", "forest", 8, "drawn:apple", (6, 15), food("an apple"), "Eat " + FASTER),
-    thing("mushroom", "Mushroom", "forest", 8, "drawn:mushroom", (5, 15), food("a mushroom"), "Eat " + FASTER),
-    thing("mushrooms.red", "Red mushrooms", "forest", 6, "drawn:mushrooms.red", (5, 15), food("a red mushroom", deed="shrink"),
+    thing("apple", "Apple", "forest", 8, "drawn:apple", (6, 15), food(), "Eat " + FASTER),
+    thing("mushroom", "Mushroom", "forest", 8, "drawn:mushroom", (5, 15), food(), "Eat " + FASTER),
+    thing("mushrooms.red", "Red mushrooms", "forest", 6, "drawn:mushrooms.red", (5, 15), food(deed="shrink"),
           "Eat them: you are small for a minute."),
     thing("stick", "Stick", "forest", 8, "drawn:stick", (6, 14), None, "With a rope it makes a fishing rod."),
     thing("rope", "Rope", "forest", 2, "drawn:rope", (5, 13), None, "With a stick it makes a fishing rod."),
@@ -131,25 +131,25 @@ KINDS = (
     thing("flower.red", "Red flower", "village", 4, "garden:Medium_Red_Flower", (7, 14), PLANT, FLOWER),
     thing("flower.white", "White flower", "village", 4, "garden:Medium_White_Flower", (5, 14), PLANT, FLOWER),
     thing("sunflower", "Sunflower", "village", 3, "garden:Small_Sunflower", (5, 14), PLANT, FLOWER),
-    thing("basketball", "Basketball", "village", 1, "drawn:basketball", (5, 15), ("throw", "Throw", None),
+    thing("basketball", "Basketball", "village", 1, "drawn:basketball", (5, 15), ("throw", "Throw"),
           "Hold it and throw it: who is there with a free hand catches it."),
-    thing("shovel", "Shovel", "village", 2, "drawn:shovel", (3, 14), ("dig", "Dig", None), "Hold it and dig, on grass or earth."),
-    thing("bucket", "Red bucket", "village", 2, "drawn:bucket", (4, 13), ("fill", "Fill", None),
+    thing("shovel", "Shovel", "village", 2, "drawn:shovel", (3, 14), ("dig", "Dig"), "Hold it and dig, on grass or earth."),
+    thing("bucket", "Red bucket", "village", 2, "drawn:bucket", (4, 13), ("fill", "Fill"),
           "Hold it and fill it: a fountain, a sink, the pond."),
     # --- in the rooms ----------------------------------------------------
-    thing("coffee", "Mug of coffee", "rooms", 4, "drawn:coffee", (4, 13), food("", "Drink", "drinks a coffee"), "Drink " + FASTER),
-    thing("donut", "Donut", "rooms", 3, "drawn:donut", (5, 14), food("a donut"), "Eat " + FASTER),
-    thing("bread", "Bread", "rooms", 2, "kitchen:214", (4, 14), food("some bread"), "Eat " + FASTER),
-    thing("orange", "Orange", "rooms", 3, "drawn:orange", (6, 15), food("an orange"), "Eat " + FASTER),
-    thing("book", "Old book", "rooms", 3, "drawn:book", (5, 14), ("read", "Read", None), "Read it aloud: it knows about operating systems."),
+    thing("coffee", "Mug of coffee", "rooms", 4, "drawn:coffee", (4, 13), food("Drink"), "Drink " + FASTER),
+    thing("donut", "Donut", "rooms", 3, "drawn:donut", (5, 14), food(), "Eat " + FASTER),
+    thing("bread", "Bread", "rooms", 2, "kitchen:214", (4, 14), food(), "Eat " + FASTER),
+    thing("orange", "Orange", "rooms", 3, "drawn:orange", (6, 15), food(), "Eat " + FASTER),
+    thing("book", "Old book", "rooms", 3, "drawn:book", (5, 14), ("read", "Read"), "Read it aloud: it knows about operating systems."),
     # --- in the ground, and what one makes, catches and fills ------------
-    thing("key", "Big key", "buried", 3, "drawn:key", (3, 12), ("open", "Unlock the door", "opens the mushroom house"),
+    thing("key", "Big key", "buried", 3, "drawn:key", (3, 12), ("open", "Unlock the door"),
           "It opens the mushroom house, in the forest, once."),
-    thing("rod", "Fishing rod", None, 0, "drawn:rod", (2, 14), ("fish", "Fish", "is fishing"), "Hold it and fish at the pond, in the forest."),
-    thing("fish.raw", "Raw fish", None, 0, "drawn:fish.raw", (3, 13), ("grill", "Grill a fish", "is grilling fish"), "Grill it at a campfire."),
-    thing("fish.grilled", "Grilled fish", None, 0, "drawn:fish.grilled", (3, 13), food("a grilled fish"),
+    thing("rod", "Fishing rod", None, 0, "drawn:rod", (2, 14), ("fish", "Fish"), "Hold it and fish at the pond, in the forest."),
+    thing("fish.raw", "Raw fish", None, 0, "drawn:fish.raw", (3, 13), ("grill", "Grill a fish"), "Grill it at a campfire."),
+    thing("fish.grilled", "Grilled fish", None, 0, "drawn:fish.grilled", (3, 13), food(),
           "Eat it: you walk faster for three minutes."),
-    thing("bucket.full", "Bucket of water", None, 0, "drawn:bucket.full", (4, 13), ("water", "Water", None),
+    thing("bucket.full", "Bucket of water", None, 0, "drawn:bucket.full", (4, 13), ("water", "Water"),
           "Hold it and water the flowers planted around you."),
     # --- worn on the head. A hat leaves the middle of the token to be seen,
     # and a peak is on the side where there is no hand
@@ -250,7 +250,7 @@ def drawn(places=None):
     return {"tile": TILE, "stack": STACK, "room": ROOM, "hand": HAND, "makes": {key: list(parts) for key, parts in MAKES.items()},
             "powers": POWERS, "far": FAR, "marks": {key: places.get(key) for key in MARKS}, "kinds": [
                 {"key": item["key"], "name": item["name"], "slot": item["slot"], "right": item["right"], "low": item["low"], "hint": item["hint"],
-                 "use": item["use"] and {"do": item["use"][0], "label": item["use"][1], "said": item["use"][2],
+                 "use": item["use"] and {"do": item["use"][0], "label": item["use"][1],
                                          "at": list(DEEDS[item["use"][0]][0] or ()), "held": DEEDS[item["use"][0]][1]},
                  "at": places.get(item["key"])}
                 for item in KINDS]}

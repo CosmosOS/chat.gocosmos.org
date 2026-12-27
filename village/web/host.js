@@ -26,6 +26,7 @@
  *   houses.js    the houses on them, and the room inside each
  *   paint.js     the ground and the walls members painted
  *   items.js     what lies about, what members hold and wear, and what is in the ground
+ *   acts.js      what one sees of somebody who does something with a thing
  *   bag.js       the bag they carry it in
  *
  * A guest walks alone: all but the first need a member. They see the village
@@ -55,6 +56,7 @@ import { makeHouses } from "./houses.js";
 import { makeMusic } from "./music.js";
 import { makePaint, paintAreas } from "./paint.js";
 import * as seats from "./seats.js";
+import * as acts from "./acts.js";
 import * as items from "./items.js";
 import { makeBag } from "./bag.js";
 import { hasten } from "./stride.js";
@@ -227,6 +229,7 @@ async function start() {
     let linking = null;         // the building whose room is being chosen, by its id
     knowBases(scene.buildCatalog);
     items.knowThings(scene.items);
+    acts.knowWater(scene.maps);
     const furniture = makeFurniture(scene);
     const parcels = makeParcels(scene);
     const paint = makePaint(scene, tileRules, wallRules);
@@ -1139,8 +1142,8 @@ async function start() {
             free: () => !palette.opened && !objects.carrying && !large.box.open,
             finger,
             pieces: () => furniture.of(view.mapId),
+            wait: () => acts.untilShown(me?.userId),
             on: {
-                did: (key) => showDeed(me?.userId, key),
                 feels({ fast = 0, small = 0 }) {
                     hasten(fast);
                     items.shrink(me?.userId, small);
@@ -1195,10 +1198,23 @@ async function start() {
         }
     }
 
-    /** Somebody uses a thing: read above their head as what one does with a piece is. */
-    function showDeed(userId, key) {
-        const said = items.kindOf(key)?.use?.said;
-        if (said) showUse(userId, { said });
+    /** Where a member of the map is, and the way they look: the player too. Null for one who is not there. */
+    function placeOf(userId) {
+        if (userId === me?.userId) return { map: view.mapId, x: view.x, y: view.y, f: view.facing };
+        const there = live?.people.find((person) => person.userId === userId);
+        return there ? { map: view.mapId, x: there.x, y: there.y, f: there.facing } : null;
+    }
+
+    /** Somebody does something with a thing: it is seen (acts.js). */
+    function showDeed({ id, do: deed, key, piece, to, got }) {
+        const at = placeOf(id);
+        if (at) acts.act({ id, do: deed, key, ...at, to: to ?? [], got, piece: piece ? furniture.piece(at.map, piece) : null });
+    }
+
+    /** Something was picked up or laid down, by somebody or by itself. */
+    function tellLying(change) {
+        const who = change.by && change.map === view.mapId ? placeOf(change.by) : null;
+        items.lie(change, who && [who.x, who.y]);
     }
 
     /** Above their head, as the emotes of the room are written. Nothing for a piece whose own words are enough. */
@@ -1214,7 +1230,9 @@ async function start() {
 
     /** And they are drawn with what they have on. */
     function dressOthers(list) {
-        items.onlyDressed([me?.userId, ...list.map((person) => person.userId)]);
+        const here = [me?.userId, ...list.map((person) => person.userId)];
+        items.onlyDressed(here);
+        acts.onlyActing(here);
         for (const { userId, worn, small } of list) {
             items.dress(userId, worn);
             items.shrink(userId, Math.max(0, small - performance.now()) / 1000);
@@ -1288,13 +1306,18 @@ async function start() {
                     if (mapId) layPaint([mapId]);
                 },
                 music: music.tell,
-                lying: items.lie,
+                lying: tellLying,
                 bag: tellBag,
                 soil: items.grow,
                 buried: items.showBuried,
-                thrown: (flight) => items.fly(flight),
+                thrown(flight) {
+                    items.fly(flight);
+                    if (flight.by) showDeed({ id: flight.by, do: "throw", key: flight.key, to: [flight.to] });
+                },
                 did: showDeed,
+                done: (userId, got) => acts.endAct(userId, got),
                 tells(userId, text) {
+                    showDeed({ id: userId, do: "read", key: "book" });
                     voices.recite(userId, text);
                     engine.pushBubble(userId, text, "reads-" + ++uses);
                 },
@@ -1456,7 +1479,7 @@ async function start() {
     Object.assign(view, { mapId: scene.startingMapId, x: me?.x ?? null, y: me?.y ?? null });
     drawMap();
     // What a test reads; the engine joins it once it runs
-    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts, music, stay, items };
+    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts, music, stay, items, acts };
 
     // The scene as built has a guest for player. A member takes their own
     // id, name and picture: the engine reads all three from `me` each time

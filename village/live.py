@@ -58,7 +58,7 @@ Then, in JSON, one object per message:
       do: add, id                    <-   {t: music, n} or {t: music, n, error}
       do: skip, k  /  do: drop, k         (now: {k, id, title, by, into, seconds} or null, next: [{k, id, title, by}],
     {t: music, do: length, k, seconds} ->  as in the welcome, where null stands for a village without music)
-    {t: item, n, map, do, ...}       ->   everyone: {t: lying, map, put: [[id, thing, how many, x, y]], gone: [id]}
+    {t: item, n, map, do, ...}       ->   everyone: {t: lying, map, put: [[id, thing, how many, x, y]], gone: [id], by}
       do: take, id                   <-   {t: item, n} or {t: item, n, error}
       do: lay, key, many             <-   {t: bag, bag: {thing: how many}, on: {slot: thing}}
       do: lay, slot                       others on the map, when what they have on changed: {t: wears, id, on}
@@ -66,8 +66,10 @@ Then, in JSON, one object per message:
       do: bare, slot                       what somebody has on is also `w` where a player is told of by here and join)
       do: make, key                  <-   {t: item, n, got: {thing: how many}}, {} when nothing came of it
       do: use, key                        everyone: {t: soil, map, put: [[id, flower or null for a hole, x, y, watered]], gone}
-      do: use, key, id: a piece           others on the map: {t: did, id, key}, everyone there: {t: tells, id, text} for a
-                                          book, {t: thrown, map, id: its heap, key, from, to, ms} for a ball
+      do: use, key, id: a piece           everyone there, them too: {t: did, id, do, key, piece, to: [[x, y]], got}, before all
+                                          the rest, and for what takes a while when it begins, then {t: done, id, got}, no got
+                                          when it came to nothing; {t: tells, id, text} for a book, {t: thrown, map, id: its
+                                          heap, key, from, to, ms, by} for a ball
                                           for a while: `feels: {fast or small: seconds}` with the bag, {t: small, id, for}
                                           to the others there, `z` where a player is told of
                                      <-   {t: buried, at: [[map, x, y]]}   to whoever wears the hat that shows it
@@ -2783,13 +2785,17 @@ class Village:
         self.own(asyncio.ensure_future(self.answer_items(connection, n, message, stay)))
 
     async def answer_items(self, connection, n, message, stay):
-        got = None
+        got, began = None, False
         try:
             error = await self.kept_out(connection)
             if not error and stay is not None:
                 error = await self.wait(connection, message, stay)
+                began = error in (None, "moved")
             if not error:
                 error, got = await self.carry(connection, message)
+            if began:
+                # And how it ended: nothing `got` when it did not come to that
+                self.tell_there(connection.map, {"t": "done", "id": connection.user, **({} if got is None else {"got": got})})
             connection.send({"t": "item", "n": n, **({"error": error} if error else {}), **({} if got is None else {"got": got})})
         finally:
             if stay is None:
@@ -2798,13 +2804,13 @@ class Village:
                 connection.working = False
 
     async def wait(self, connection, message, stay):
-        """The others see what a member begins, who then stays there for that
-        long: a step ends it. What went wrong, or None. Whether it can be done
-        is looked at now, and again when it is."""
+        """Everyone there sees what a member begins, who then stays there for
+        that long: a step ends it. What went wrong, or None. Whether it can be
+        done is looked at now, and again when it is."""
         why, _ = self.weigh(connection, message)
         if why:
             return why
-        self.tell_others(connection, {"t": "did", "id": connection.user, "key": message["key"]})
+        self.tell_there(connection.map, {"t": "did", "id": connection.user, "do": self.items.uses[message["key"]], "key": message["key"], "piece": message.get("id")})
         connection.moved.clear()
         try:
             await asyncio.wait_for(connection.moved.wait(), stay)
@@ -2856,6 +2862,9 @@ class Village:
             why, change = self.weigh(connection, message)
             if why:
                 return why, None
+            # What takes a while was seen from its beginning (wait)
+            if do in ("use", "make") and deed not in ("read", "throw") and self.items.slow(message) is None:
+                change["did"] = {"do": deed or do, "key": key, "piece": message.get("id") if deed else None}
             why = None if deed == "read" else await self.settle(change)
             if why:
                 return why, None
@@ -2865,10 +2874,7 @@ class Village:
                 self.counts["used"] += 1
         if deed == "read":
             line = self.voices.next(self.items.reads)
-            for member in list(self.maps[change["map"]]):
-                member.send({"t": "tells", "id": connection.user, "text": line})
-        elif deed in ("eat", "shrink", "open"):
-            self.tell_others(connection, {"t": "did", "id": connection.user, "key": key})
+            self.tell_there(change["map"], {"t": "tells", "id": connection.user, "text": line})
         elif deed == "throw":
             self.own(asyncio.ensure_future(self.land(change["map"], change["thrown"]["id"], connection.user)))
         return None, change["got"]
@@ -2883,11 +2889,14 @@ class Village:
         except OSError as error:
             print(f"items: not kept: {type(error).__name__}: {error}", flush=True)
             return "not kept"
+        # First what is seen of it: that it flies, before it is on the ground,
+        # and the hand that digs, before there is a hole
         if change.get("thrown"):
-            # First that it flies: it is seen on the ground once it lands
-            for member in list(self.maps[map_id]):
-                member.send({"t": "thrown", "map": map_id, **change["thrown"], "ms": int(FLIGHT_SECONDS * 1000)})
-        self.tell_lying(map_id, change["told"])
+            self.tell_there(map_id, {"t": "thrown", "map": map_id, **change["thrown"], "ms": int(FLIGHT_SECONDS * 1000), "by": user})
+        if change.get("did"):
+            there = [change["plants"].get(ground_id) or change["holes"].get(ground_id) for ground_id in change["soil"]]
+            self.tell_there(map_id, {"t": "did", "id": user, **change["did"], "to": [[one.x, one.y] for one in there], "got": change["got"]})
+        self.tell_lying(map_id, change["told"], user if (change["line"] or {}).get("do") in ("take", "lay", "catch") else None)
         self.tell_soil(map_id, change["soil"])
         # They may have come back on another connection meanwhile
         mine = self.members.get(user)
@@ -2916,14 +2925,15 @@ class Village:
                 if change and not await self.settle(change):
                     return
 
-    def tell_lying(self, map_id, heap_ids):
-        """Everyone is told what became of those."""
+    def tell_lying(self, map_id, heap_ids, by=None):
+        """Everyone is told what became of those, and whoever is there by whom
+        they were picked up or laid down."""
         if not heap_ids:
             return
         put = [self.items.entry(heap_id) for heap_id in heap_ids if heap_id in self.items.heaps]
         gone = [heap_id for heap_id in heap_ids if heap_id not in self.items.heaps]
         for other in list(self.members.values()):
-            other.send({"t": "lying", "map": map_id, "put": put, "gone": gone})
+            other.send({"t": "lying", "map": map_id, "put": put, "gone": gone, **({"by": by} if by and other.map == map_id else {})})
 
     def tell_soil(self, map_id, ground_ids):
         """And of those flowers and those holes."""
@@ -3002,6 +3012,11 @@ class Village:
 
     def others(self, connection):
         return [other for other in self.maps.get(connection.map, ()) if other is not connection]
+
+    def tell_there(self, map_id, message):
+        """Everyone on that map, whoever it is of too."""
+        for member in list(self.maps.get(map_id, ())):
+            member.send(message)
 
     def tell_others(self, connection, message):
         for other in self.others(connection):

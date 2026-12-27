@@ -60,11 +60,12 @@ const whole = (value) => Number.isInteger(value);
  *               used(userId, piece)   someone on the map does something with that piece of furniture
  *               says(map, piece, text)    what that piece answers, to everyone there
  *               music(music)       what plays in the club changed: { map, now, next }
- *               lying(change)      something was picked up or laid down: { map, put, gone }
+ *               lying(change)      something was picked up or laid down: { map, put, gone, by }
  *               soil(change)       something was planted or watered, or grew, or a hole was dug: { map, put, gone }
  *               buried(places)     what the player's hat shows them: [[map, x, y]]
- *               thrown(flight)     somebody threw something: { map, id, key, from, to, ms }
- *               did(userId, key)   someone on the map uses that thing
+ *               thrown(flight)     somebody threw something: { map, id, key, from, to, ms, by }
+ *               did(deed)          somebody on the map, the player too, does something: { id, do, key, piece, to, got }
+ *               done(userId, got)  and what came of what took them a while: { thing: how many }, or null when they left it
  *               tells(userId, text)   and reads that aloud, the player too
  *               bag(mine)          what the player carries now, and has on: { bag, on }
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
@@ -369,7 +370,10 @@ export function goLive(session, { address, start, on = {} }) {
             on.thrown?.(message);
             break;
         case "did":
-            if (people.has(message.id) && typeof message.key === "string") on.did?.(message.id, message.key);
+            if (typeof message.id === "string" && typeof message.do === "string") on.did?.(message);
+            break;
+        case "done":
+            if (typeof message.id === "string") on.done?.(message.id, message.got ?? null);
             break;
         case "tells":
             if (typeof message.id === "string" && typeof message.text === "string") on.tells?.(message.id, message.text);

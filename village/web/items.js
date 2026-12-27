@@ -7,7 +7,8 @@
  * engine asks this file, through rules of build.py, to draw it: what lies
  * about and what is planted among what stands, a ball that flies, what one
  * has on over their token, and how small they are. What one does with a thing
- * is said by items.py. The bag itself is bag.js.
+ * is said by items.py, and what it looks like while they do is acts.js. The
+ * bag itself is bag.js.
  *
  * A thing is a tile of the artwork (items.py), drawn in its pixels wherever
  * it is. Without the artwork each is a disc of a colour of its own.
@@ -17,6 +18,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+import { BOUNCE_MS, bloom, bounce, drawOnMap, drawOnMember, dug, risen, soaked, untilEaten } from "./acts.js";
 import { isPlace } from "./bases.js";
 
 /** Where one has a thing on, in the order they are drawn, and what that is called. */
@@ -38,23 +40,29 @@ const GAINED_MS = 1400;
 const SMALL = 0.55, SHRINK_MS = 300;
 // How far one sees at most, as the engine counts its zoom, and with binoculars
 const NEAR = 0.5, FAR = 0.3;
-// How high a ball flies, in tiles for each tile it goes
-const ARC = 0.22;
+// How high a ball flies, in tiles for each tile it goes, and how high it
+// bounces where it lands. What one lays down barely does
+const ARC = 0.22, BALL = 0.45, LAID = 0.12;
+// How long a thing takes from a hand to the ground, and from there to a hand (ms)
+const LAY_MS = 240, TAKE_MS = 200;
 // At which distance of a fire or a fountain one is told what to do there, in
 // tiles. The server allows a little more
 const AT_HAND = 2;
+
+// What turns over as it flies, and how high its middle is over its foot, in tiles
+const SPINS = { basketball: 0.34 };
 
 let grid = 16, hand = [0, 0], kinds = new Map(), picture = null;
 let makes = {}, powers = {}, marks = {};
 const lying = new Map();    // map id -> id -> { id, key, many, x, y }
 const worn = new Map();     // user id -> { slot: key }
-const ground = new Map();   // map id -> id -> { id, key, x, y, wet }: a flower that grows, or a hole (key: null)
+const ground = new Map();   // map id -> id -> { id, key, x, y, wet, since, soaked }: a flower that grows, or a hole (key: null), and since when
 let buried = [];            // [map id, x, y]: only for whoever has the hat that shows it
-let flights = [];           // { map, id, key, from, to, since, ms }: what was thrown, until it lands
+let flights = [];           // { map, id, key, from, to, since, ms, high }: what was thrown, laid down or picked up, until it lies still
 const small = new Map();    // user id -> { since, until }
 let far = false;            // whether the player looks through binoculars
 let hint = null;            // what the player is told of the thing at hand: { key }, or null
-let gained = null;          // { words, since }
+let gained = null;          // { words, over, since }
 
 const whole = (value) => Number.isInteger(value);
 
@@ -73,7 +81,7 @@ export function showThings(image) {
     picture = image;
 }
 
-/** What is known of a thing: { key, name, slot, right, low, at, hint, use: { do, label, said, at, held } or null }, or null. */
+/** What is known of a thing: { key, name, slot, right, low, at, hint, use: { do, label, at, held } or null }, or null. */
 export const kindOf = (key) => kinds.get(key) ?? null;
 
 // --- what lies about ---
@@ -90,13 +98,23 @@ export function lieAll(maps) {
     for (const [map, entries] of Object.entries(maps ?? {})) lie({ map, put: entries });
 }
 
-/** What changed of it: { map, put, gone }. */
-export function lie({ map, put, gone } = {}) {
+/** What changed of it: { map, put, gone }. `who`: where whoever did it stands, [x, y]: it goes from their hand to there, or back. */
+export function lie({ map, put, gone } = {}, who = null, now = performance.now()) {
     if (typeof map !== "string") return;
     if (!lying.has(map)) lying.set(map, new Map());
-    const there = lying.get(map);
-    for (const id of Array.isArray(gone) ? gone : []) there.delete(id);
-    for (const heap of (Array.isArray(put) ? put : []).map(read).filter(Boolean)) there.set(heap.id, heap);
+    const there = lying.get(map), taken = ({ key, x, y }) => who && fly({ map, id: null, key, from: [x, y], to: who, ms: TAKE_MS }, now);
+    for (const id of Array.isArray(gone) ? gone : []) {
+        if (there.has(id)) taken(there.get(id));
+        there.delete(id);
+    }
+    for (const heap of (Array.isArray(put) ? put : []).map(read).filter(Boolean)) {
+        const before = there.get(heap.id);
+        there.set(heap.id, heap);
+        if (!who) continue;
+        if (before && before.many > heap.many) taken(heap);
+        // On those that lie there already: they stay to be seen
+        else fly({ map, id: before ? null : heap.id, key: heap.key, from: who, to: [heap.x, heap.y], ms: LAY_MS, high: LAID }, now);
+    }
 }
 
 /** The heap of that id on that map, or null. */
@@ -133,19 +151,26 @@ export function heapAt(map, x, y) {
 /** All that is seen of the ground, map by map: { map: [[id, flower or null for a hole, x, y, watered]] }. */
 export function growAll(maps) {
     ground.clear();
-    for (const [map, entries] of Object.entries(maps ?? {})) grow({ map, put: entries });
+    for (const [map, entries] of Object.entries(maps ?? {})) grow({ map, put: entries }, -Infinity);
 }
 
-/** What changed of it: { map, put, gone }. */
-export function grow({ map, put, gone } = {}) {
+/** What changed of it: { map, put, gone }. It is seen to: a hole is dug, a flower comes up, drinks, and blooms. */
+export function grow({ map, put, gone } = {}, now = performance.now()) {
     if (typeof map !== "string") return;
     if (!ground.has(map)) ground.set(map, new Map());
     const there = ground.get(map);
-    for (const id of Array.isArray(gone) ? gone : []) there.delete(id);
+    for (const id of Array.isArray(gone) ? gone : []) {
+        const was = there.get(id);
+        if (was?.wet) bloom(map, was.key, was.x, was.y, now);
+        there.delete(id);
+    }
     for (const entry of Array.isArray(put) ? put : []) {
         if (!Array.isArray(entry)) continue;
         const [id, key, x, y, wet] = entry;
-        if (typeof id === "string" && (key === null || kinds.has(key)) && isPlace(x) && isPlace(y)) there.set(id, { id, key, x, y, wet: !!wet });
+        if (typeof id === "string" && (key === null || kinds.has(key)) && isPlace(x) && isPlace(y)) {
+            const was = there.get(id);
+            there.set(id, { id, key, x, y, wet: !!wet, since: was?.since ?? now, soaked: was?.wet ? was.soaked : now });
+        }
     }
 }
 
@@ -157,19 +182,19 @@ export function showBuried(list) {
     buried = (Array.isArray(list) ? list : []).filter((entry) => Array.isArray(entry) && isPlace(entry[1]) && isPlace(entry[2]));
 }
 
-/** Somebody threw something: { map, id: the heap it is once it landed, key, from: [x, y], to: [x, y], ms }. */
-export function fly({ map, id, key, from, to, ms } = {}, now = performance.now()) {
-    flights = flights.filter((flight) => now < flight.since + flight.ms);
+/** Something flies: { map, id: the heap it is once it landed, or null, key, from: [x, y], to: [x, y], ms, high: how it bounces then, in tiles }. */
+export function fly({ map, id, key, from, to, ms, high = BALL } = {}, now = performance.now()) {
+    flights = flights.filter((flight) => now < flight.since + flight.ms + BOUNCE_MS);
     if (!kinds.has(key) || ![from, to].every((at) => Array.isArray(at) && at.every(isPlace)) || !(ms > 0 && ms < 5000)) return;
-    flights.push({ map, id, key, from, to, since: now, ms });
+    flights.push({ map, id, key, from, to, since: now, ms, high });
 }
 
 // --- what one feels ---
 
-/** That member is small for so many seconds more, or no longer with none. */
+/** That member is small for so many seconds more, once they have eaten, or no longer with none. */
 export function shrink(userId, seconds, now = performance.now()) {
     const id = String(userId), was = small.get(id);
-    if (seconds > 0) small.set(id, { since: was && now < was.until ? was.since : now, until: now + seconds * 1000 });
+    if (seconds > 0) small.set(id, { since: was && now < was.until ? was.since : now + untilEaten(id, now), until: now + seconds * 1000 });
     else if (was) was.until = Math.min(was.until, now);
 }
 
@@ -290,11 +315,11 @@ export function drawThing(ctx, key, left, bottom, size) {
     ctx.fill();
 }
 
-/** A mark on the ground (items.py, MARKS), as a thing is drawn. */
-function drawMark(ctx, name, left, bottom, size) {
+/** A mark on the ground (items.py, MARKS), as a thing is drawn. `tall`: how high it stands on its foot, of its height. */
+function drawMark(ctx, name, left, bottom, size, tall = 1) {
     const at = marks["mark." + name];
     if (picture && at) {
-        ctx.drawImage(picture, at[0] * grid, at[1] * grid, grid, grid, Math.round(left), Math.round(bottom - size), size, size);
+        ctx.drawImage(picture, at[0] * grid, at[1] * grid, grid, grid, Math.round(left), Math.round(bottom - size * tall), size, size * tall);
         return;
     }
     ctx.beginPath();
@@ -340,15 +365,24 @@ function drawHand(ctx, x, y, pixel, colour) {
  * on them is said by items.py.
  */
 export function drawWorn(ctx, userId, px, centerX, centerY, ring) {
-    const on = worn.get(String(userId));
-    if (!on) return;
-    const pixel = px / grid;
-    for (const slot of Object.keys(SLOTS)) {
-        if (!on[slot]) continue;
+    const on = worn.get(String(userId)) ?? {}, pixel = px / grid;
+    const wear = (slot) => {
+        if (!on[slot]) return;
         const { right, low } = kinds.get(on[slot]);
         drawThing(ctx, on[slot], centerX + right * pixel - px / 2, centerY + low * pixel, px);
-    }
-    if (on.hand) drawHand(ctx, centerX + hand[0] * pixel, centerY + hand[1] * pixel, pixel, ring);
+    };
+    const show = ([x, y]) => drawHand(ctx, centerX + x * pixel, centerY + y * pixel, pixel, ring);
+    // While they do something their hand moves, and what it holds with it, about where they hold it
+    const hold = (hands, key, { turn = 0, eaten = 0, about = null }, pen) => {
+        const kind = kinds.get(key);
+        if (kind) pen.thing(key, ...hands[0], { turn, eaten, about: about ?? [hand[0] - kind.right + grid / 2, kind.low - hand[1]] });
+        hands.forEach(show);
+    };
+    wear("face");
+    wear("head");
+    if (drawOnMember(ctx, userId, pixel, centerX, centerY, { on: on.hand ?? null, hand, draw: drawThing, hold })) return;
+    wear("hand");
+    if (on.hand) show(hand);
 }
 
 /** Words as the engine writes the names of the members. */
@@ -383,9 +417,9 @@ export function offerThings(key) {
     hint = key === null ? null : { key };
 }
 
-/** Said over the player's head for a moment, or `under` their name when a bubble there still says what they do. */
-export function sayGained(words, under = false) {
-    gained = { words, under, since: performance.now() };
+/** Said over the player's head for a moment, in so many ms. `over`: over the thing itself, which is then held up there. */
+export function sayGained(words, wait = 0, over = false) {
+    gained = { words, over, since: performance.now() + wait };
 }
 
 /**
@@ -397,15 +431,16 @@ export function layThings(drawables, ctx, map, px, cameraX, cameraY, width, heig
     const words = Math.max(9, Math.round(px * 0.26)), now = performance.now();
     const seen = (left, bottom) => !(left > width || left + px < 0 || bottom < 0 || bottom - px > height);
     // Flat on the ground, under all that stands
-    const flat = (name, x, y) => {
-        const left = x * px - cameraX, bottom = (y + 1) * px - cameraY;
-        if (seen(left, bottom)) drawables.push({ sort: -1, draw: () => drawMark(ctx, name, left, bottom, px) });
+    const flat = (name, x, y, much = 1) => {
+        const left = x * px - cameraX, bottom = (y + 1) * px - cameraY, less = px * (1 - much);
+        if (much && seen(left, bottom)) drawables.push({ sort: -1, draw: () => drawMark(ctx, name, left + less / 2, bottom - less / 4, px * much) });
         return seen(left, bottom);
     };
-    for (const { key, x, y, wet } of ground.get(map)?.values() ?? []) {
-        const left = x * px - cameraX, bottom = (y + BOTTOM) * px - cameraY;
-        if (key === null) flat("hole", x, y);
-        else if (seen(left, bottom)) drawables.push({ sort: y + DEPTH, draw: () => drawMark(ctx, wet ? "wet" : "sprout", left, bottom, px) });
+    for (const { key, x, y, wet, since, soaked: when } of ground.get(map)?.values() ?? []) {
+        const left = x * px - cameraX, bottom = (y + BOTTOM) * px - cameraY, drunk = wet && soaked(now - when);
+        const tall = risen(now - since) * (drunk ? 1 + 0.25 * bounce(now - when - 520) : 1);
+        if (key === null) flat("hole", x, y, dug(now - since));
+        else if (tall && seen(left, bottom)) drawables.push({ sort: y + DEPTH, draw: () => drawMark(ctx, drunk ? "wet" : "sprout", left, bottom, px, tall) });
     }
     const here = buried.filter((entry) => entry[0] === map);
     const inSight = here.filter(([, x, y]) => flat("buried", x, y)).length;
@@ -421,13 +456,22 @@ export function layThings(drawables, ctx, map, px, cameraX, cameraY, width, heig
                 ctx.ellipse(left + px / 2, bottom - px * 0.02, px * 0.2, px * 0.06, 0, 0, Math.PI * 2);
                 ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
                 ctx.fill();
-                drawThing(ctx, key, left, bottom - high * px, px);
+                if (key in SPINS) {
+                    // By quarters: turned less, its pixels would no longer be those of the artwork
+                    ctx.translate(Math.round(left + px / 2), Math.round(bottom - (high + SPINS[key]) * px));
+                    ctx.rotate(Math.floor(part * 8) * Math.PI / 2 * (to[0] < from[0] ? -1 : 1));
+                    drawThing(ctx, key, -px / 2, SPINS[key] * px, px);
+                } else {
+                    drawThing(ctx, key, left, bottom - high * px, px);
+                }
                 ctx.restore();
             },
         });
     }
+    drawOnMap(drawables, ctx, map, px, cameraX, cameraY, { draw: drawThing, sizeOf }, now);
     for (const heap of heapsOf(map, now)) {
         const left = heap.x * px - cameraX, bottom = (heap.y + BOTTOM) * px - cameraY;
+        const landed = flights.find((flight) => flight.id === heap.id), up = landed ? landed.high * bounce(now - landed.since - landed.ms) * px : 0;
         if (!seen(left, bottom)) continue;
         drawables.push({
             sort: heap.y + DEPTH,
@@ -437,7 +481,7 @@ export function layThings(drawables, ctx, map, px, cameraX, cameraY, width, heig
                 ctx.ellipse(left + px / 2, bottom - px * 0.02, px * 0.26, px * 0.08, 0, 0, Math.PI * 2);
                 ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
                 ctx.fill();
-                drawThing(ctx, heap.key, left, bottom, px);
+                drawThing(ctx, heap.key, left, bottom - up, px);
                 if (heap.many > 1) write(ctx, "×" + heap.many, left + px * 0.86, bottom - px * 0.06, words);
                 ctx.restore();
             },
@@ -453,9 +497,9 @@ export function layThings(drawables, ctx, map, px, cameraX, cameraY, width, heig
         });
     }
     const near = hint && !player.moving ? heapNear(map, player.renderX, player.renderY) : null;
-    const since = gained ? performance.now() - gained.since : Infinity;
+    const since = gained ? now - gained.since : Infinity;
     if (since >= GAINED_MS) gained = null;
-    if (!near && !gained) return;
+    if (!near && !(since >= 0 && gained)) return;
     drawables.push({
         // Over all that stands
         sort: Number.MAX_VALUE,
@@ -469,11 +513,10 @@ export function layThings(drawables, ctx, map, px, cameraX, cameraY, width, heig
                 write(ctx, name, x, y, words);
                 if (hint.key) writeKey(ctx, hint.key, x - ctx.measureText(name).width / 2 - words * 1.4, y, words);
             }
-            if (gained) {
+            if (gained && since >= 0) {
                 ctx.globalAlpha = Math.min(1, (GAINED_MS - since) / 400);
-                const way = gained.under ? 1 : -1, off = gained.under ? px * 0.42 + words * 1.9 : px * 0.75;
                 write(ctx, gained.words, (player.renderX + MIDDLE_X) * px - cameraX,
-                    (player.renderY + MIDDLE_Y) * px - cameraY + way * (off + px * 0.5 * since / GAINED_MS), words);
+                    (player.renderY + MIDDLE_Y) * px - cameraY - px * (gained.over ? 1.9 : 0.75) - px * 0.5 * since / GAINED_MS, words);
             }
             ctx.restore();
         },

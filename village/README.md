@@ -1048,6 +1048,21 @@ The server decides of all this too, chance included. One thing is the page's,
 as it always was: how fast one walks. The server lets every page take the
 steps of somebody who sprints after a meal.
 
+**What one sees of it** is `web/acts.js`. The line is thrown, the float moves
+with the water, and the fish comes out of it on the line; the shovel goes in
+three times and the hole grows; water falls from the bucket on each flower; an
+apple is eaten in three bites; the key turns in the door, and the hat comes
+out. What one got is held up over one's head, and said there at that moment and
+not before. LimeZu's packs have no picture of any of this: the things
+themselves are moved, with a few pixels of the artwork's size around them. This
+takes the place of the lines that used to be read overhead ("is fishing").
+
+The server only says who does what (`did`: which thing, at which piece, at
+which places, what they got), and for what takes a while how it ended (`done`),
+to everyone on the map and to the member themselves, before all the rest it
+tells of it. Each page then draws it by its own clock. Whoever comes while
+somebody fishes sees the line at the next cast.
+
 **What is kept** is in `/data/items.json`: the bags, what everyone has on, what
 lies about, what is planted and what is buried, in one file, written before
 anybody is told, so that a thing is never both in a bag and on the ground.
@@ -2393,6 +2408,21 @@ from before it was taken out.
     guest, in Chromium: they are drawn, a click says to sign in, and there is
     no bag. In LibreWolf the page loads and walks. Not tried there: picking
     anything up as a member.
+- **What one sees of it**, on 27 December 2026, in the local copy of the stack.
+  - `web/acts.js` under Node, on a canvas that writes down what is drawn: 68
+    checks. Each of the twelve deeds shows, at every moment, with and without a
+    piece, a place or something got; each ends, and leaves the canvas as it
+    was. Wherever one can fish from, the line lands in the water. What `live.py`
+    tells of each deed, and to whom: 20 more in the 157 of its suite.
+    Seventy-three copies with one rule taken out each fail them.
+  - Pictures of each deed at a dozen moments, with the page's clock held still,
+    looked at one by one. In Chromium, signed in, against the live server:
+    fishing, a step that ends it, planting, digging, watering, filling, eating,
+    drinking, shrinking, reading, making, grilling, the door, the ball, laying
+    down and picking up.
+  - On the page of a second member who looks on: the fishing, from the cast to
+    its end. That the server tells them of the other deeds is in its suite. Not
+    tried on a real phone.
 - **What one does with what one carries**, on 27 December 2026, in the local
   copy of the stack.
   - `live.py` alone, against made-up pages: 137 checks, beside the 101 of
