@@ -213,6 +213,25 @@
                 <i class="gui-icon" data-icon="close" aria-hidden="true"></i>
             </button>
         </dialog>
+
+        <!-- The arcade cabinet one plays at, before all the rest: arcade.js
+             draws it, places what is on it, and puts the game in its screen -->
+        <dialog id="village-arcade" class="village-arcade" aria-labelledby="village-arcade-name">
+            <div id="village-arcade-room" class="village-arcade-room">
+                <canvas id="village-arcade-cabinet" aria-hidden="true"></canvas>
+                <div id="village-arcade-sign" class="village-arcade-sign">
+                    <strong id="village-arcade-name"></strong>
+                    <p><span id="village-arcade-by"></span> <a id="village-arcade-page" target="_blank" rel="noopener noreferrer">wasm4.org</a></p>
+                </div>
+                <div id="village-arcade-screen" class="village-arcade-screen">
+                    <p id="village-arcade-note"></p>
+                </div>
+                <div id="village-arcade-panel" class="village-arcade-panel">
+                    <p><kbd>Arrows</kbd> <kbd>X</kbd> <kbd>Z</kbd> or <kbd>C</kbd>, <kbd>Enter</kbd> for the menu</p>
+                    <button type="button" id="village-arcade-quit" class="village-main">Quit</button>
+                </div>
+            </div>
+        </dialog>
     </div>
     <script type="module" src="host.js"></script>
 </body>

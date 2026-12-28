@@ -13,12 +13,13 @@
 	# is ('self' covers its WebSocket), and the homeserver. blob: is how the
 	# atlas, once decoded, and the members' pictures reach the canvas. The
 	# homeserver is the one whose accounts walk here: a session of another
-	# one makes a guest. The one other site it may show in a frame, where it
-	# reads nothing of this page, is YouTube's player without cookies, once a
-	# member presses play. The sound that keeps it awake on a phone is one it
-	# makes itself (stay.js)
+	# one makes a guest. Two other sites it may show in a frame, where they
+	# read nothing of this page: YouTube's player without cookies, once a
+	# member presses play, and wasm4.org's, once one plays at an arcade
+	# cabinet. The sound that keeps it awake on a phone is one it makes itself
+	# (stay.js)
 	@world not path /village/login.html
-	header @world Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; media-src blob:; manifest-src 'self'; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org}; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	header @world Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; media-src blob:; manifest-src 'self'; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org}; frame-src https://www.youtube-nocookie.com https://wasm4.org; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 	# The page one signs in from on a phone takes the password of an account:
 	# its own files and the homeserver, and what the captcha of /join needs

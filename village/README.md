@@ -49,6 +49,9 @@ in to, and members meet there.
 - The Studio is a club: any member puts a YouTube video on, everyone there
   hears it from the same moment, and the room is lit while it plays (see
   [Music](#music)).
+- Playing at an arcade cabinet puts it before the whole page, with one of
+  wasm4.org's games on, taken at random (see
+  [Arcade cabinets](#arcade-cabinets)).
 - A guest walks alone: nobody is shown to them and they are shown to nobody.
 - Drawn with LimeZu's artwork when the build is given an atlas, and as plain
   shapes without one (see [Artwork](#artwork)). The water of the fountain
@@ -86,8 +89,9 @@ the only part replaced here.
 | `sayings.py` | What the old tree, the mushroom and the backpacks answer, each fact with the page it was checked on: see [What one does with a piece](#what-one-does-with-a-piece) |
 | `items.py` | The things members pick up, carry, hold and wear, a line each, what one does with them, and where they lie about by themselves: see [What one carries](#what-one-carries) |
 | `drawings.py` | Those of them drawn for this village, a letter a pixel. Read by `art.py` alone |
+| `games.py` | Lists the games of wasm4.org a cabinet may start, in `web/games.json`. Run by hand, never by a build: see [Arcade cabinets](#arcade-cabinets) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel, `bag.js` the bag and picking up. And thirteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up. And thirteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club, what members carry and what lies about. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -988,6 +992,45 @@ pixels. The facts are in English and each names the page it was checked on;
 the build refuses a line over 120 letters, or a list for a piece one does
 nothing with.
 
+### Arcade cabinets
+
+**Play**, on a cabinet: the member walks up to it, everyone reads that they
+play, and the cabinet stands before their whole page, in the colours of the one
+they clicked, with a game on. It is one of
+[wasm4.org](https://wasm4.org/play/)'s, taken at random and never the one they
+just had. **Quit** leaves it, or a click beside the cabinet. The game ends
+there, and the keys walk again. Nobody else sees the game. A guest may not
+play, as with the other pieces.
+
+**The games are not here.** The screen is a frame that holds wasm4.org's own
+player, told which game: they are under CC BY-NC-SA 4.0, whose authors the
+sign over the screen names, with a link to the game's page. wasm4.org learns
+that somebody plays, without the address of our page (`no-referrer`), and is
+asked nothing before **Play**. What a game keeps, a high score, it keeps in the
+browser under wasm4.org's name.
+
+**Which ones** is in `web/games.json`: 121 of the 151 there were on 26 December
+2026. The thirty others are named in `games.py`: demos, sound and drawing
+tools, games nobody can play alone, and one that ends the browser's tab at the
+first key. To take the newer ones, `python3 -I games.py <checkout of
+https://github.com/aduros/wasm4>`, then look at each new one: a page starts any
+it finds there.
+
+**The keys** are the game's: the arrows, X, and Z or C, the same key on a
+French keyboard as on an English one. So is Escape, which a page cannot hear
+from a frame of another site: it leaves the cabinet only when the keys are not
+in the game. On a touch screen wasm4.org draws a pad, under the game or on both
+sides of it, and **Quit** is beside the name.
+
+**A browser that asks before WebGL shows nothing at first.** The games are
+drawn with it, and LibreWolf (since 149) wants its user to allow it for
+wasm4.org, by an icon in the address bar and not a word. The cabinet says so on
+its screen, behind the game, which hides it when it comes. Allowing it loads
+the page again, and it is kept.
+
+`web/arcade.js` draws the cabinet, a pixel at a time, in the colours of LimeZu's
+two. A pixel of the game is a whole number of the screen's.
+
 ### What one carries
 
 Small things lie about the forest, the commons and the rooms: 31 kinds, 68 of
@@ -1241,15 +1284,15 @@ as WizardChat's and the bridge's are:
 
 A page that reads a token is served with a policy that lets it load its own
 files and nothing else, and talk to two places: its own site, where the live
-server is, and the homeserver. One other site may show in a frame, YouTube's
-player, which the browser keeps from reading anything of the page. The
-village's own `Caddyfile` sets it, so that it travels with the page:
+server is, and the homeserver. Two other sites may show in a frame, YouTube's
+player and wasm4.org's, which the browser keeps from reading anything of the
+page. The village's own `Caddyfile` sets it, so that it travels with the page:
 
 ```
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:;
 font-src 'self'; media-src blob:; manifest-src 'self';
 connect-src 'self' https://matrix.gocosmos.org;
-frame-src https://www.youtube-nocookie.com;
+frame-src https://www.youtube-nocookie.com https://wasm4.org;
 frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 ```
 
@@ -2496,6 +2539,25 @@ from before it was taken out.
     had built is as it was. The chat site answered 502 for some 8 seconds,
     Matrix never failed. As a guest, in Chromium: the walk's 481 results on
     the world as built, and nothing refused. Not tried there: a member's page.
+- **The arcade cabinets**, on 28 December 2026, in the local copy of the stack,
+  with the real wasm4.org.
+  - The 151 games run one by one in its player, in Chromium: each draws
+    something but `text-input`, which ends the tab. What is a game, and for one
+    player, was told from its author's page and from what it showed.
+  - In Chromium, as two members: a click on a cabinet, **Play**, a game in the
+    Studio; the other reads it above her head; the arrows, X, C and Escape reach
+    the game and nobody walks, the sound is on, the window changes size and the
+    game goes on; **Quit**, a click beside, and Escape once the keys are out of
+    the game; another game the next time; a list of games that does not come.
+    wasm4.org is asked nothing before, and nobody else is after. On a phone of
+    390, by touch. Drawn in windows from 700 by 480 to 1920 by 960, on phones of
+    390 and 375 upright and of 844 lying, and on a tablet.
+  - In LibreWolf, as a member: the first game does not show and the cabinet
+    says why; once allowed, it shows, with its sound and its keys.
+  - Found on the way: whoever had just come into a house, and stood on its mat,
+    was told of every piece "You cannot get to it from here" until they took a
+    few steps. They walk up to it now (`web/objects.js`).
+  - Not tried: a real phone, a pad plugged in, and the games to their end.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer

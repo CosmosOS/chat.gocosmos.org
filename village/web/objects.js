@@ -172,6 +172,10 @@ export function makeObjects({ engine, scene, canvas, furniture, finger, who, whe
         for (const building of map.buildings ?? []) {
             for (const tile of building.entranceTiles ?? [building.entranceTile]) if (tile) away.add(tile.x + "," + tile.y);
         }
+        // But for the one they stand on, which does nothing before they are off
+        // it: whoever just came in is on the mat
+        const own = tileAt(x, y);
+        away.delete(own.x + "," + own.y);
         const outside = (at, from, size) => Math.max(from - at, at - (from + size - 1), 0);
         const far = (tile) => outside(tile.x, piece.x, piece.width) + outside(tile.y, piece.y, piece.height);
         const seen = new Set([x + "," + y]);

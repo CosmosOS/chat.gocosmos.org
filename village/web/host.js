@@ -14,6 +14,7 @@
  *   clipboard.js the picture in what is pasted on the page, to send there
  *   video.js     the YouTube video a line links to, played for whoever asks
  *   music.js     what plays in the club, its panel, and the lights (club.js)
+ *   arcade.js    the cabinet one plays at, before the whole page
  *   links.js     the addresses in what is said there, to click
  *   speech.js    the lines of the room, said aloud
  *   stay.js      the page kept awake on a phone, while one is in another app
@@ -54,6 +55,7 @@ import { makeObjects } from "./objects.js";
 import { makeParcels } from "./parcels.js";
 import { makeHouses } from "./houses.js";
 import { makeMusic } from "./music.js";
+import { makeArcade } from "./arcade.js";
 import { makePaint, paintAreas } from "./paint.js";
 import * as seats from "./seats.js";
 import * as acts from "./acts.js";
@@ -81,7 +83,7 @@ const view = {
     live: null, people: 0, room: null, manager: false,
     speech: { offered: false, on: false, ready: false, saying: false },
     build: { offered: false, open: false, tool: null, item: null },
-    object: null, parcels: null, houses: 0, painted: 0, music: null, bag: null,
+    object: null, parcels: null, houses: 0, painted: 0, music: null, bag: null, arcade: null,
 };
 
 function show(message) {
@@ -1102,6 +1104,18 @@ async function start() {
         });
     }
 
+    // --- the arcade cabinets ---
+
+    const arcade = makeArcade({
+        canvas,
+        say: (words) => objects.say(words),
+        on: {
+            change() {
+                view.arcade = arcade.state;
+            },
+        },
+    });
+
     // --- a piece one clicks on ---
 
     function readyObjects() {
@@ -1118,7 +1132,10 @@ async function start() {
             server: () => (view.build.offered ? live : null),
             deed: (piece) => bag?.at(piece) ?? null,
             on: {
-                act: (piece, act) => showUse(me.userId, act),
+                act(piece, act) {
+                    showUse(me.userId, act);
+                    if (arcade.is(piece)) arcade.play(piece);
+                },
                 change() {
                     view.object = objects?.state ?? null;
                 },
@@ -1139,7 +1156,7 @@ async function start() {
                 return heap && { ...heap, width: 1, height: 1 };
             }, items.REACH, then),
             say: (words) => objects.say(words),
-            free: () => !palette.opened && !objects.carrying && !large.box.open,
+            free: () => !palette.opened && !objects.carrying && !large.box.open && !arcade.open,
             finger,
             pieces: () => furniture.of(view.mapId),
             wait: () => acts.untilShown(me?.userId),
