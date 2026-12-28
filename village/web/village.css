@@ -1009,6 +1009,67 @@ button.village-bag-place[aria-pressed="true"] {
     pointer-events: none;
 }
 
+/* The small map, in the corner the page leaves free, under the cards that open
+   above it. Paper with an edge of wood around the picture */
+.village-minimap, .village-minimap-open {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    pointer-events: auto;
+}
+
+.village-minimap {
+    border: 6px solid var(--wood);
+    border-image: url("gui/card.png") 8 fill / 8px;
+    background: var(--paper) padding-box;
+}
+
+.village-minimap canvas {
+    display: block;
+}
+
+/* A tab on the frame, not on the map: in any of its corners the cross would
+   hide whoever walks there */
+.village-minimap button {
+    position: absolute;
+    right: -6px;
+    bottom: 100%;
+    border: 6px solid var(--wood);
+    border-image: url("gui/card.png") 8 fill / 8px;
+    background: var(--paper) padding-box;
+}
+
+/* One who builds has the panel there, and does not walk */
+.village-window[data-building] :is(.village-minimap, .village-minimap-open) {
+    display: none;
+}
+
+/* No place beside the room, which takes 380 pixels: on it, at its right end.
+   The joystick of a touch screen rests on its left end. A video played there
+   takes that place, up to the member in the middle of the window */
+@media (max-width: 600px) {
+    .village-minimap, .village-minimap-open {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 6px);
+    }
+
+    .village-chat-composer[data-playing] :is(.village-minimap, .village-minimap-open) {
+        display: none;
+    }
+}
+
+/* A finger steers from anywhere on the map: from there too */
+@media (hover: none) and (pointer: coarse) {
+    .village-minimap {
+        pointer-events: none;
+    }
+
+    .village-minimap button {
+        pointer-events: auto;
+    }
+}
+
 .village-chat-head {
     display: flex;
     flex-wrap: wrap;

@@ -29,7 +29,8 @@ named below, with three changes:
     (web/houses.js); and one paints the ground and builds walls where the page
     says (web/paint.js); and one walks, and places a piece, by quarters of a
     tile, where Valour goes by whole ones, and a piece blocks its base alone
-    (web/bases.js) (all in RULES)
+    (web/bases.js); and the page can have a whole map drawn, for the small one
+    in its corner (web/minimap.js) (all in RULES)
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py) with a quarter of parcels beside it
@@ -302,6 +303,29 @@ RULES = {
         "            draw(state);\n"
         "        },\n"
         r"\g<interact>", 1),
+    # The runtime: a map as the engine draws it, whole, with nobody on it and
+    # nothing lying about, for the small one of the page (web/minimap.js). On
+    # a copy of the state that has no player: the camera and the ground kept
+    # for the screen stay as they are. True once the pictures are there
+    "the page can have a whole map drawn": (
+        r"(?P<before>            \}\n        \},\n)(?P<walkable>        walkable\(x, y\) \{\n)",
+        r"\g<before>"
+        "        drawWhole(ctx, mapId, px) {\n"
+        "            const map = state.scene.maps.find((item) => item.id === mapId);\n"
+        "            if (!map) return false;\n"
+        "            const still = {\n"
+        "                ...state, currentMapId: null, localPlayerByMap: new Map([[null, null]]), remotes: new Map(), selectedBuildingId: null,\n"
+        "                renderCameraX: 0, renderCameraY: 0, viewportWidth: map.width * px, viewportHeight: map.height * px,\n"
+        "            };\n"
+        "            const drawn = !!resolveSprite(state, map, map.baseTileDefinitionKey);\n"
+        "            const ground = drawn && ensureStaticLayer(still, map, px);\n"
+        "            if (ground) ctx.drawImage(ground.canvas, 0, 0, map.width * px, map.height * px);\n"
+        "            else drawMapBase(ctx, map, still, px);\n"
+        "            drawInteriorBoundaryMask(ctx, map, still, px);\n"
+        "            drawWorldSorted(ctx, map, still, px);\n"
+        "            return drawn;\n"
+        "        },\n"
+        r"\g<walkable>", 1),
     # The forest is the page's too (web/forest.js)
     "the engine asks the page's script for the forest": (
         r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',

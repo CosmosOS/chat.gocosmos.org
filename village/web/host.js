@@ -29,6 +29,7 @@
  *   items.js     what lies about, what members hold and wear, and what is in the ground
  *   acts.js      what one sees of somebody who does something with a thing
  *   bag.js       the bag they carry it in
+ *   minimap.js   the map made small in the corner, and who is on it
  *
  * A guest walks alone: all but the first need a member. They see the village
  * as it is furnished and painted when they come.
@@ -61,6 +62,7 @@ import * as seats from "./seats.js";
 import * as acts from "./acts.js";
 import * as items from "./items.js";
 import { makeBag } from "./bag.js";
+import { makeMinimap } from "./minimap.js";
 import { hasten } from "./stride.js";
 import { resolveVillagePreviewImages } from "./engine/VillageAtlasProtection.js";
 import * as voices from "./voices.js";
@@ -84,6 +86,7 @@ const view = {
     speech: { offered: false, on: false, ready: false, saying: false },
     build: { offered: false, open: false, tool: null, item: null },
     object: null, parcels: null, houses: 0, painted: 0, music: null, bag: null, arcade: null,
+    minimap: null,
 };
 
 function show(message) {
@@ -242,6 +245,7 @@ async function start() {
     let palette = null;         // the panel one furnishes from, once the engine runs
     let objects = null;         // what a click on a piece of furniture opens, as well
     let bag = null;             // what the player carries, as well
+    let minimap = null;         // the map made small, in the corner, as well
     let nearer = 0.65;          // how near they looked before they took the binoculars: the engine's own to begin with
     let uses = 0;               // counted, to tell their bubbles apart
     const music = makeMusic({
@@ -355,7 +359,7 @@ async function start() {
     function tellHouses(list) {
         for (const mapId of houses.tell(list)) {
             // No furniture changed: the engine forgets where one could stand, and draws
-            engine.applyBuildResult({ mapId, removedObjectIds: [], decorations: [] });
+            apply({ mapId, removedObjectIds: [], decorations: [] });
         }
         view.houses = houses.count;
         // The house one was looking at: its parcel is what is left of it
@@ -383,7 +387,7 @@ async function start() {
         for (const mapId of ids) {
             paint.lay(mapId);
             // The engine forgets where one could stand, and draws
-            engine.applyBuildResult({ mapId, removedObjectIds: [], decorations: [] });
+            apply({ mapId, removedObjectIds: [], decorations: [] });
         }
         view.painted = paint.count;
     }
@@ -1067,9 +1071,15 @@ async function start() {
 
     // --- the furniture ---
 
+    /** Puts what changed on a map: on the large one, and on the small one. */
+    function apply(result) {
+        engine.applyBuildResult(result);
+        minimap?.changed(result.mapId);
+    }
+
     /** Everything that was changed since the world was built, over whatever is shown. */
     function furnish(maps) {
-        for (const result of furniture.all(maps)) engine.applyBuildResult(result);
+        for (const result of furniture.all(maps)) apply(result);
         objects.changed();
     }
 
@@ -1312,7 +1322,7 @@ async function start() {
                 },
                 furniture(change) {
                     const result = furniture.change(change);
-                    if (result) engine.applyBuildResult(result);
+                    if (result) apply(result);
                     objects.changed();
                 },
                 parcels: tellParcels,
@@ -1367,10 +1377,11 @@ async function start() {
                     openRoom();
                     drawPlace();
                 },
-                people(list) {
+                people(list, indoors) {
                     // Whoever walked onto the map is no longer a ghost on it
                     for (const person of list) ghosts.leave(person.userId);
                     engine.setPresences(list);
+                    minimap.people(list, indoors);
                     seatOthers(list);
                     dressOthers(list);
                     view.people = list.length;
@@ -1428,6 +1439,7 @@ async function start() {
                 look();
             }
             drawMap();
+            minimap?.moved();
             live?.at(mapId, x, y, view.facing);
             openRoom();
             music.moved();
@@ -1436,6 +1448,7 @@ async function start() {
         OnLocalMoved(x, y, facing, buildingId, mapId) {
             Object.assign(view, { x, y, facing, mapId });
             live?.at(mapId, x, y, facing);
+            minimap?.moved();
             objects?.moved();
             bag?.moved();
         },
@@ -1515,6 +1528,7 @@ async function start() {
         who.avatar.then((address) => {
             if (!address) return;
             me.avatarUrl = address;
+            minimap?.moved();
             view.account.avatar = true;
         });
         member = who;
@@ -1532,6 +1546,17 @@ async function start() {
     // engine asked upstream (build.py takes that out): LibreWolf answers five
     // on a desktop. A real touch turns the joystick on in any case
     engine = cosmosVillage.engine = init("village-canvas", host, scene, finger);
+    minimap = makeMinimap({
+        engine,
+        where: () => ({ map: maps.get(view.mapId) ?? null, name: placeName() }),
+        player: () => ({ x: view.x, y: view.y, avatarUrl: me?.avatarUrl }),
+        on: {
+            change() {
+                view.minimap = minimap?.state ?? null;
+            },
+        },
+    });
+    cosmosVillage.minimap = minimap;
     readyPalette();
     readyObjects();
     readyBag();

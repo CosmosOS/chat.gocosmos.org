@@ -31,6 +31,8 @@ in to, and members meet there.
   (see [Who the player is](#who-the-player-is)).
 - Members see each other walk, each under their name and picture (see
   [The others](#the-others)).
+- In the corner, the whole map made small, with everyone on it and, from
+  outdoors, whoever is in the buildings (see [The small map](#the-small-map)).
 - Each of the five maps has a Matrix room: its last lines show, what is
   written there shows above the head of whoever wrote it, and one writes
   there from the village. Walking into a building changes room (see
@@ -91,7 +93,7 @@ the only part replaced here.
 | `drawings.py` | Those of them drawn for this village, a letter a pixel. Read by `art.py` alone |
 | `games.py` | Lists the games of wasm4.org a cabinet may start, in `web/games.json`. Run by hand, never by a build: see [Arcade cabinets](#arcade-cabinets) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `music.js` what plays in the club and its panel, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up. And thirteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, `music.js` what plays in the club and its panel, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up. And thirteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club, what members carry and what lies about. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -100,13 +102,13 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 87
-  places, by seventy-nine rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 91
+  places, by eighty-three rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
   any page. Thirty-six change what it does, twenty-six of them
-  for the quarters of a tile and six for walking, and forty-one add what it does not do: see
+  for the quarters of a tile and six for walking, and forty-six add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
@@ -548,6 +550,10 @@ page that walks through walls is seen doing so by nobody.
 It sends ids and tiles, never a name: the page asks the homeserver for the
 name and the picture of each member it meets, as it does for its own.
 
+A member is told where the others stand on their own map. Outdoors they are
+also told who is in each building, though not where in it, when they come
+and each time somebody goes in or out. Inside, nothing is said of the rest.
+
 - **One member, one connection.** Opened in a second tab, the village moves
   there. The first one says so, with a link to take it back, and does not
   take it back by itself.
@@ -567,6 +573,31 @@ name and the picture of each member it meets, as it does for its own.
   not the text, which it logs no more than the rest.
 - It refuses pages of another site, connections that do not say who they
   are within ten seconds, and more than 400 at once.
+
+### The small map
+
+The whole of the map one stands on, in the lower right corner
+(`web/minimap.js`). The engine draws it (`drawWhole`, which one rule adds to
+its runtime), in the artwork's own pixels, and the page makes it small by
+halves: what members furnished, built and painted is on it. It is drawn once,
+and again a moment after any of that changes. What lies about is left out.
+
+- Everyone on the map is a disc with their picture, as in the village. The
+  player has a white ring and is above the others.
+- **From outdoors, those in a building are on that building**, members' houses
+  included. Up to three stand side by side. Of more there are two, and a disc
+  that says how many the others are. So any member who is outdoors knows who
+  is in whose house, where one had to walk in before. The large map does not
+  show it.
+- In a building it is the room, and who is there.
+- A guest sees the map and themselves.
+- It takes 332 by 164 pixels in a window 1,600 wide, 249 by 123 under that,
+  and 166 by 82 under 761. In a window of 600 or less it rests on the room of
+  the map, in place of the corner, and gives way to a video played there.
+- The cross puts it away and **Map** brings it back; the browser remembers
+  which. The cross is on a tab above the frame: in any corner of the map it hid
+  whoever walked there. While one builds, neither is there.
+- A finger steers through it.
 
 ## Rooms and bubbles
 
@@ -1359,6 +1390,23 @@ With the commit `build.py` names, in the browser of the test harness
 map had a call, on LiveKit: what the entries say of a call, or of voice on, is
 from before it was taken out.
 
+- **The small map**, on 28 December 2026, on this commit's own page and live
+  server, with a stand-in homeserver and made-up members:
+  - Members went into the Town Hall, the Studio and a member's house, came
+    out, and left the village from inside: each showed at once on the map of
+    one who stood outdoors. The same in LibreWolf, whose policy refused nothing.
+  - Put away, had back, and the page opened again. At 320, 360, 390, 667 and
+    844 pixels as a phone, upright and lying down, a tablet, and windows of
+    1,024 to 1,920: it covers neither the room, nor the zoom, nor the buttons.
+  - It takes some 50 ms to draw here, once, and the village still draws 60
+    pictures a second.
+  - `minimap.js`, and what `live.js` hands it, under Node: 62 checks. The live
+    server says who is indoors to those outdoors alone, and not at each step:
+    in its own suite, now 148 checks. Copies with one rule taken out, 55, all
+    fail.
+  - The recorded walk in LibreWolf: 10,189 actions of 10,189 as expected.
+  - Not tried: a real phone, a real Synapse, and more members at once than
+    seven.
 - **The village on a phone one uses for something else**, on 27 December 2026,
   on Android 16 in an emulator, with Firefox 162 and Cromite 153, which is
   Chromium, and a copy of the stack with a real Synapse:

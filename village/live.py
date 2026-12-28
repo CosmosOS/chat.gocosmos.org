@@ -19,6 +19,8 @@ Then, in JSON, one object per message:
     {t: move, x, y, f}               ->   others on the map: {t: move, id, x, y, f}
     {t: map, map, x, y, f}           ->   others: {t: leave, id} / {t: join, id, x, y, f}
                                      <-   {t: here, ...}, or {t: lost} when nobody stands there
+                                     <-   {t: indoors, indoors: {map: [id]}}   outdoors: who is in the buildings, when
+                                          they come if anybody is, and each time one of them goes in or out
     {t: said}                        ->   others on the map: {t: said, id}
     {t: speak, n, who, text}         ->
                                      <-   a binary message: n as four bytes, then a wav
@@ -2287,6 +2289,7 @@ class Village:
             self.id = ""
         self.connections = set()
         self.members = {}                                   # user id -> their one connection, a silent one for a while
+        self.outdoors = {map_id for map_id, ground in self.furniture.grounds.items() if ground.doors}    # where the buildings are
         self.away_seconds = float(setting("VILLAGE_AWAY"))
         self.maps = {map_id: set() for map_id in {**self.world, **self.furniture.grounds}}  # map id -> connections placed there
         self.asking = asyncio.Semaphore(ASKING)
@@ -3036,8 +3039,10 @@ class Village:
             return
         connection.moved.set()
         self.tell_others(connection, {"t": "leave", "id": connection.user})
-        self.maps[connection.map].discard(connection)
+        left = connection.map
+        self.maps[left].discard(connection)
         connection.map = connection.seat = None
+        self.tell_indoors(left)
 
     def place(self, connection, map_id, x, y, f):
         """Puts a member at a place of a map, wherever they were. False when
@@ -3053,11 +3058,25 @@ class Village:
         connection.map, connection.x, connection.y, connection.f = map_id, x, y, f
         self.maps[map_id].add(connection)
         self.tell_others(connection, {"t": "join", **self.seen(connection)})
+        self.tell_indoors(map_id)
         return True
+
+    def indoors(self):
+        """Who is in each building, by the map of its inside. Not where in it."""
+        return {map_id: sorted(member.user for member in there) for map_id, there in self.maps.items() if there and map_id not in self.outdoors}
+
+    def tell_indoors(self, map_id):
+        """Somebody came to that map or left it: when it is the inside of a
+        building, those outdoors are told who is in them now."""
+        if map_id not in self.outdoors:
+            for outside in self.outdoors:
+                self.tell_there(outside, {"t": "indoors", "indoors": self.indoors()})
 
     def here(self, connection, echo=None):
         connection.send({"t": "here", "map": connection.map, "players": [self.seen(other) for other in self.others(connection)],
             **(echo or {})})
+        if connection.map in self.outdoors and (indoors := self.indoors()):
+            connection.send({"t": "indoors", "indoors": indoors})
 
     def lost(self, connection, echo=None):
         self.counts["lost"] += 1

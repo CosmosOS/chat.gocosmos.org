@@ -163,6 +163,17 @@
              touch screen clear of this element, which it finds by this class
              among the canvas's siblings, and measures -->
         <section id="village-chat" class="village-chat-composer" aria-label="Room" data-state="alone">
+            <!-- The map made small, and who is on it: minimap.js draws it. In
+                 the corner of the window on the right. In a narrow one it
+                 rests on the room, whatever its height: that is why it is in
+                 here -->
+            <div id="village-minimap" class="village-minimap" hidden>
+                <canvas id="village-minimap-picture" role="img"></canvas>
+                <button type="button" id="village-minimap-close" class="village-bare" aria-label="Hide the map" title="Hide the map">
+                    <i class="gui-icon" data-icon="close" aria-hidden="true"></i>
+                </button>
+            </div>
+            <button type="button" id="village-minimap-open" class="village-minimap-open" hidden>Map</button>
             <ol id="village-chat-log" class="village-chat-log" aria-live="polite" hidden></ol>
             <button type="button" id="village-chat-join" class="village-chat-join village-main" hidden></button>
             <!-- A picture pasted, until it is sent with the line under it -->

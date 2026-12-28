@@ -45,8 +45,9 @@ const whole = (value) => Number.isInteger(value);
  *   start     { map, x, y, f }: where the player stands now
  *   on        what the page is told, each optional:
  *               welcome({ you, rooms, speech, furniture, parcels, houses, paint, music, items })   the server knows the member
- *               people([{ userId, name, avatarUrl, x, y, facing, seat, worn, small }])   who else is on the map, at each
- *                                  change. seat: [piece, place] for one who sits, else null. worn: { slot: thing }.
+ *               people([{ userId, name, avatarUrl, x, y, facing, seat, worn, small }], [{ userId, name, avatarUrl, map }])
+ *                                  who else is on the map, and from outdoors who is in the buildings, by the map
+ *                                  of the inside of each, at each change. seat: [piece, place] for one who sits, else null. worn: { slot: thing }.
  *                                  small: until when, on the clock of performance.now(), or 0
  *               here(mapId)        the server has the member on that map
  *               said(userId)       someone on the map just wrote in its room
@@ -76,6 +77,7 @@ const whole = (value) => Number.isInteger(value);
  */
 export function goLive(session, { address, start, on = {} }) {
     const people = new Map();   // user id -> what the engine draws of them
+    const indoors = new Map();  // user id -> the map of the building they are in, while the player is outdoors
     const known = new Map();    // user id -> { name, avatarUrl, called, face }, asked once
     const queue = [];           // ids whose profile is still to ask
     let asking = 0;
@@ -110,7 +112,11 @@ export function goLive(session, { address, start, on = {} }) {
         pending = true;
         const hand = () => {
             pending = false;
-            on.people?.([...people.values()]);
+            // Whoever just came out is on the map
+            on.people?.([...people.values()], [...indoors].filter(([id]) => !people.has(id)).map(([id, map]) => {
+                const { name, avatarUrl } = meet(id);
+                return { userId: id, name, avatarUrl, map };
+            }));
         };
         if (globalThis.document?.visibilityState === "visible" && globalThis.requestAnimationFrame) requestAnimationFrame(hand);
         else setTimeout(hand, 100);
@@ -207,6 +213,7 @@ export function goLive(session, { address, start, on = {} }) {
     function show(id) {
         const person = people.get(id);
         const entry = known.get(id);
+        if (entry && indoors.has(id)) changed();
         if (!person || !entry) return;
         person.name = entry.name;
         person.avatarUrl = entry.avatarUrl;
@@ -289,6 +296,7 @@ export function goLive(session, { address, start, on = {} }) {
         case "here": {
             if (message.n !== asks) break;      // the answer to an older question
             people.clear();
+            indoors.clear();        // said again after this when there is somebody
             for (const player of Array.isArray(message.players) ? message.players : []) put(player);
             placed = true;
             serverMap = message.map;
@@ -308,6 +316,14 @@ export function goLive(session, { address, start, on = {} }) {
             break;
         case "leave":
             if (people.delete(message.id)) changed();
+            break;
+        case "indoors":
+            if (!info || !message.indoors || typeof message.indoors !== "object") break;
+            indoors.clear();
+            for (const [map, ids] of Object.entries(message.indoors)) {
+                for (const id of Array.isArray(ids) ? ids : []) if (typeof id === "string" && id !== info.you) indoors.set(id, map);
+            }
+            changed();
             break;
         case "said":
             if (typeof message.id === "string") on.said?.(message.id);
@@ -482,8 +498,9 @@ export function goLive(session, { address, start, on = {} }) {
         serverMap = null;
         for (const n of [...sounds.keys()]) sound(n, null);
         for (const n of [...questions.keys()]) answered(n, { error: "unreachable" });
-        if (people.size) {
+        if (people.size || indoors.size) {
             people.clear();
+            indoors.clear();
             changed();
         }
     }
