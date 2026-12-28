@@ -2719,7 +2719,14 @@ from before it was taken out.
     by touch, where the keyboard does not come by itself, and with **Games** and
     **Quit** beside the name down to 320.
   - In LibreWolf, as a member: the same way, once WebGL is allowed.
-  - Not tried: a real phone, and the site itself.
+  - On chat.gocosmos.org, after the deploy: the 69 files served are byte for
+    byte those of a build here, and what members had built is as it was. The
+    chat site answered 502 to 3 of 109 requests, Matrix to none. In Chromium, at
+    a desk and as a phone, the page's own script asked for a cabinet, since a
+    guest is not offered one: the games with their pictures, one played,
+    **Games**, another, **Quit**, and the policy refuses nothing. The page opens
+    in LibreWolf.
+  - Not tried: a member's page on the site, and a real phone.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer
