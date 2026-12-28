@@ -51,8 +51,8 @@ in to, and members meet there.
 - The Studio is a club: any member puts a YouTube video on, everyone there
   hears it from the same moment, and the room is lit while it plays (see
   [Music](#music)).
-- Playing at an arcade cabinet puts it before the whole page, with one of
-  wasm4.org's games on, taken at random (see
+- Playing at an arcade cabinet puts it before the whole page. One chooses on
+  its screen among wasm4.org's games, and goes from one to another there (see
   [Arcade cabinets](#arcade-cabinets)).
 - A guest walks alone: nobody is shown to them and they are shown to nobody.
 - Drawn with LimeZu's artwork when the build is given an atlas, and as plain
@@ -1073,31 +1073,37 @@ nothing with.
 
 **Play**, on a cabinet: the member walks up to it, everyone reads that they
 play, and the cabinet stands before their whole page, in the colours of the one
-they clicked, with a game on. It is one of
-[wasm4.org](https://wasm4.org/play/)'s, taken at random and never the one they
-just had. **Quit** leaves it, or a click beside the cabinet. The game ends
-there, and the keys walk again. Nobody else sees the game. A guest may not
-play, as with the other pieces.
+they clicked. Its screen shows [wasm4.org](https://wasm4.org/play/)'s games, by
+title, each with its picture and who made it. A click or a finger on one starts
+it. So does **Enter** on the one the arrows are on, and what is typed leaves the
+games whose title or authors have it.
+
+**Games** ends the game and goes back to the others, on the one just played,
+without leaving the cabinet. **Quit** leaves the cabinet, or a click beside it,
+and the keys walk again. The next cabinet opens on the game one left.
+Nobody else sees the game. A guest may not play, as with the other pieces.
 
 **The games are not here.** The screen is a frame that holds wasm4.org's own
 player, told which game: they are under CC BY-NC-SA 4.0, whose authors the
-sign over the screen names, with a link to the game's page. wasm4.org learns
-that somebody plays, without the address of our page (`no-referrer`), and is
-asked nothing before **Play**. What a game keeps, a high score, it keeps in the
-browser under wasm4.org's name.
+sign over the screen names, with a link to the game's page. Their pictures are
+that site's too, asked for as they come in sight. wasm4.org learns that somebody
+is at a cabinet and what they play, without the address of our page
+(`no-referrer`), and is asked nothing before **Play**. What a game keeps, a high
+score, it keeps in the browser under wasm4.org's name.
 
 **Which ones** is in `web/games.json`: 121 of the 151 there were on 26 December
 2026. The thirty others are named in `games.py`: demos, sound and drawing
 tools, games nobody can play alone, and one that ends the browser's tab at the
 first key. To take the newer ones, `python3 -I games.py <checkout of
-https://github.com/aduros/wasm4>`, then look at each new one: a page starts any
+https://github.com/aduros/wasm4>`, then look at each new one: a page offers any
 it finds there.
 
 **The keys** are the game's: the arrows, X, and Z or C, the same key on a
 French keyboard as on an English one. So is Escape, which a page cannot hear
-from a frame of another site: it leaves the cabinet only when the keys are not
-in the game. On a touch screen wasm4.org draws a pad, under the game or on both
-sides of it, and **Quit** is beside the name.
+from a frame of another site. When the keys are not in the game, Escape goes
+back to the games, and from there out of the cabinet. On a touch screen
+wasm4.org draws a pad, under the game or on both sides of it, and **Games** and
+**Quit** are beside the name.
 
 **A browser that asks before WebGL shows nothing at first.** The games are
 drawn with it, and LibreWolf (since 149) wants its user to allow it for
@@ -1370,10 +1376,12 @@ A page that reads a token is served with a policy that lets it load its own
 files and nothing else, and talk to two places: its own site, where the live
 server is, and the homeserver. Two other sites may show in a frame, YouTube's
 player and wasm4.org's, which the browser keeps from reading anything of the
-page. The village's own `Caddyfile` sets it, so that it travels with the page:
+page. The pictures of wasm4.org's games may show too. The village's own
+`Caddyfile` sets it, so that it travels with the page:
 
 ```
-default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:;
+default-src 'none'; script-src 'self'; style-src 'self';
+img-src 'self' blob: https://wasm4.org/carts/;
 font-src 'self'; media-src blob:; manifest-src 'self';
 connect-src 'self' https://matrix.gocosmos.org;
 frame-src https://www.youtube-nocookie.com https://wasm4.org;
@@ -2700,6 +2708,18 @@ from before it was taken out.
     it, and the policy refuses nothing. The page opens in LibreWolf.
   - Not tried: a member's page on the site, a real phone, a pad plugged in, and
     the games to their end.
+- **Choosing the game**, later on 28 December 2026, in the local copy of the
+  stack, with the real wasm4.org.
+  - In Chromium, as two members: the games and their pictures, the arrows, what
+    is typed, Enter and a click; **Games**, then another game, in the same
+    cabinet; Escape from a game to the games, then out; a mouse let go beside
+    the cabinet, which does not leave it; pictures that do not come. The other
+    member still reads that she plays. wasm4.org is asked nothing before
+    **Play**, then the pictures in sight and those near them. On a phone of 390,
+    by touch, where the keyboard does not come by itself, and with **Games** and
+    **Quit** beside the name down to 320.
+  - In LibreWolf, as a member: the same way, once WebGL is allowed.
+  - Not tried: a real phone, and the site itself.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer

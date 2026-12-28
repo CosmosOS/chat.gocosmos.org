@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lists the games of wasm4.org an arcade cabinet of the village may start.
+"""Lists the games of wasm4.org one may choose at an arcade cabinet of the village.
 
     games.py <checkout of https://github.com/aduros/wasm4>
 
@@ -8,8 +8,8 @@ in an address, its title and who made it. The games themselves stay where they
 are: a page plays them in wasm4.org's own player (web/arcade.js). Their
 licence, CC BY-NC-SA 4.0, asks that their authors are named.
 
-wasm4.org calls what it shows "games and experiments", and a cabinet takes one
-at random: what is no game, or none for somebody alone, is left out by name.
+wasm4.org calls what it shows "games and experiments", and a cabinet offers
+games: what is none, or none for somebody alone, is left out by name.
 The new ones are taken as they come. Look at them before a push.
 
 SPDX-License-Identifier: AGPL-3.0-or-later

@@ -226,7 +226,8 @@
         </dialog>
 
         <!-- The arcade cabinet one plays at, before all the rest: arcade.js
-             draws it, places what is on it, and puts the game in its screen -->
+             draws it, places what is on it, and puts in its screen the games
+             one chooses from, then the one chosen -->
         <dialog id="village-arcade" class="village-arcade" aria-labelledby="village-arcade-name">
             <div id="village-arcade-room" class="village-arcade-room">
                 <canvas id="village-arcade-cabinet" aria-hidden="true"></canvas>
@@ -236,9 +237,18 @@
                 </div>
                 <div id="village-arcade-screen" class="village-arcade-screen">
                     <p id="village-arcade-note"></p>
+                    <div id="village-arcade-menu" class="village-arcade-menu">
+                        <input type="text" id="village-arcade-search" placeholder="Search a game or its author" aria-label="Search a game or its author"
+                               role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="village-arcade-games"
+                               maxlength="60" autocomplete="off" spellcheck="false" enterkeyhint="search">
+                        <div id="village-arcade-games" class="village-arcade-games" role="listbox" aria-label="Games" tabindex="-1"></div>
+                        <p id="village-arcade-none" role="status" hidden>No game by that name</p>
+                    </div>
                 </div>
                 <div id="village-arcade-panel" class="village-arcade-panel">
-                    <p><kbd>Arrows</kbd> <kbd>X</kbd> <kbd>Z</kbd> or <kbd>C</kbd>, <kbd>Enter</kbd> for the menu</p>
+                    <p class="village-arcade-choosing"><kbd>Arrows</kbd> to choose, <kbd>Enter</kbd> to play</p>
+                    <p class="village-arcade-playing"><kbd>Arrows</kbd> <kbd>X</kbd> <kbd>Z</kbd> or <kbd>C</kbd>, <kbd>Enter</kbd> for the menu</p>
+                    <button type="button" id="village-arcade-back">Games</button>
                     <button type="button" id="village-arcade-quit" class="village-main">Quit</button>
                 </div>
             </div>

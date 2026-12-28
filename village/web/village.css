@@ -117,7 +117,7 @@ strong, b {
 }
 
 /* What one writes in or chooses from, hollow, in a frame */
-.village-link select, .village-build-find select, .village-build-find input, .village-music-form input {
+.village-link select, .village-build-find select, .village-build-find input, .village-music-form input, .village-arcade-menu input {
     box-sizing: border-box;
     min-width: 0;
     width: 100%;
@@ -1556,6 +1556,99 @@ button.village-bag-place[aria-pressed="true"] {
     transform-origin: 0 0;
 }
 
+/* The games one chooses from: what is typed, and their pictures under it */
+.village-arcade-menu {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 6px 0;
+}
+
+.village-arcade-menu input {
+    flex: none;
+}
+
+.village-arcade-menu input:focus-visible {
+    box-shadow: 0 0 0 2px var(--glass-text);
+}
+
+.village-arcade-menu > p {
+    margin: auto;
+}
+
+/* arcade.js counts the columns, and scrolls it: a tile says where it is from here */
+.village-arcade-games {
+    position: relative;
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    grid-auto-rows: max-content;
+    align-content: start;
+    gap: 6px;
+    min-height: 0;
+    padding-bottom: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    outline: 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--glass-dim) transparent;
+}
+
+/* A picture is a game's 160 pixels, never made smaller: cut at its edges */
+.village-arcade-game {
+    display: grid;
+    grid-template-columns: 100%;
+    justify-self: center;
+    width: 100%;
+    max-width: 160px;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.village-arcade-game img {
+    justify-self: center;
+    width: 160px;
+    height: 160px;
+    background: #26263a;
+    image-rendering: pixelated;
+}
+
+.village-arcade-game strong, .village-arcade-game span {
+    overflow: hidden;
+    padding: 0 6px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.village-arcade-game strong {
+    padding-top: 4px;
+}
+
+.village-arcade-game span {
+    padding-bottom: 4px;
+    color: var(--glass-dim);
+}
+
+/* The one under the keys, lit as the sign is */
+.village-arcade-game[aria-selected] {
+    outline: 2px solid var(--light);
+    outline-offset: -2px;
+    background: var(--light);
+    color: var(--ink);
+}
+
+.village-arcade-game[aria-selected] span {
+    color: var(--ink);
+}
+
+@media (hover: hover) {
+    .village-arcade-game:hover:not([aria-selected]) {
+        background: var(--ink);
+    }
+}
+
 /* Right of the stick and the buttons, which are drawn, over the stripes */
 .village-arcade-panel {
     display: flex;
@@ -1572,6 +1665,11 @@ button.village-bag-place[aria-pressed="true"] {
 
 .village-arcade-panel button {
     flex: none;
+}
+
+/* What the keys do is another thing with a game on */
+.village-arcade[data-playing] .village-arcade-choosing, .village-arcade:not([data-playing]) .village-arcade-playing {
+    display: none;
 }
 
 /* On a touch screen the game brings its own pad: the way out is on the sign,
@@ -1593,6 +1691,10 @@ button.village-bag-place[aria-pressed="true"] {
 .village-arcade[data-touch] .village-arcade-sign {
     padding: 0 72px 0 8px;
     text-align: left;
+}
+
+.village-arcade[data-touch][data-playing] .village-arcade-sign {
+    padding-right: 124px;
 }
 
 .village-arcade[data-touch] .village-arcade-sign p {

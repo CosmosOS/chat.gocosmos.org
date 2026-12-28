@@ -1,14 +1,16 @@
 /*
  * The arcade cabinet one plays at: a click on one, Play, and it stands before
- * the whole page with a game on, one of wasm4.org's taken at random.
+ * the whole page. Its screen shows the games of wasm4.org, one chooses, and
+ * comes back to them from the game without leaving the cabinet.
  *
- * The game is not ours and is not here. games.json (games.py) says which
- * there are, and the screen is a frame that holds wasm4.org's own player: it
- * reads nothing of this page, and is asked for by whoever plays, not before.
- * What a game keeps, a high score, it keeps there.
+ * The games are not ours and are not here. games.json (games.py) says which
+ * there are. Their pictures are wasm4.org's, and the screen, once one plays, is
+ * a frame that holds its player: it reads nothing of this page. That site is
+ * asked by whoever stands at a cabinet, not before. What a game keeps, a high
+ * score, it keeps there.
  *
  * The keys are the game's while one plays, Escape too: a frame of another
- * site tells this page nothing of them. One leaves by the button, or by a
+ * site tells this page nothing of them. One leaves by the buttons, or by a
  * click beside the cabinet.
  *
  * On a touch screen that player draws a pad of its own, beside or under the
@@ -46,15 +48,37 @@ const LOOKS = {
     green: { stripes: ["#568d61", "#f2b22b", "#b8d040", "#50a7e8", "#9bc246"], ball: ["#95e3e3", "#50a7e8", "#3d56d2"], button: ["#b8d040", "#9bc246", "#568d61"] },
 };
 
-/** Any game but the one before. `random`: a number from 0 up to 1. */
-export function pick(games, last = null, random = Math.random()) {
-    const others = games.filter((game) => game !== last);
-    return others[Math.floor(random * others.length)] ?? null;
+/** The games as one looks for them: by title, whatever sign it begins with. */
+export function ordered(games) {
+    return [...games].sort(([, a], [, b]) => a.localeCompare(b, "en", { ignorePunctuation: true }));
+}
+
+// As one types it: no accent, no capital, no sign
+const plain = (words) => words.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "");
+
+/** Whether a game has every word typed in its title or in its authors. */
+export function meant([, title, authors], typed) {
+    const said = plain(`${title} ${authors}`);
+    return plain(typed).split(/\s+/).every((word) => said.includes(word));
+}
+
+/** Where an arrow leads from the game `at`, among `count` in rows of `columns`. */
+export function step(at, key, count, columns) {
+    const to = at + ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[key] ?? 0);
+    if (to < 0) return at;
+    if (to < count) return to;
+    // The last row may be a short one: down to its end
+    return Math.floor(at / columns) < Math.floor((count - 1) / columns) ? count - 1 : at;
 }
 
 /** The address of wasm4.org's player for a game, as its own pages write it. */
 export function playerOf([name]) {
     return `${SITE}/embed/#?url=${encodeURIComponent(`/carts/${name}.wasm`)}&disk-prefix=${encodeURIComponent(name)}`;
+}
+
+/** The picture wasm4.org shows of a game. */
+export function pictureOf([name]) {
+    return `${SITE}/carts/${encodeURIComponent(name)}.png`;
 }
 
 /** The page wasm4.org has for a game. */
@@ -199,27 +223,126 @@ export function draw(canvas, plan, look) {
 /**
  *   canvas          the map, which gets the keys back
  *   say(words)      what went wrong, over the map
- *   on.change()     one began to play, or left
+ *   on.change()     one came to the games, began to play, or left
  */
 export function makeArcade({ canvas, say, on = {} }) {
     const box = $("village-arcade"), room = $("village-arcade-room"), cabinet = $("village-arcade-cabinet"), sign = $("village-arcade-sign");
     const name = $("village-arcade-name"), by = $("village-arcade-by"), page = $("village-arcade-page"), screen = $("village-arcade-screen"), note = $("village-arcade-note"), panel = $("village-arcade-panel");
+    const menu = $("village-arcade-menu"), search = $("village-arcade-search"), grid = $("village-arcade-games"), none = $("village-arcade-none"), back = $("village-arcade-back");
     // What wasm4.org's player asks before it draws its pad, in the same words
     const touch = matchMedia("(hover: none) or (pointer: coarse)");
     let games = null;       // once they were asked for: [name, title, authors] each
+    const tiles = new Map();    // the element of each, in the list
     let asking = false;
-    let game = null;        // the one on, or the one before
+    let shown = [];         // those that have what is typed
+    let chosen = null;      // the one Enter starts
+    let game = null;        // the one on, null while one chooses
     let look = LOOKS.red;
     let frame = null;
+    let pressed = null;     // where the button of the mouse went down
 
     async function list() {
         try {
             const answer = await fetch(new URL("games.json", import.meta.url));
-            if (answer.ok) games = (await answer.json()).games;
+            if (answer.ok) games = ordered((await answer.json()).games);
         } catch {
             // Said by play(), and asked again the next time
         }
+        for (const each of games ?? []) tiles.set(each, tile(each));
+        grid.append(...tiles.values());
         return games;
+    }
+
+    function tile(each) {
+        const element = document.createElement("div"), picture = document.createElement("img"), title = document.createElement("strong"), authors = document.createElement("span");
+        element.id = `village-arcade-game-${each[0]}`;
+        element.className = "village-arcade-game";
+        element.setAttribute("role", "option");
+        element.title = `${each[1]}, by ${each[2]}`;
+        // Asked for once it is about to be seen
+        picture.loading = "lazy";
+        picture.referrerPolicy = "no-referrer";
+        picture.alt = "";
+        picture.draggable = false;
+        picture.src = pictureOf(each);
+        title.textContent = each[1];
+        authors.textContent = each[2];
+        element.append(picture, title, authors);
+        element.addEventListener("click", () => start(each));
+        return element;
+    }
+
+    function choose(next) {
+        tiles.get(chosen)?.removeAttribute("aria-selected");
+        chosen = next ?? null;
+        const element = tiles.get(chosen);
+        search.setAttribute("aria-activedescendant", element?.id ?? "");
+        if (!element) return;
+        element.setAttribute("aria-selected", "true");
+        // The list alone: scrollIntoView() may move the cabinet, whose foot is
+        // under the window
+        grid.scrollTop = Math.min(element.offsetTop, Math.max(grid.scrollTop, element.offsetTop + element.offsetHeight - grid.clientHeight));
+    }
+
+    /** The games that have what is typed. */
+    function sift() {
+        shown = games.filter((each) => meant(each, search.value));
+        for (const [each, element] of tiles) element.hidden = !shown.includes(each);
+        none.hidden = shown.length > 0;
+    }
+
+    /** The game ends with its frame, its sound too. */
+    function end() {
+        frame?.remove();
+        frame = game = null;
+    }
+
+    /** What the cabinet shows around the screen: with a game on, or to choose one. */
+    function dress() {
+        menu.hidden = !!game;
+        back.hidden = note.hidden = !game;
+        box.toggleAttribute("data-playing", !!game);
+        name.textContent = name.title = game ? game[1] : "Choose a game";
+        by.textContent = by.title = game ? `by ${game[2]}, on` : `${games.length} games, on`;
+        page.href = game ? pageOf(game) : `${SITE}/play/`;
+        lay();
+    }
+
+    /** The games, with the last one played under the keys. */
+    function offer() {
+        end();
+        dress();
+        choose(chosen);
+        // A finger would get the keyboard of the phone over the games
+        (touch.matches ? grid : search).focus({ preventScroll: true });
+        on.change?.();
+    }
+
+    function start(next) {
+        choose(next);
+        game = next;
+        frame = document.createElement("iframe");
+        frame.title = game[1];
+        // Sound without a click in it, and a pad plugged in. Not the full
+        // screen: it takes it at the first touch, and hides the way out
+        frame.allow = "autoplay; gamepad";
+        frame.referrerPolicy = "no-referrer";
+        // It may neither move this page nor open another
+        frame.sandbox = "allow-scripts allow-same-origin";
+        const mine = frame;
+        note.textContent = LOADING;
+        frame.addEventListener("load", () => {
+            if (mine !== frame) return;
+            if (!document.activeElement?.closest("#village-arcade-panel")) frame.focus();
+            setTimeout(() => {
+                if (mine === frame) note.textContent = NOTHING;
+            }, NOTHING_MS);
+        });
+        frame.src = playerOf(game);
+        screen.append(frame);
+        dress();
+        frame.focus();
+        on.change?.();
     }
 
     function put(element, { left, top, width, height }) {
@@ -241,25 +364,53 @@ export function makeArcade({ canvas, say, on = {} }) {
 
     addEventListener("resize", lay);
     box.addEventListener("close", () => {
-        // The game ends with its frame, its sound too
-        frame?.remove();
-        frame = null;
+        end();
         canvas.focus({ preventScroll: true });
         on.change?.();
     });
+    // Escape, when the keys are not the game's, and the way back of a phone:
+    // from the game to the others, then out
+    box.addEventListener("cancel", (event) => {
+        if (!game) return;
+        event.preventDefault();
+        offer();
+    });
+    back.addEventListener("click", offer);
     $("village-arcade-quit").addEventListener("click", () => box.close());
     box.addEventListener("click", (event) => {
-        if (event.target === box || event.target === room) box.close();
-        // The keys stay the game's, whatever of the cabinet one touches
-        else frame?.focus();
+        if (event.target === box || event.target === room) {
+            // Not where a hand that scrolled the games let go
+            if (event.target === pressed) box.close();
+        } else if (frame) {
+            // The keys stay the game's, whatever of the cabinet one touches
+            frame.focus();
+        } else if (box.open && !touch.matches) {
+            search.focus({ preventScroll: true });
+        }
     });
     box.addEventListener("mousedown", (event) => {
-        if (!event.target.closest("a, button")) event.preventDefault();
+        pressed = event.target;
+        if (game && !event.target.closest("a, button")) event.preventDefault();
+    });
+    search.addEventListener("input", () => {
+        sift();
+        choose(shown[0]);
     });
     // Nobody walks meanwhile: the engine listens to the window. It still
     // hears a key let go, or the player would walk on
     addEventListener("keydown", (event) => {
-        if (box.open) event.stopPropagation();
+        if (!box.open) return;
+        event.stopPropagation();
+        if (game || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+        if (event.key.startsWith("Arrow")) {
+            event.preventDefault();
+            choose(shown[step(Math.max(0, shown.indexOf(chosen)), event.key, shown.length, getComputedStyle(grid).gridTemplateColumns.split(" ").length)]);
+        } else if (event.key === "Enter" && !event.repeat && !event.target.closest("a, button")) {
+            event.preventDefault();
+            // The keyboard of a phone lies over the games it found
+            if (touch.matches && event.target === search) search.blur();
+            else if (chosen) start(chosen);
+        }
     }, true);
 
     return {
@@ -270,39 +421,16 @@ export function makeArcade({ canvas, say, on = {} }) {
             asking = true;
             await (games ?? list());
             asking = false;
-            const next = games && pick(games, game);
-            if (!next) return say("The machine does not start: try again in a moment.");
-            game = next;
+            if (!games) return say("The machine does not start: try again in a moment.");
             look = LOOKS[piece.definitionKey.split(".").pop()] ?? LOOKS.red;
-            name.textContent = name.title = game[1];
-            by.textContent = by.title = `by ${game[2]}, on`;
-            page.href = pageOf(game);
-            frame = document.createElement("iframe");
-            frame.title = game[1];
-            // Sound without a click in it, and a pad plugged in. Not the full
-            // screen: it takes it at the first touch, and hides the way out
-            frame.allow = "autoplay; gamepad";
-            frame.referrerPolicy = "no-referrer";
-            // It may neither move this page nor open another
-            frame.sandbox = "allow-scripts allow-same-origin";
-            const mine = frame;
-            note.textContent = LOADING;
-            frame.addEventListener("load", () => {
-                if (mine !== frame) return;
-                if (document.activeElement !== $("village-arcade-quit")) frame.focus();
-                setTimeout(() => {
-                    if (mine === frame) note.textContent = NOTHING;
-                }, NOTHING_MS);
-            });
-            frame.src = playerOf(game);
+            search.value = "";
+            sift();
+            chosen ??= shown[0];
             box.showModal();
-            screen.append(frame);
-            lay();
-            frame.focus();
-            on.change?.();
+            offer();
         },
         get open() { return box.open; },
-        /** What is on, for a test to read. */
-        get state() { return box.open ? { game: game[0], title: game[1] } : null; },
+        /** What is on, for a test to read: no game while one chooses. */
+        get state() { return box.open ? { game: game?.[0] ?? null, title: game?.[1] ?? null } : null; },
     };
 }
