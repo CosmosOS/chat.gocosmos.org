@@ -326,6 +326,13 @@ DRAWINGS = {
         kk..kttmstmkk..
         .....kkkkkk....
     """),
+    "worm": ({"p": "e79aa0", "h": "ffc9c4", "d": "b8626e"}, """
+        ..kkk......
+        .kphpk.kk..
+        kpkkhpkpdk.
+        kdk.kphpdk.
+        .k...kkkk..
+    """),
     "bucket.full": ({"r": "e2453c", "h": "ff9a80", "d": "a82c3c", "b": "4aa8e8", "c": "a8e2ff"}, """
         ...kkkkkk...
         ..kt....tk..

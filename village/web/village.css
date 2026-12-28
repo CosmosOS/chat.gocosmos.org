@@ -855,6 +855,12 @@ button.village-bag-place[aria-pressed="true"] {
     color: var(--ink-wrong);
 }
 
+/* What an animal is up to is no fault */
+#village-animal p {
+    color: inherit;
+    max-width: 15rem;
+}
+
 /* Under the bar of the window, in its middle */
 .village-hand {
     position: absolute;

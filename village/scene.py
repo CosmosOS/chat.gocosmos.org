@@ -127,6 +127,7 @@ BASES = {
     "small-tree-planter": ((1, -4, 6, 6),),
     "small-tree-planter.square": ((0, -4, 8, 6),),
     "trees.large-tree-planter": ((3, -4, 6, 6),),
+    **dict.fromkeys(("decor.fishtank.orange", "decor.fishtank.red"), ((1, 2, 6, 2),)),
     # Those of the forest, read the same way (forest_pictures.py)
     **dict.fromkeys(("forest.oak.wide", "forest.oak.wide.blue", "forest.oak.wide.orange", "forest.oak.wide.gold", "forest.oak.low",
                      "forest.oak.low.blue", "forest.oak.low.orange", "forest.oak.round", "forest.oak.round.blue", "forest.oak.round.orange",
@@ -220,7 +221,7 @@ ACTS = (
     ("bathroom.laundry", "Wash", "does the laundry"), ("bathroom.washer", "Wash", "does the laundry"),
     ("decor.stone-fountain", "Toss a coin", "tosses a coin in the fountain"),
     ("civic.stone-fountain", "Toss a coin", "tosses a coin in the fountain"),
-    ("decor.stove", "Warm up", "warms up by the stove"),
+    ("decor.stove", "Warm up", "warms up by the stove"), ("decor.fishtank", "Watch", "watches the fish"),
     ("garden.flowers", "Smell", "smells the flowers"), ("garden.planter", "Smell", "smells the flowers"),
     ("commerce.market-stall", "Browse", "browses the stall"),
     ("forest.mushrooms.brown", "Pick one", "picks a mushroom"), ("forest.mushrooms.red", "Pick one", "picks a mushroom, a red one"),

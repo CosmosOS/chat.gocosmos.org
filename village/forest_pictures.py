@@ -32,7 +32,10 @@ SOURCES = {
     "land": f"{SORTED}/1_Terrains_and_Fences_Singles_16x16/ME_Singles_Terrains_and_Fences_16x16_%s.png",
     "sheet": f"{SORTED}/%s.png",
     "moving": "Modern_Exteriors_16x16/Animated_16x16/Animated_sheets_16x16/%s.png",
+    # The one kind that is of the other pack, Modern Interiors
+    "inner": "3_Animated_objects/16x16/spritesheets/animated_%s.png",
 }
+INNER = "inner:"
 TILE = 16
 
 
@@ -49,17 +52,18 @@ def layer(source, x=0, y=0, crop=None, dry="", frame=None, flip=False):
     return {"source": source, "x": x, "y": y, "crop": crop, "dry": dry, "frame": frame, "flip": flip}
 
 
-def picture(key, name, width, height, foot, *layers, ms=0, count=1, play=None, sway=0, flat=False, scenery=False):
+def picture(key, name, width, height, foot, *layers, ms=0, count=1, play=None, sway=0, flat=False, scenery=False, of="forest."):
     """`foot` is the ground it takes, its last rows from the top down, "#" for
     a tile that blocks. A picture that moves has `count` frames of `ms` each,
     or shows them in the order of `play`. `sway` is how far its top leans with
     the wind, in pixels. One that is `flat` lies on the ground, as a rug does, and `scenery`
     is of the forest alone: members do not furnish with it. What one does with
-    a piece, and where one sits, is in scene.py with the others."""
+    a piece, and where one sits, is in scene.py with the others. `of`: how its
+    key begins, which says where it is in the members' panel."""
     foot = foot.split("/")
     if any(len(row) != width for row in foot):
         raise ValueError(f"{key}: a foot of {foot} under a picture {width} tiles wide")
-    return {"key": "forest." + key, "name": name, "width": width, "height": height, "foot": foot,
+    return {"key": of + key, "name": name, "width": width, "height": height, "foot": foot,
             "layers": [item if isinstance(item, dict) else layer(item) for item in layers],
             "ms": ms, "count": count, "play": play, "sway": sway, "flat": flat, "scenery": scenery}
 
@@ -141,7 +145,11 @@ PICTURES = [
     picture("campfire.pot", "Pot on the fire", 3, 2, "###", layer("moving:Campfire_2_16x16", frame=48), ms=100, count=6),
     picture("waterfall", "Waterfall", 3, 4, "###/###/###/###", layer("moving:Waterfall_3_Tiles_Height_16x16", frame=48), ms=100, count=6, scenery=True),
     picture("crow", "Crow", 2, 1, "..", layer("moving:Crow_idle_Left_16x16", frame=32), ms=160, count=6),
-    picture("fish", "Shadows of fish", 2, 1, "..", layer("moving:Fishes_1_16x16", frame=32), ms=180, count=6, scenery=True),
+    # Two shoals side by side: a frame of theirs is one tile
+    picture("fish", "Shadows of fish", 2, 1, "..", layer("moving:Fishes_1_16x16", frame=16), layer("moving:Fishes_3_16x16", 16, 0, frame=16), ms=150, count=12, scenery=True),
+    # And two in a tank, for the rooms: the only ones that are not of the forest
+    picture("fishtank.orange", "Fish tank, goldfish", 2, 2, "##", layer("inner:fishtank_orange", frame=32), ms=180, count=8, of="decor."),
+    picture("fishtank.red", "Fish tank, red fish", 2, 2, "##", layer("inner:fishtank_red", frame=32), ms=180, count=8, of="decor."),
 
     # --- put together here ----------------------------------------------
     picture("lantern.stump", "Lantern on a stump", 3, 3, ".#.",
@@ -232,7 +240,7 @@ def definitions(places):
         width, height, foot = item["width"], item["height"], item["foot"]
         x, y = places.get(item["key"], (0, 0))
         out.append({
-            "Kind": "Tile" if item["scenery"] else "Sprite", "Name": item["name"], "Key": item["key"], "GroupKey": "Forest", "X": x, "Y": y, "Width": width, "Height": height,
+            "Kind": "Tile" if item["scenery"] else "Sprite", "Name": item["name"], "Key": item["key"], "GroupKey": "Forest" if item["key"].startswith("forest.") else "Decor", "X": x, "Y": y, "Width": width, "Height": height,
             "FootprintWidth": width, "FootprintHeight": len(foot), "PlacementLayer": "Floor" if item["flat"] else "Furniture", "SupportsItems": False,
             "Collision": ["empty"] * (width * (height - len(foot))) + ["solid" if cell == "#" else "empty" for row in foot for cell in row]})
     for item in FLOOR:

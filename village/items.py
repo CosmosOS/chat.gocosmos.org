@@ -71,6 +71,9 @@ MAKES = {"rod": ("stick", "rope")}
 # What another becomes: a bucket full of water and empty again, a fish grilled
 TURNS = {"bucket": "bucket.full", "bucket.full": "bucket", "fish.raw": "fish.grilled"}
 CATCH = "fish.raw"
+# What the fish never refuse, and what is only had from an animal (fauna/)
+BAIT = "worm"
+GIVEN = (BAIT,)
 # What digging gives where nothing was buried, and how often each
 LOOT = {"stick": 5, "mushroom": 4, "rope": 3, "key": 2, "book": 1}
 # What a hat is good for: finding what is buried, digging, grilling two at once
@@ -149,6 +152,7 @@ KINDS = (
     thing("fish.raw", "Raw fish", None, 0, "drawn:fish.raw", (3, 13), ("grill", "Grill a fish"), "Grill it at a campfire."),
     thing("fish.grilled", "Grilled fish", None, 0, "drawn:fish.grilled", (3, 13), food(),
           "Eat it: you walk faster for three minutes."),
+    thing("worm", "Worm", None, 0, "drawn:worm", (4, 13), None, "Have one on you when you fish: the fish does not get away."),
     thing("bucket.full", "Bucket of water", None, 0, "drawn:bucket.full", (4, 13), ("water", "Water"),
           "Hold it and water the flowers planted around you."),
     # --- worn on the head. A hat leaves the middle of the token to be seen,
@@ -218,12 +222,12 @@ def refused(places=None, taken=frozenset(), across=0, down=0):
         if not all(-TILE <= item[way] <= TILE for way in ("right", "low")):
             wrong.append(f"{item['key']} is not on who wears it")
     known = {item["key"]: item for item in KINDS}
-    strange = {FAR, *MAKES, *(part for parts in MAKES.values() for part in parts), *TURNS, *TURNS.values(), *LOOT, *POWERS, CATCH} - set(known)
+    strange = {FAR, *GIVEN, *MAKES, *(part for parts in MAKES.values() for part in parts), *TURNS, *TURNS.values(), *LOOT, *POWERS, CATCH} - set(known)
     wrong += [f"{key} is made, found or worn, and there is no such thing" for key in sorted(strange)]
     wrong += [f"{key} is no hat" for key in POWERS if key in known and known[key]["slot"] != "head"]
     # Whatever is neither found, dug up, made, caught nor turned into is behind the door of the mushroom
     wrong += [f"nobody ever has {key}" for key, item in known.items()
-              if not item["found"] and item["slot"] == "hand" and key not in {*MAKES, *TURNS.values(), *LOOT, CATCH}]
+              if not item["found"] and item["slot"] == "hand" and key not in {*MAKES, *TURNS.values(), *LOOT, *GIVEN, CATCH}]
     if places is None:
         return wrong
     if not isinstance(places, dict) or set(places) != set(keys):
@@ -348,6 +352,6 @@ def walk(built, tileset, village, shut, grounds):
             "deeds": {do: {"at": at and list(at), "held": held, "stay": stay} for do, (at, held, stay) in DEEDS.items()},
             "lasts": {item["key"]: long.get(item["key"], SMALL if item["use"][0] == "shrink" else FAST)
                       for item in KINDS if item["use"] and item["use"][0] in ("eat", "shrink")},
-            "makes": MAKES, "turns": TURNS, "pond": list(POND), "catch": CATCH, "loot": LOOT, "powers": POWERS, "read": READ,
+            "makes": MAKES, "turns": TURNS, "pond": list(POND), "catch": CATCH, "bait": BAIT, "loot": LOOT, "powers": POWERS, "read": READ,
             "earth": {map_id: in_rows(tiles) for map_id, tiles in earth(built).items()}, "paint": [key for key in grounds if is_earth(key)],
             "tall": {key: [wide, high] for key, (wide, high, w, h) in sizes.items() if (wide, high) != (w, h)}}

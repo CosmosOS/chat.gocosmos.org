@@ -77,6 +77,11 @@ Then, in JSON, one object per message:
                                           for a while: `feels: {fast or small: seconds}` with the bag, {t: small, id, for}
                                           to the others there, `z` where a player is told of
                                      <-   {t: buried, at: [[map, x, y]]}   to whoever wears the hat that shows it
+    {t: animal, n, map, id, do}      ->   others there, them too: {t: tended, id, animal, do, key, got, says}
+      do: one of the deeds of its kind  <-   {t: animal, n, got} or {t: animal, n, error}
+                                          everyone there: {t: animals, map, now, acts: {animal: [do, from, to, since, until]},
+                                          fed: {animal: when}}   what they do instead of what the time says, in seconds
+                                          (animals, in the welcome: the same for every map, or null)
                                      <-   {t: lost}      a move was not taken
                                      <-   {t: bye, why}  then the connection closes
 
@@ -224,6 +229,13 @@ flies before its member, to somebody who stands there when there is one, and
 goes to whoever is where it lands with a free hand. Holes, and what one
 feels, are kept nowhere: a restart ends them.
 
+Animals (animals.py): where each is follows from the time, and the pages work
+it out as this server does, so that nothing is said of it. What is said is
+what members change: one leaves when a stranger walks up to it, comes for what
+somebody holds, eats, or is gone for a while. When each last ate and who fed
+it is kept (VILLAGE_ANIMALS): one fed often enough by a member no longer minds
+them. The rest is kept nowhere.
+
 One member, one connection: a second one takes the place of the first.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -236,6 +248,7 @@ import hashlib
 import http.client
 import itertools
 import json
+import math
 import os
 import pathlib
 import random
@@ -279,6 +292,8 @@ SETTINGS = {
     "VILLAGE_PAINT": "/data/paint.json",
     # What members carry, and what lies about
     "VILLAGE_ITEMS": "/data/items.json",
+    # When the animals ate, and who fed them
+    "VILLAGE_ANIMALS": "/data/animals.json",
     # Where YouTube says the title of a video, and where its pictures are.
     # One of them empty: nothing is asked, and a video shows without either
     "VILLAGE_YOUTUBE": "https://www.youtube.com",
@@ -357,6 +372,8 @@ SETTLED = 3                 # and how long one just laid down, or thrown, is lef
 # The weather, which web/sky.js works out from the time as `weather_of` does here
 SPELL_SECONDS, TURN_SECONDS, DAY_SPELLS, STORMS, RAINS = 15 * 60, 75, 96, 0.08, 0.17
 FAIR, RAIN, STORM = 0, 1, 2
+DAY_SECONDS = 100 * 60       # a day of the village
+HEED_SECONDS = 0.25         # how often the animals look at who is there
 RUG, FLOOR, SURFACE = -10, 0, 5     # the depth of a piece: under all, standing, on a desk
 QUARTERS = 4                # a member and a piece stand by quarters of a tile
 FEET = 1                    # the feet of a member: two quarters by two, the first one from their place (scene.py)
@@ -1371,12 +1388,12 @@ class Items:
             said = json.load(f).get("items")
         self.on, self.path = bool(said and kept_in), kept_in
         said = said or {**{name: {} for name in ("kinds", "found", "spots", "tall", "uses", "deeds", "lasts", "makes", "turns", "loot", "powers", "earth", "outside")},
-                        "stack": 0, "room": 0, "paint": [], "pond": [], "catch": None, "read": None}
+                        "stack": 0, "room": 0, "paint": [], "pond": [], "catch": None, "bait": None, "read": None}
         self.kinds, self.found, self.tall = said["kinds"], said["found"], said["tall"]
         self.stack, self.room = said["stack"], said["room"]
         self.uses, self.deeds, self.lasts, self.makes = said["uses"], said["deeds"], said["lasts"], said["makes"]
         self.turns, self.catch, self.loot, self.powers = said["turns"], said["catch"], said["loot"], said["powers"]
-        self.reads, self.pond = said["read"], tuple(said["pond"])
+        self.reads, self.pond, self.bait = said["read"], tuple(said["pond"]), said.get("bait")
         self.hats = [key for key, slot in self.kinds.items() if slot != "hand"]
         self.earth = {map_id: tiles_of(rows) or set() for map_id, rows in said["earth"].items()}
         self.earthy = frozenset(said["paint"])
@@ -1693,7 +1710,8 @@ class Items:
         if not self.fits(change["bag"], self.catch, 1):
             return "stack" if self.catch in change["bag"] else "full"
         change["got"] = {}
-        if random.random() < CAUGHT:
+        # A worm is used up, whatever bites: with one, something always does
+        if self.spend(change, self.bait) or random.random() < CAUGHT:
             self.put_in(change["bag"], self.catch)
             change["got"] = {self.catch: 1}
         change["line"]["got"] = next(iter(change["got"]), None)
@@ -1933,6 +1951,147 @@ class Items:
         """What a member carries, what they have on, and what they feel."""
         feels = self.lasting(user)
         return {"bag": self.bags.get(user, {}), "on": self.worn.get(user, {}), **({"feels": feels} if feels else {})}
+
+
+class Animals:
+    """The animals (animals.py, in walk.json). Where one is follows from the
+    time, as on the page (web/animals.js, the same rules line by line): only
+    what members change of it is kept here. `acts`: animal -> what it does
+    instead for a while, [do, from, to, since, until], in seconds. `meals`:
+    animal -> [when it last ate, {user id: how many meals they gave it}]."""
+
+    def __init__(self, path, kept_in):
+        with open(path, encoding="utf-8") as f:
+            said = json.load(f).get("animals") or {"kinds": {}, "animals": []}
+        self.on, self.path, self.kinds = bool(said["animals"]), kept_in, said["kinds"]
+        self.all = {one["id"]: one for one in said["animals"]}
+        self.of_map = {}
+        for one in said["animals"]:
+            self.of_map.setdefault(one["map"], []).append(one)
+        self.acts, self.meals, self.done, self.taking = {}, {}, {}, set()
+        if self.on and kept_in:
+            self.load()
+
+    def load(self):
+        """As the furniture: a file that cannot be read stops the server."""
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                kept = json.load(f)["meals"]
+        except FileNotFoundError:
+            return
+        for animal_id, (at, by) in kept.items():
+            if animal_id in self.all:
+                self.meals[animal_id] = [float(at), {user: int(many) for user, many in by.items()}]
+
+    def kind(self, one):
+        return self.kinds[one["kind"]]
+
+    # --- where it is, as web/animals.js has it ---
+
+    @staticmethod
+    def need(kind, at):
+        """What sends it home at that moment, or None."""
+        hour = at % DAY_SECONDS / DAY_SECONDS * 24
+        if kind["hours"]:
+            first, last = kind["hours"]
+            if not (first <= hour < last if first <= last else hour >= first or hour < last):
+                return "sleep"
+        fair = weather_of(int(at // SPELL_SECONDS)) == FAIR
+        return "shelter" if kind["rain"] == ("out" if fair else "in") else None
+
+    def settled(self, one, kind, n):
+        """(where it is once it has settled in that slot, what for)."""
+        why = self.need(kind, n * kind["slot"] - one["seed"] % kind["slot"])
+        if why:
+            return one["home"], why
+        last = next((back for back in range(8) if chance(n - back, one["seed"]) < kind["roams"]), 8)
+        drawn, spots = chance(n - last, one["seed"] + 1), one["spots"]
+        if kind["line"]:
+            return [a + (b - a) * drawn for a, b in zip(*spots)], "rest"
+        return spots[int(drawn * len(spots))], "rest"
+
+    @staticmethod
+    def far(a, b):
+        return math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]) + (b[2] - a[2]) * (b[2] - a[2]))
+
+    @staticmethod
+    def between(a, b, k):
+        return [a[n] + (b[n] - a[n]) * k for n in range(3)]
+
+    def life(self, one, at):
+        """(its place, what it does) when nobody troubles it."""
+        kind = self.kind(one)
+        slot = kind["slot"]
+        since = at + one["seed"] % slot
+        n = int(since // slot)
+        came, (there, why) = self.settled(one, kind, n - 1)[0], self.settled(one, kind, n)
+        takes = min(self.far(came, there) / kind["speed"], slot * 0.8)
+        into = since - n * slot
+        return (self.between(came, there, into / takes), "go") if into < takes else (there, why)
+
+    def state(self, one, at):
+        """(its place, what it does), whatever members did."""
+        act = self.acts.get(one["id"])
+        if act is None or at < act[3]:
+            return self.life(one, at)
+        kind, (do, came, there, since, until) = self.kind(one), act
+        takes = self.far(came, there) / kind["dash"]
+        if at < since + takes:
+            return self.between(came, there, (at - since) / takes), "flee" if do == "fled" else "come"
+        if at < until:
+            return there, do
+        back = min(8, max(0.5, self.far(there, self.life(one, until)[0]) / kind["speed"]))
+        place, doing = self.life(one, at)
+        return (self.between(there, place, (at - until) / back), "back") if at < until + back else (place, doing)
+
+    # --- what members change ---
+
+    def seen(self, one, doing):
+        return doing not in self.kind(one)["unseen"]
+
+    def hungry(self, one, at):
+        kind = self.kind(one)
+        return bool(kind["likes"]) and at - self.meals.get(one["id"], [0])[0] >= kind["hungry"] * DAY_SECONDS / 24
+
+    def knows(self, one, user, many=None):
+        """Whether that member fed it often enough to be no stranger."""
+        many = self.kind(one)["trust"] if many is None else many
+        return many > 0 and self.meals.get(one["id"], [0, {}])[1].get(user, 0) >= many
+
+    def friends(self, user):
+        """How many meals that member gave to each: said to them alone."""
+        return {animal_id: by[user] for animal_id, (_, by) in self.meals.items() if user in by}
+
+    def act(self, one, do, there, at, seconds):
+        """It goes there, and stays so many seconds."""
+        place, _ = self.state(one, at)
+        there = [*there, 0][:3]
+        self.acts[one["id"]] = [do, place, there, at, at + self.far(place, there) / self.kind(one)["dash"] + seconds]
+
+    def flee(self, one, x, y, at, seconds=None):
+        """Away from that place: home when it is not seen there, or else to the furthest of its own."""
+        kind = self.kind(one)
+        away = lambda spot: (spot[0] - x) ** 2 + (spot[1] - y) ** 2
+        there = one["home"] if "fled" in kind["unseen"] else max([*one["spots"], one["home"]], key=away)
+        self.act(one, "fled", there, at, random.uniform(*kind["stays"]) if seconds is None else seconds)
+
+    def eaten(self, one, user, at):
+        """It had a meal from that member. OSError when that could not be kept."""
+        by = {**self.meals.get(one["id"], [0, {}])[1]}
+        by[user] = by.get(user, 0) + 1
+        meals = {**self.meals, one["id"]: [at, by]}
+        if self.path:
+            save(self.path, {"about": "When the animals of the village last ate, and who fed them (live.py)", "meals": meals})
+        self.meals = meals
+
+    def told(self, map_id=None, at=None):
+        """What a page is to know: the server's time, what they do instead of
+        what the time says, and when each last ate. Not who fed them."""
+        at = time.time() if at is None else at
+        self.acts = {animal_id: act for animal_id, act in self.acts.items() if at < act[4] + 9}
+        there = lambda animal_id: map_id is None or self.all[animal_id]["map"] == map_id
+        return {"now": at, "acts": {animal_id: act for animal_id, act in self.acts.items() if there(animal_id)},
+                "fed": {animal_id: meal[0] for animal_id, meal in self.meals.items() if there(animal_id)}}
 
 
 def walkable(world, map_id, x, y):
@@ -2278,6 +2437,8 @@ class Connection:
         self.carrying = False           # a thing is being picked up, laid down or put on
         self.working = False            # they stay somewhere for a while, to fish or to grill
         self.moved = asyncio.Event()    # set by their next step, which ends that
+        self.walked = 0.0               # when they last made a step
+        self.tending = False            # they are doing something with an animal
 
     def send(self, message):
         if self.closed:
@@ -2363,6 +2524,7 @@ class Village:
         for map_id in self.furniture.grounds:
             self.lay(map_id)
         self.items = Items(setting("VILLAGE_WALK"), setting("VILLAGE_ITEMS"))
+        self.animals = Animals(setting("VILLAGE_WALK"), setting("VILLAGE_ANIMALS"))
         self.carrying = asyncio.Lock()                      # one change of what is carried at a time. Taken after `placing`, never before
         if self.items.on:
             self.items.grow(self.good_spot())
@@ -2396,7 +2558,7 @@ class Village:
         self.saying = asyncio.Semaphore(SAYING)
         self.handing = asyncio.Semaphore(HANDING)
         self.counts = {"hello": 0, "refused": 0, "lost": 0, "spoken": 0, "made": 0, "links": 0,
-                       "furnished": 0, "claimed": 0, "built": 0, "strokes": 0, "tracks": 0, "taken": 0, "laid": 0, "used": 0}
+                       "furnished": 0, "claimed": 0, "built": 0, "strokes": 0, "tracks": 0, "taken": 0, "laid": 0, "used": 0, "tended": 0}
         self.started = time.time()
         self.wind_music()
 
@@ -3121,6 +3283,192 @@ class Village:
                 if self.items.buried != buried:
                     self.tell_buried()
 
+    # --- the animals ---
+
+    def tell_animals(self, map_id):
+        self.tell_there(map_id, {"t": "animals", "map": map_id, **self.animals.told(map_id)})
+
+    def beside_them(self, one, member):
+        """Where an animal goes that comes to a member: on them, beside them, or
+        to the nearest of its own places when it cannot leave those."""
+        kind, place = self.animals.kind(one), self.animals.state(one, time.time())[0]
+        if kind["lands"]:
+            return [member.x, member.y, 0.9]
+        if kind["on"] in ("ground", "air"):
+            free = lambda x, y: walkable(self.world, member.map, x, y)
+            sides = sorted(((member.x + dx, member.y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))),
+                           key=lambda at: (at[0] - place[0]) ** 2 + (at[1] - place[1]) ** 2)
+            for x, y in sides:
+                start = tuple(round(QUARTERS * value) / QUARTERS for value in place[:2])
+                if free(x, y) and (kind["on"] == "air" or all(free(*at) for at in self.items.way(*start, x, y))):
+                    return [x, y, 0]
+        return min([*one["spots"], one["home"]], key=lambda spot: (spot[0] - member.x) ** 2 + (spot[1] - member.y) ** 2)
+
+    def heed(self):
+        """What each animal makes of who is there: it comes for what they hold, or leaves."""
+        at, animals = time.time(), self.animals
+        for map_id, there in self.maps.items():
+            members = [member for member in there if not member.away]
+            changed = False
+            for one in animals.of_map.get(map_id, ()) if members else ():
+                kind = animals.kind(one)
+                place, doing = animals.state(one, at)
+                if doing in ("sleep", "shelter", "flee", "fled") or not animals.seen(one, doing) or one["id"] in animals.taking:
+                    continue
+                far = lambda member: math.hypot(member.x - place[0], member.y - place[1])
+                if kind["comes"] and animals.hungry(one, at):
+                    holds = [member for member in members if self.items.worn.get(member.user, {}).get("hand") in kind["likes"] and far(member) <= kind["comes"]]
+                    if holds:
+                        member = min(holds, key=far)
+                        if kind["steals"] and far(member) <= kind["steals"]:
+                            animals.taking.add(one["id"])
+                            self.own(asyncio.ensure_future(self.stolen(one, member)))
+                            continue
+                        to, act = self.beside_them(one, member), animals.acts.get(one["id"])
+                        if not act or act[0] != "called" or act[4] - at < 3 or animals.far(act[2], to) > 0.75 and at - act[3] > 1:
+                            animals.act(one, "called", to, at, 10)
+                            changed = True
+                        continue
+                near = [member for member in members if kind["shy"] and time.monotonic() - member.walked < 1
+                        and far(member) < kind["shy"] and not animals.knows(one, member.user)]
+                if near:
+                    animals.flee(one, near[0].x, near[0].y, at)
+                    changed = True
+            if changed:
+                self.tell_animals(map_id)
+
+    async def heeding(self):
+        while True:
+            await asyncio.sleep(HEED_SECONDS)
+            try:
+                self.heed()
+            except Exception as error:      # an animal never stops the village
+                print(f"animals: {type(error).__name__}: {error}", flush=True)
+
+    async def stolen(self, one, member):
+        """It takes what they hold by itself."""
+        try:
+            if not await self.kept_out(member):
+                await self.tend(member, one, "feed", {"after": [0, 0], "away": 0, "held": True})
+        finally:
+            self.animals.taking.discard(one["id"])
+
+    def about_animals(self, connection, message):
+        n = message.get("n")
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < 1 << 31:
+            return
+        if connection.tending or not connection.carries.take():
+            return connection.send({"t": "animal", "n": n, "error": "slow down"})
+        connection.tending = True
+        self.own(asyncio.ensure_future(self.answer_animals(connection, n, message)))
+
+    async def answer_animals(self, connection, n, message):
+        try:
+            got, error = None, await self.kept_out(connection)
+            if not error:
+                error, got = await self.approach(connection, message)
+            connection.send({"t": "animal", "n": n, **({"error": error} if error else {"mine": self.animals.friends(connection.user)}), **({"got": got} if got else {})})
+        finally:
+            connection.tending = False
+
+    async def approach(self, connection, message):
+        """What a member does with an animal they stand by: (why not, None) or (None, what they got)."""
+        animals, animal_id, do, at = self.animals, message.get("id"), message.get("do"), time.time()
+        one = animals.all.get(animal_id) if isinstance(animal_id, str) else None
+        if connection.closed or connection.map is None or message.get("map") != connection.map or one is None or one["map"] != connection.map:
+            return "lost", None
+        kind = animals.kind(one)
+        deed = kind["deeds"].get(do) if isinstance(do, str) else None
+        if deed is None:
+            return "unknown", None
+        place, doing = animals.state(one, at)
+        if not animals.seen(one, doing) or doing in ("flee", "fled", "back") or doing in ("go", "come") and kind["lift"]:
+            return "away", None
+        # As far as it went while they asked, too
+        if math.hypot(place[0] - connection.x, place[1] - connection.y) > kind["reach"] + 0.75:
+            return "far", None
+        if doing in ("sleep", "shelter") and not deed["asleep"]:
+            return "asleep", None
+        if do != "feed" and kind["trust"] and not animals.knows(one, connection.user):
+            return "wary", None
+        if do == "feed" and not animals.hungry(one, at):
+            return "fed", None
+        if at < animals.done.get((animal_id, do), 0):
+            return "later", None
+        return await self.tend(connection, one, do, deed)
+
+    async def tend(self, connection, one, do, deed):
+        """Does it, keeps it, and tells whoever is there."""
+        animals, items, user, map_id, key = self.animals, self.items, connection.user, connection.map, None
+        kind = animals.kind(one)
+        pick = lambda some: random.choices(list(some), list(some.values()))[0] if some else None
+        gives = pick(deed.get("gives"))
+        if do == "feed" or gives or deed.get("feels"):
+            if not items.on:
+                return "off", None
+            async with self.carrying:
+                change = items.change(user, map_id)
+                change["line"] = {"do": do, "animal": one["id"]}
+                if do == "feed":
+                    held = change["worn"].get("hand")
+                    key = held if held in kind["likes"] else None if deed.get("held") else next((like for like in kind["likes"] if like in change["bag"]), None)
+                    if key is None:
+                        return "nothing", None
+                    # Out of the hand, and else out of the bag
+                    if held == key:
+                        del change["worn"]["hand"]
+                    else:
+                        items.take_out(change["bag"], key)
+                    change["line"]["key"] = key
+                if gives:
+                    why = items.put_in(change["bag"], gives)
+                    if why:
+                        return why, None
+                    change["got"] = {gives: 1}
+                change["feels"] = dict(deed.get("feels") or {})
+                why = await self.settle(change)
+                if why:
+                    return why, None
+        at = time.time()
+        if deed.get("every"):
+            animals.done[one["id"], do] = at + deed["every"]
+        if do == "feed":
+            try:
+                # Quick, and one at a time: no thread, so that no other meal is lost
+                animals.eaten(one, user, at)
+            except OSError as error:
+                print(f"animals: not kept: {type(error).__name__}: {error}", flush=True)
+            animals.act(one, "fed", animals.state(one, at)[0], at, 4)
+        if deed.get("away"):
+            animals.flee(one, connection.x, connection.y, at, deed["away"])
+        brings = pick(deed.get("brings"))
+        if brings and (not deed["known"] or animals.knows(one, user, deed["known"])):
+            self.own(asyncio.ensure_future(self.bring(one, connection, brings, random.uniform(*deed["after"]))))
+        line = random.choice(deed["says"]) if deed.get("says") else None
+        self.counts["tended"] += 1
+        self.tell_there(map_id, {"t": "tended", "id": user, "animal": one["id"], "do": do, "key": key, "got": gives, **({"says": line} if line else {})})
+        self.tell_animals(map_id)
+        return None, {gives: 1} if gives else None
+
+    async def bring(self, one, member, key, seconds):
+        """A while later it lays something down before who was kind to it."""
+        await asyncio.sleep(seconds)
+        items, map_id = self.items, one["map"]
+        if member.closed or member.map != map_id or self.animals.need(self.animals.kind(one), time.time()):
+            return
+        async with self.carrying:
+            change = items.change(member.user, map_id)
+            if items.crowded(change):
+                return
+            x, y = items.beside(map_id, member.x, member.y, member.f, lambda x, y: walkable(self.world, map_id, x, y), change["heaps"])
+            heap_id = items.fresh(change)
+            change["heaps"][heap_id] = Heap(map_id, key, 1, x, y, member.user, int(time.time()))
+            change["told"], change["line"] = [heap_id], {"do": "brought", "key": key, "animal": one["id"]}
+            if await self.settle(change):
+                return
+        self.animals.act(one, "called", [x, y], time.time(), 6)
+        self.tell_animals(map_id)
+
     # --- who stands where ---
 
     def seen(self, member):
@@ -3448,7 +3796,8 @@ class Village:
                          "paint": self.paint.told() if self.paint.on else None,
                          "music": self.music.told() if self.music.map else None,
                          "items": {"lying": self.items.lying(), "soil": self.items.soil(), "buried": self.buried(user), **self.items.of(user)}
-                         if self.items.on else None})
+                         if self.items.on else None,
+                         "animals": {**self.animals.told(), "mine": self.animals.friends(user)} if self.animals.on else None})
         self.arrive(connection, message)
         if self.space.on:
             self.own(asyncio.ensure_future(self.tell_manager(connection)))
@@ -3482,7 +3831,8 @@ class Village:
         where = place_of(message)
         if (connection.map is None or not where or not self.way(connection, *where[:2])
                 or not self.place(connection, connection.map, *where)):
-            self.lost(connection)
+            return self.lost(connection)
+        connection.walked = time.monotonic()
 
     def way(self, connection, x, y):
         """Whether a member can be there with one step more: a tile at most in
@@ -3533,6 +3883,8 @@ class Village:
                 self.about_music(connection, message)
             elif kind == "item":
                 self.about_items(connection, message)
+            elif kind == "animal":
+                self.about_animals(connection, message)
             # Anything else is from a page of another version than this server's: let be
 
     async def serve(self, reader, writer):
@@ -3608,7 +3960,7 @@ class Village:
         if query == "furniture" and self.furniture.on and "upgrade" not in headers:
             return plain("200 OK", json.dumps({"maps": self.furniture.told(), "taken": sorted(self.parcels.whose),
                                                "houses": self.houses.told(), "paint": self.paint.told(), "lying": self.items.lying(),
-                                               "soil": self.items.soil()},
+                                               "soil": self.items.soil(), "animals": self.animals.told() if self.animals.on else None},
                                               separators=(",", ":")).encode(), "application/json")
         # What plays in the club, for a guest who walks in there
         if query == "music" and self.music.map and "upgrade" not in headers:
@@ -3635,7 +3987,7 @@ class Village:
                 "parcels": len(self.parcels.known), "owned": len(self.parcels.whose), "houses": len(self.houses.built),
                 "music": len(self.music.next) + bool(self.music.now),
                 "painted": self.paint.count, "lying": len(self.items.heaps), "bags": len(self.items.bags),
-                "planted": len(self.items.plants), "holes": len(self.items.holes), "buried": len(self.items.buried), **self.counts}
+                "planted": len(self.items.plants), "holes": len(self.items.holes), "buried": len(self.items.buried), "animals": len(self.animals.all), **self.counts}
 
     async def watch(self):
         """Pings every page, and drops those that no longer answer."""
@@ -3663,6 +4015,8 @@ async def main():
     if village.items.on:
         village.own(asyncio.ensure_future(village.grow()))
         village.own(asyncio.ensure_future(village.blow()))
+    if village.animals.on:
+        village.own(asyncio.ensure_future(village.heeding()))
     print(f"village live {village.id or '(no id)'}: {len(village.world)} maps, {len(village.rooms)} rooms, "
           f"speech {'on' if village.speech else 'off'}, "
           f"links {'on' if village.space.on else 'off'} ({len(village.links)} kept), "

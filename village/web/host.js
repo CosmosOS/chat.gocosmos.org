@@ -29,6 +29,8 @@
  *   items.js     what lies about, what members hold and wear, and what is in the ground
  *   acts.js      what one sees of somebody who does something with a thing
  *   bag.js       the bag they carry it in
+ *   animals.js   the animals: where each is, what it does (fauna-*.js: what is drawn of each besides)
+ *   meet.js      what a click on one opens
  *   minimap.js   the map made small in the corner, and who is on it
  *
  * A guest walks alone: all but the first need a member. They see the village
@@ -61,6 +63,8 @@ import { makePaint, paintAreas } from "./paint.js";
 import * as seats from "./seats.js";
 import * as acts from "./acts.js";
 import * as items from "./items.js";
+import * as animals from "./animals.js";
+import { makeMeeting } from "./meet.js";
 import { makeBag } from "./bag.js";
 import { makeMinimap } from "./minimap.js";
 import { hasten } from "./stride.js";
@@ -240,6 +244,8 @@ async function start() {
     knowBases(scene.buildCatalog);
     items.knowThings(scene.items);
     acts.knowWater(scene.maps);
+    animals.knowAnimals(scene.animals);
+    animals.loadFauna();
     const furniture = makeFurniture(scene);
     const parcels = makeParcels(scene);
     const paint = makePaint(scene, tileRules, wallRules);
@@ -250,6 +256,7 @@ async function start() {
     let palette = null;         // the panel one furnishes from, once the engine runs
     let objects = null;         // what a click on a piece of furniture opens, as well
     let bag = null;             // what the player carries, as well
+    let meeting = null;         // what a click on an animal opens, as well
     let minimap = null;         // the map made small, in the corner, as well
     let nearer = 0.65;          // how near they looked before they took the binoculars: the engine's own to begin with
     let uses = 0;               // counted, to tell their bubbles apart
@@ -1109,6 +1116,7 @@ async function start() {
                     // The panel has the engine now: nothing else is in hand
                     if (palette.opened) {
                         objects.close();
+                        meeting?.close();
                         objects.letGo();
                         bag?.close();
                     }
@@ -1198,8 +1206,43 @@ async function start() {
             image.src = found[address];
             await image.decode();
             items.showThings(image);
+            animals.showAnimals(image);
             bag.draw();
         }).catch(() => {});
+    }
+
+    // --- the animals ---
+
+    function readyMeeting() {
+        meeting = makeMeeting({
+            canvas,
+            where: () => ({ map: view.mapId, x: view.x, y: view.y }),
+            may: () => view.live === "live" && !!live?.info?.animals,
+            has: (key) => !!bag && (bag.state.on.hand === key || key in bag.state.bag),
+            held: () => bag?.state.on.hand ?? null,
+            hold: async (key) => !(await live?.item({ map: view.mapId, do: "wear", key }))?.error,
+            named: (key) => items.kindOf(key)?.name ?? key,
+            ask: (change) => live?.animal(change) ?? Promise.resolve({ error: "unreachable" }),
+            walk: (map, find, reach, then) => objects.walk(map, find, reach, then),
+            say: (words) => objects.say(words),
+            gained: (got) => items.sayGained(Object.entries(got).map(([key, many]) => `+${many} ${items.kindOf(key)?.name ?? key}`).join(", ")),
+        });
+    }
+
+    /** Somebody did something with an animal: it is seen, and read when it answers. */
+    function showTended(deed) {
+        const one = animals.animalOf(deed.animal), seen = one && animals.look(one), who = placeOf(deed.id);
+        animals.tendedAnimal(deed);
+        if (!seen || one.map !== view.mapId) return;
+        const near = [seen.x, seen.y].map((value) => Math.round(value * 4) / 4);
+        if (deed.key && who) items.fly({ map: one.map, id: null, key: deed.key, from: [who.x, who.y], to: near, ms: 260 });
+        if (!deed.says) return;
+        const speaker = voices.speakerOf(one.id);
+        voices.speak(speaker, one.map, () => {
+            const there = animals.look(one);
+            return there && { x: there.x, y: there.y - there.high };
+        });
+        engine.pushBubble(speaker, deed.says, "tended-" + ++uses);
     }
 
     /** What the player is told of what is at hand: they pick it up by a key, or by a finger on it. */
@@ -1320,6 +1363,7 @@ async function start() {
                         items.lieAll(info.items.lying);
                         items.growAll(info.items.soil);
                     }
+                    animals.tellAnimals(info.animals);
                     items.showBuried(info.items?.buried);
                     tellBag(info.items);
                     openRoom();
@@ -1340,6 +1384,8 @@ async function start() {
                 music: music.tell,
                 lying: tellLying,
                 bag: tellBag,
+                animals: animals.tellAnimals,
+                tended: showTended,
                 soil: items.grow,
                 buried: items.showBuried,
                 thrown(flight) {
@@ -1448,6 +1494,7 @@ async function start() {
             live?.at(mapId, x, y, view.facing);
             openRoom();
             music.moved();
+            meeting?.close();
             return true;
         },
         OnLocalMoved(x, y, facing, buildingId, mapId) {
@@ -1456,12 +1503,22 @@ async function start() {
             minimap?.moved();
             objects?.moved();
             bag?.moved();
+            meeting?.close();
         },
         // A click outside build mode: the piece it is on, or null. The place
         // of the click on the canvas, then on the map in tiles, `size` pixels each
         OnObjectSelected(objectId, mapId, left, top, x, y, size) {
+            meeting?.close();
             // What lies there comes first: it is small, and whatever it lies on is not
             const heap = items.heapAt(mapId, x, y);
+            const animal = heap || objects?.carrying || palette?.opened ? null : animals.animalAt(mapId, x, y);
+            if (animal) {
+                engine.setSelection(null, null);
+                Object.assign(view, { building: null, plot: null });
+                objects?.select(null, mapId, { left, top, x, y, size });
+                drawPlace();
+                return meeting?.select(animal.id, { left, top, size });
+            }
             if (heap && !objects?.carrying) {
                 engine.setSelection(null, null);
                 Object.assign(view, { building: null, plot: null });
@@ -1516,7 +1573,7 @@ async function start() {
     Object.assign(view, { mapId: scene.startingMapId, x: me?.x ?? null, y: me?.y ?? null });
     drawMap();
     // What a test reads; the engine joins it once it runs
-    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts, music, stay, items, acts };
+    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts, music, stay, items, acts, animals };
 
     // The scene as built has a guest for player. A member takes their own
     // id, name and picture: the engine reads all three from `me` each time
@@ -1565,6 +1622,7 @@ async function start() {
     readyPalette();
     readyObjects();
     readyBag();
+    readyMeeting();
     changedFurniture.then((said) => {
         // Not over what the live server told since, which is newer
         if (live?.info) return;
@@ -1574,6 +1632,7 @@ async function start() {
         if (said?.paint) tellPaint(said.paint);
         if (said?.lying) items.lieAll(said.lying);
         if (said?.soil) items.growAll(said.soil);
+        animals.tellAnimals(said?.animals);
     });
     if (member) together();
 

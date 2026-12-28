@@ -68,6 +68,8 @@ const whole = (value) => Number.isInteger(value);
  *               did(deed)          somebody on the map, the player too, does something: { id, do, key, piece, to, got }
  *               done(userId, got)  and what came of what took them a while: { thing: how many }, or null when they left it
  *               tells(userId, text)   and reads that aloud, the player too
+ *               animals(change)    what the animals of a map do instead of what the time says: { map, now, acts, fed }
+ *               tended(deed)       somebody on the map did something with one, the player too: { id, animal, do, key, got, says }
  *               bag(mine)          what the player carries now, and has on: { bag, on }
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
@@ -290,6 +292,8 @@ export function goLive(session, { address, start, on = {} }) {
                 music: message.music && typeof message.music === "object" ? message.music : null,
                 // What lies about, what the member carries and has on. Null where nobody carries anything
                 items: message.items && typeof message.items === "object" ? message.items : null,
+                // What the animals do that the time does not say. Null where there are none
+                animals: message.animals && typeof message.animals === "object" ? message.animals : null,
             };
             on.welcome?.(info);
             break;
@@ -378,6 +382,12 @@ export function goLive(session, { address, start, on = {} }) {
         case "bag":
             on.bag?.(message);
             break;
+        case "animals":
+            if (typeof message.map === "string") on.animals?.(message);
+            break;
+        case "tended":
+            if (typeof message.id === "string" && typeof message.animal === "string") on.tended?.(message);
+            break;
         case "soil":
             on.soil?.(message);
             break;
@@ -407,6 +417,7 @@ export function goLive(session, { address, start, on = {} }) {
             changed();
             break;
         case "item":
+        case "animal":
         case "claim":
         case "free":
         case "build":
@@ -581,6 +592,8 @@ export function goLive(session, { address, start, on = {} }) {
         lasts: (k, seconds) => send({ t: "music", do: "length", k, seconds }),
         /** Picks something up, lays it down, puts it on or away, makes or uses it: { map, do, ... } as live.py takes it, a promise of { got } or of { error }. */
         item: (change) => question({ t: "item", ...change }),
+        /** Does something with an animal: { map, id, do }, a promise of { got } or of { error }. */
+        animal: (change) => question({ t: "animal", ...change }),
         rest,
         wake,
         stop() {

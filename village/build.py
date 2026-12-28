@@ -91,7 +91,7 @@ def _beside(name):
 
 scene, quarter, houses = _beside("scene"), _beside("quarter"), _beside("houses")
 forest, forest_pictures = _beside("forest"), _beside("forest_pictures")
-sayings, gui, items, sky = _beside("sayings"), _beside("gui"), _beside("items"), _beside("sky")
+sayings, gui, items, sky, animals = _beside("sayings"), _beside("gui"), _beside("items"), _beside("sky"), _beside("animals")
 
 ENGINE = "Valour/Client/Components/Windows/Villages/VillageWindowComponent.razor.js"
 MODULES = "Valour/Client/wwwroot/ts"
@@ -480,6 +480,16 @@ RULES = {
         r"(?P<sorted>    drawables\.sort\(\(a, b\) => a\.sort - b\.sort\);\n)",
         "    layThings(drawables, ctx, state.currentMapId, px, state.renderCameraX, state.renderCameraY,\n"
         "        state.viewportWidth, state.viewportHeight, player, map.mapKind !== \"Interior\");\n"
+        r"\g<sorted>", 1),
+    # The animals too are the page's (web/animals.js): among what stands, and
+    # over all of it while they fly
+    "the engine asks the page's script for the animals": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { layAnimals } from "../animals.js";\n', 1),
+    "the animals are drawn among the rest": (
+        r"(?P<sorted>    drawables\.sort\(\(a, b\) => a\.sort - b\.sort\);\n)",
+        "    layAnimals(drawables, ctx, state.currentMapId, px, state.renderCameraX, state.renderCameraY,\n"
+        "        state.viewportWidth, state.viewportHeight, player);\n"
         r"\g<sorted>", 1),
     # drawCharacter: over their token, and under their name. Their hand is of
     # the colour of their ring
@@ -1028,7 +1038,7 @@ def main():
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
                           ("paint.js", {"paintAreas", "paintFits"}), ("forest.js", {"drawFloor", "inThicket", "standing"}),
                           ("bases.js", {"basesAt", "basesOf", "blockedBy", "depthOf", "feetAt", "heldAt", "holdersOf", "pieceFits", "tileAt"}),
-                          ("items.js", {"drawWorn", "layThings", "leastZoom", "sizeOf"}),
+                          ("items.js", {"drawWorn", "layThings", "leastZoom", "sizeOf"}), ("animals.js", {"layAnimals"}),
                           ("stride.js", {"isFar", "stepFrom", "stepMs", "wayOfFinger", "wayOfKeys"})):
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
@@ -1237,6 +1247,8 @@ def main():
         built["houses"] = lodging
         # Nor what members carry (web/items.js)
         built["items"] = items.drawn(things)
+        # Nor the animals (web/animals.js)
+        built["animals"] = animals.drawn(note.get("animals") if art else None)
         files["scene.json"] = json.dumps(built, separators=(",", ":"))
 
         # What the live server holds members to (live.py). Where the engine
@@ -1299,6 +1311,19 @@ def main():
         lie = {place: sum(many for found, many in walk["items"]["found"].values() if found == place) for place in room}
         check(all(room[place] >= 5 * lie[place] for place in room), "there is ground for what lies about by itself",
               ", ".join(f"{lie[place]} on the {room[place]} tiles of the {place}" for place in room))
+        # The animals, each where it can live and go, by quarters of a tile
+        def shut(map_id, x, y):
+            rows, (left, top, wide, high) = walk["maps"][map_id]["quarters"], scene.FEET
+            under = [(int(4 * y) + top + dy, int(4 * x) + left + dx) for dx in range(wide) for dy in range(high)]
+            return any(not (0 <= row < len(rows) and 0 <= column < len(rows[0])) or rows[row][column] != "." for row, column in under)
+        tile = manifest["tileSize"]
+        wrong = animals.refused(built, shut, {item["key"] for item in items.KINDS}, note.get("animals", {}) if art else None,
+                                valours | forest_cells(note.get("forest") or {}) | {tuple(at) for at in (things or {}).values()},
+                                manifest["atlas"]["width"] // tile, manifest["atlas"]["height"] // tile)
+        check(not wrong, "every animal has its pictures, and a place to live that it can go about", "; ".join(wrong[:6]) or f"{len(animals.animals())} of {len(animals.FAUNA)} kinds")
+        without = [key for key in animals.FAUNA if not (HERE / "web" / f"fauna-{key}.js").is_file()]
+        check(not without, "every kind of them has its script", ", ".join(without))
+        walk["animals"] = animals.walk()
         files["walk.json"] = json.dumps(walk, separators=(",", ":"))
         # rooms.json: the Matrix room said on each map. Its maps are this
         # world's: a newer world with other ids must not open the wrong room

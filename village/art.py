@@ -35,6 +35,7 @@ lays them out in one atlas. What is added here:
     is the atlas pixel for pixel, and its note, which says where each is
   - and under those, what members pick up and carry (items.py), a tile each,
     of the two packs or drawn for the village (drawings.py)
+  - and last the animals (animals.py), frame by frame, of both packs
 
 The art dir it writes is what build.py takes as its third argument. Its
 library-atlas.png is what the village was built with before the forest: a
@@ -57,7 +58,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("build", HERE / "build.py")
 build = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(build)
-forest_pictures, items = build.forest_pictures, build.items
+forest_pictures, items, animals = build.forest_pictures, build.items, build.animals
 # Those of them drawn here: only the packing needs that file, so build.py does not read it
 _spec = importlib.util.spec_from_file_location("drawings", HERE / "drawings.py")
 drawings = importlib.util.module_from_spec(_spec)
@@ -255,7 +256,7 @@ def animate(manifest, png, exteriors):
     return noted, out.getvalue()
 
 
-def add_forest(png, exteriors):
+def add_forest(png, interiors, exteriors):
     """The atlas with the pictures of the forest under it. Returns where each
     is, in tiles (the first frame of one that moves), and the picture."""
     from PIL import Image
@@ -268,9 +269,9 @@ def add_forest(png, exteriors):
 
     def open_picture(source):
         if source not in opened:
-            path = exteriors / forest_pictures.path(source)
+            path = (interiors if source.startswith(forest_pictures.INNER) else exteriors) / forest_pictures.path(source)
             if not path.is_file():
-                raise Refused(f"Modern Exteriors has no {forest_pictures.path(source)}, which the forest is made of")
+                raise Refused(f"the packs have no {forest_pictures.path(source)}, which the forest is made of")
             opened[source] = Image.open(path).convert("RGBA")
         return opened[source]
 
@@ -343,6 +344,57 @@ def add_items(manifest, png, places, interiors, exteriors):
     if whole.crop((0, 0, whole.width, first)).tobytes() != before.crop((0, 0, whole.width, first)).tobytes():
         raise Refused("adding what one carries changed the atlas above it")
     print(f"  ok  {len(put)} pictures of what one carries under the forest, down to row {y + 1} of {down}")
+    out = io.BytesIO()
+    whole.save(out, "PNG", optimize=True)
+    return put, out.getvalue()
+
+
+def add_animals(manifest, png, places, things, interiors, exteriors):
+    """The atlas with the animals under what one carries. Returns where each of
+    their pictures is, in tiles, with the box of its pixels that hold anything
+    in one frame at least, and the picture."""
+    from PIL import Image
+    before = Image.open(io.BytesIO(png)).convert("RGBA")
+    whole, tile = before.copy(), animals.TILE
+    across, down = whole.width // tile, whole.height // tile
+    packs, opened = {"interiors": interiors, "exteriors": exteriors}, {}
+
+    def open_picture(pack, file):
+        if (pack, file) not in opened:
+            if not (packs[pack] / file).is_file():
+                raise Refused(f"the pack of the {pack} has no {file}, which is an animal")
+            opened[pack, file] = Image.open(packs[pack] / file).convert("RGBA")
+        return opened[pack, file]
+
+    taken = build.drawn_from(manifest) | build.forest_cells(places) | {tuple(at) for at in things.values()}
+    first = max(cy for _, cy in taken) + 2
+    # On shelves, the highest first, a free cell around each frame
+    x, y, shelf, put = 1, first, 0, {}
+    for name, one in sorted(animals.SHEETS.items(), key=lambda entry: (-entry[1]["high"], -entry[1]["wide"] * entry[1]["count"], entry[0])):
+        try:
+            frames = animals.frames(name, open_picture)
+        except ValueError as error:
+            raise Refused(str(error)) from None
+        boxes = [frame.getchannel("A").getbbox() for frame in frames]
+        if not any(boxes):
+            raise Refused(f"{name} has nothing on it")
+        wide, high = one["wide"] // tile, one["high"] // tile
+        if x + len(frames) * (wide + 1) > across:
+            x, y, shelf = 1, y + shelf + 1, 0
+        if x + len(frames) * (wide + 1) > across or y + high >= down:
+            raise Refused(f"the atlas has no place left for {name}")
+        for n, frame in enumerate(frames):
+            paste(whole, frame, (x + n * (wide + 1)) * tile, y * tile)
+        seen = [box for box in boxes if box]
+        put[name] = {"at": [x, y], "box": [min(b[0] for b in seen), min(b[1] for b in seen), max(b[2] for b in seen), max(b[3] for b in seen)]}
+        x, shelf = x + len(frames) * (wide + 1), max(shelf, high)
+    wrong = animals.art_refused(put, taken, across, down)
+    if wrong:
+        raise Refused(wrong[0])
+    rows = (0, 0, whole.width, (first - 1) * tile)
+    if whole.crop(rows).tobytes() != before.crop(rows).tobytes():
+        raise Refused("adding the animals changed the atlas above them")
+    print(f"  ok  {len(put)} pictures of the animals under them, down to row {y + shelf} of {down}")
     out = io.BytesIO()
     whole.save(out, "PNG", optimize=True)
     return put, out.getvalue()
@@ -430,10 +482,13 @@ def main():
         frames, png = animate(packed, png, exteriors)
 
         print("forest")
-        places, village = add_forest(png, exteriors)
+        places, village = add_forest(png, interiors, exteriors)
 
         print("things")
         things, village = add_items(packed, village, places, interiors, exteriors)
+
+        print("animals")
+        living, village = add_animals(packed, village, places, things, interiors, exteriors)
     except Refused as refused:
         print(f"\nNO art: {refused}", file=sys.stderr)
         sys.exit(1)
@@ -452,7 +507,7 @@ def main():
     (art / "library-atlas.json").write_text(json.dumps(note, indent=2) + "\n", encoding="utf-8")
     (art / "village-atlas.png").write_bytes(village)
     (art / "village-atlas.json").write_text(json.dumps(
-        {**note, "sha256": hashlib.sha256(village).hexdigest(), "forest": places, "items": things}, indent=1) + "\n", encoding="utf-8")
+        {**note, "sha256": hashlib.sha256(village).hexdigest(), "forest": places, "items": things, "animals": living}, indent=1) + "\n", encoding="utf-8")
     print(f"atlas of {len(village):,} bytes in {art}, {len(png):,} without the forest"
           + ("" if exact else ": packed from other sheets than Valour's, look at the village before serving it"))
 
