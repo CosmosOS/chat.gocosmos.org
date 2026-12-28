@@ -2557,7 +2557,14 @@ from before it was taken out.
   - Found on the way: whoever had just come into a house, and stood on its mat,
     was told of every piece "You cannot get to it from here" until they took a
     few steps. They walk up to it now (`web/objects.js`).
-  - Not tried: a real phone, a pad plugged in, and the games to their end.
+  - On chat.gocosmos.org, after the deploy: the 66 files served are byte for
+    byte those of a build here, and what members had built is as it was. The
+    chat site answered 502 to 3 of 79 requests, Matrix to none. In Chromium, at
+    a desk and as a phone, the page's own script asked for a cabinet, since a
+    guest is not offered one: a game of wasm4.org shows in it, **Quit** leaves
+    it, and the policy refuses nothing. The page opens in LibreWolf.
+  - Not tried: a member's page on the site, a real phone, a pad plugged in, and
+    the games to their end.
 - The packing module, with its types stripped, lays the atlas out exactly as
   the manifest in Valour's repository says: 257 definitions and 6 wall sets.
 - `build.py` refuses each of nineteen changed inputs (a rule that no longer
