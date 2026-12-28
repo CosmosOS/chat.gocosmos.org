@@ -20,6 +20,7 @@
  */
 import { BOUNCE_MS, bloom, bounce, drawOnMap, drawOnMember, dug, risen, soaked, untilEaten } from "./acts.js";
 import { isPlace } from "./bases.js";
+import { shoved } from "./wind.js";
 
 /** Where one has a thing on, in the order they are drawn, and what that is called. */
 export const SLOTS = { face: "Face", head: "Head", hand: "Hand" };
@@ -98,18 +99,31 @@ export function lieAll(maps) {
     for (const [map, entries] of Object.entries(maps ?? {})) lie({ map, put: entries });
 }
 
-/** What changed of it: { map, put, gone }. `who`: where whoever did it stands, [x, y]: it goes from their hand to there, or back. */
-export function lie({ map, put, gone } = {}, who = null, now = performance.now()) {
+/** Where a thing is seen at that moment: on its way when a storm blows it, quick at first, then slower. */
+function shown(heap, now) {
+    const part = heap.slide ? (now - heap.slide.since) / heap.slide.ms : 1;
+    if (part >= 1) return heap;
+    const left = (1 - Math.max(0, part)) ** 2, [x, y] = heap.slide.from;
+    return { ...heap, x: heap.x + (x - heap.x) * left, y: heap.y + (y - heap.y) * left };
+}
+
+/**
+ * What changed of it: { map, put, gone, ms }. `who`: where whoever did it
+ * stands, [x, y]: it goes from their hand to there, or back. `ms`: how long
+ * those that lay somewhere else slide to there.
+ */
+export function lie({ map, put, gone, ms } = {}, who = null, now = performance.now()) {
     if (typeof map !== "string") return;
     if (!lying.has(map)) lying.set(map, new Map());
     const there = lying.get(map), taken = ({ key, x, y }) => who && fly({ map, id: null, key, from: [x, y], to: who, ms: TAKE_MS }, now);
     for (const id of Array.isArray(gone) ? gone : []) {
-        if (there.has(id)) taken(there.get(id));
+        if (there.has(id)) taken(shown(there.get(id), now));
         there.delete(id);
     }
     for (const heap of (Array.isArray(put) ? put : []).map(read).filter(Boolean)) {
         const before = there.get(heap.id);
-        there.set(heap.id, heap);
+        const slides = before && ms > 0 && ms < 5000, seen = slides && shown(before, now);
+        there.set(heap.id, slides ? { ...heap, slide: { from: [seen.x, seen.y], since: now, ms } } : heap);
         if (!who) continue;
         if (before && before.many > heap.many) taken(heap);
         // On those that lie there already: they stay to be seen
@@ -120,10 +134,10 @@ export function lie({ map, put, gone } = {}, who = null, now = performance.now()
 /** The heap of that id on that map, or null. */
 export const heapOf = (map, id) => lying.get(map)?.get(id) ?? null;
 
-/** Those that lie on a map: what was thrown is one of them once it lands. */
+/** Those that lie on a map, where they are seen: what was thrown is one of them once it lands. */
 export function heapsOf(map, now = performance.now()) {
     const above = new Set(flights.filter((flight) => now < flight.since + flight.ms).map((flight) => flight.id));
-    return [...(lying.get(map)?.values() ?? [])].filter((heap) => !above.has(heap.id));
+    return [...(lying.get(map)?.values() ?? [])].filter((heap) => !above.has(heap.id)).map((heap) => shown(heap, now));
 }
 
 const away = (heap, x, y) => Math.abs(heap.x - x) + Math.abs(heap.y - y);
@@ -425,9 +439,10 @@ export function sayGained(words, wait = 0, over = false) {
 /**
  * The engine, at each drawing of what stands on a map: what lies there is
  * added to it, in its order, then what the player is told of it. `player` is
- * the engine's own: renderX and renderY, where they are drawn.
+ * the engine's own: renderX and renderY, where they are drawn. `outside`:
+ * whether the wind reaches them.
  */
-export function layThings(drawables, ctx, map, px, cameraX, cameraY, width, height, player) {
+export function layThings(drawables, ctx, map, px, cameraX, cameraY, width, height, player, outside = false) {
     const words = Math.max(9, Math.round(px * 0.26)), now = performance.now();
     const seen = (left, bottom) => !(left > width || left + px < 0 || bottom < 0 || bottom - px > height);
     // Flat on the ground, under all that stands
@@ -470,7 +485,7 @@ export function layThings(drawables, ctx, map, px, cameraX, cameraY, width, heig
     }
     drawOnMap(drawables, ctx, map, px, cameraX, cameraY, { draw: drawThing, sizeOf }, now);
     for (const heap of heapsOf(map, now)) {
-        const left = heap.x * px - cameraX, bottom = (heap.y + BOTTOM) * px - cameraY;
+        const left = heap.x * px - cameraX + (outside ? shoved(now, heap.x, heap.y) * px / grid : 0), bottom = (heap.y + BOTTOM) * px - cameraY;
         const landed = flights.find((flight) => flight.id === heap.id), up = landed ? landed.high * bounce(now - landed.since - landed.ms) * px : 0;
         if (!seen(left, bottom)) continue;
         drawables.push({

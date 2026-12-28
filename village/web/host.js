@@ -64,6 +64,7 @@ import * as items from "./items.js";
 import { makeBag } from "./bag.js";
 import { makeMinimap } from "./minimap.js";
 import { hasten } from "./stride.js";
+import { setClock } from "./sky.js";
 import { resolveVillagePreviewImages } from "./engine/VillageAtlasProtection.js";
 import * as voices from "./voices.js";
 import * as tileRules from "./engine/VillageTileRendering.js";
@@ -193,7 +194,11 @@ async function start() {
     // What members changed of the furniture. A member is told again when the
     // live server knows them; a guest only has this
     const changedFurniture = fetch(new URL("live?furniture", import.meta.url), { cache: "no-store" })
-        .then((answer) => (answer.ok ? answer.json() : null)).catch(() => null);
+        .then((answer) => {
+            // The hour of the village and its weather go by the server's clock (sky.js)
+            setClock(Date.parse(answer.headers.get("date")));
+            return answer.ok ? answer.json() : null;
+        }).catch(() => null);
     const response = await fetch(new URL("scene.json", import.meta.url), { cache: "no-cache" });
     if (!response.ok) throw new Error("The world did not load (" + response.status + ").");
     const scene = await response.json();

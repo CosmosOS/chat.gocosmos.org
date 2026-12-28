@@ -300,10 +300,12 @@ def spots(built, tileset, village, shut):
     """Where things lie about by themselves, in the world as built: place ->
     map id -> tiles as short rows, [x, y, how many...]. Never where a picture
     drawn after them would hide them, nor by a door, nor on a parcel. And
-    where they are buried: there, outdoors, where one can dig.
+    where they are buried: there, outdoors, where one can dig. Then where a
+    storm may leave them, map id -> tiles: outdoors, parcels included, and
+    before the doors, or what is laid there would never go.
     `built`: the scene. `village`: how wide and how high the commons are.
     `shut(map id, x, y)`: whether one cannot walk to the middle of that tile."""
-    found, soft = {place: {} for place in PLACES}, earth(built)
+    found, soft, outside = {place: {} for place in PLACES}, earth(built), {}
     for m in built["maps"]:
         outdoors, hidden, near = m["mapKind"] == "Outdoor", set(), by_doors(m)
         stands = [(d["definitionKey"], d["x"], d["y"], d["width"], d["height"]) for d in m["decorations"]]
@@ -316,29 +318,32 @@ def spots(built, tileset, village, shut):
             # In the middle of its ground, up from the bottom of it
             left, foot = x + (width - wide) / 2, y + height
             hidden |= {(tx, ty) for tx in range(int(left // 1), int(-(-(left + wide) // 1))) for ty in range(int(foot - high), int(foot))}
-        for plot in m["plots"]:
-            near |= {(plot["x"] + dx, plot["y"] + dy) for dx in range(plot["width"]) for dy in range(plot["height"])}
-        free = {(x, y) for x in range(m["width"]) for y in range(m["height"])
-                if (x, y) not in hidden and (x, y) not in near and not shut(m["id"], x, y)}
+        plots = {(plot["x"] + dx, plot["y"] + dy) for plot in m["plots"] for dx in range(plot["width"]) for dy in range(plot["height"])}
+        clear = {(x, y) for x in range(m["width"]) for y in range(m["height"]) if (x, y) not in hidden and not shut(m["id"], x, y)}
+        free = clear - near - plots
+        if outdoors:
+            outside[m["id"]] = in_rows(clear)
         commons = {(x, y) for x, y in free if x < village[0] and y < village[1]}
         there = {"village": commons, "forest": free - commons, "buried": free & soft[m["id"]]} if outdoors else {"rooms": free}
         for place, tiles in there.items():
             if tiles:
                 found[place][m["id"]] = in_rows(tiles)
-    return found
+    return found, outside
 
 
 def walk(built, tileset, village, shut, grounds):
     """The things as the live server wants them: what each is worn on, how many
     of each lie about by themselves, and where, and what one does with them.
+    `outside`: where a storm may leave them.
     `earth`: where the ground can be dug, and `paint` which of the `grounds`
     members paint can be. And `tall`: how large the pictures are of the pieces
     whose picture is larger than their ground, since a thing is not put behind
     one a member placed."""
     sizes = {item["key"]: (item["width"], item["height"], item["footprintWidth"], item["footprintHeight"]) for item in built["buildCatalog"]}
     long = {"fish.grilled": FEAST}
+    found, outside = spots(built, tileset, village, shut)
     return {"stack": STACK, "room": ROOM, "kinds": {item["key"]: item["slot"] for item in KINDS},
-            "found": {item["key"]: [item["found"], item["many"]] for item in KINDS if item["found"]}, "spots": spots(built, tileset, village, shut),
+            "found": {item["key"]: [item["found"], item["many"]] for item in KINDS if item["found"]}, "spots": found, "outside": outside,
             "uses": {item["key"]: item["use"][0] for item in KINDS if item["use"]},
             "deeds": {do: {"at": at and list(at), "held": held, "stay": stay} for do, (at, held, stay) in DEEDS.items()},
             "lasts": {item["key"]: long.get(item["key"], SMALL if item["use"][0] == "shrink" else FAST)

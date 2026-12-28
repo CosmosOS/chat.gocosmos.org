@@ -61,7 +61,8 @@ Then, in JSON, one object per message:
       do: add, id                    <-   {t: music, n} or {t: music, n, error}
       do: skip, k  /  do: drop, k         (now: {k, id, title, by, into, seconds} or null, next: [{k, id, title, by}],
     {t: music, do: length, k, seconds} ->  as in the welcome, where null stands for a village without music)
-    {t: item, n, map, do, ...}       ->   everyone: {t: lying, map, put: [[id, thing, how many, x, y]], gone: [id], by}
+    {t: item, n, map, do, ...}       ->   everyone: {t: lying, map, put: [[id, thing, how many, x, y]], gone: [id], by, ms}
+                                          ms: how long they slide there, blown by a storm
       do: take, id                   <-   {t: item, n} or {t: item, n, error}
       do: lay, key, many             <-   {t: bag, bag: {thing: how many}, on: {slot: thing}}
       do: lay, slot                       others on the map, when what they have on changed: {t: wears, id, on}
@@ -203,7 +204,9 @@ that lay there by themselves lie somewhere else ten minutes after they were
 picked up. A thing blocks nobody and is no furniture. Whoever is banned from
 the space picks up and lays down nothing. So that the ground stays clear, one
 member has forty heaps lying about at most, and a map three hundred. What lay
-where a house is built goes before its door. The bags, what everyone has on,
+where a house is built goes before its door. In a storm what lies outdoors
+slides with the wind, a gust at a time, until something is in its way: the
+weather is worked out from the time, as the pages do. The bags, what everyone has on,
 what lies about and what is in the ground are kept in one file (VILLAGE_ITEMS), written before
 anybody is told, so that a thing is never both in a bag and on the ground;
 its .log has who picked up, laid down and used what. A guest sees what lies about.
@@ -231,6 +234,7 @@ import collections
 import collections.abc
 import hashlib
 import http.client
+import itertools
 import json
 import os
 import pathlib
@@ -345,6 +349,14 @@ CAUGHT = 0.75               # how often a fish does not get away
 THROW, PASS = 6, 7          # how far a ball goes, and how far somebody may stand to have it thrown to them
 FLIGHT_SECONDS = 0.7        # how long it flies
 CATCH = 1.25                # how near where it lands one catches it
+GUST_SECONDS = 6            # between two gusts of a storm
+BLOWN = 0.45                # how many of the things outdoors one gust moves
+SLIDE = 0.5, 1.5            # how far, in tiles
+SLIDE_SECONDS = 1.4         # how long a thing slides
+SETTLED = 3                 # and how long one just laid down, or thrown, is left alone (seconds)
+# The weather, which web/sky.js works out from the time as `weather_of` does here
+SPELL_SECONDS, TURN_SECONDS, DAY_SPELLS, STORMS, RAINS = 15 * 60, 75, 96, 0.08, 0.17
+FAIR, RAIN, STORM = 0, 1, 2
 RUG, FLOOR, SURFACE = -10, 0, 5     # the depth of a piece: under all, standing, on a desk
 QUARTERS = 4                # a member and a piece stand by quarters of a tile
 FEET = 1                    # the feet of a member: two quarters by two, the first one from their place (scene.py)
@@ -355,6 +367,49 @@ USER_ID = re.compile(r"@[^\s:]+:[^\s]+")
 ROOM_ID = re.compile(r"![^\s:]{1,200}(?::[^\s]{1,200})?")
 
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+
+
+def chance(n, salt):
+    """A number from 0 to 1, always the same for the same two (web/sky.js)."""
+    every = 0xFFFFFFFF
+    h = (n * 0x9E3779B1 ^ (salt + 1) * 0x85EBCA77) & every
+    h = (h ^ h >> 15) * 0x2C1B3C6D & every
+    h = (h ^ h >> 12) * 0x297A2D39 & every
+    return (h ^ h >> 15) / 4294967296
+
+
+def weather_of(spell):
+    """The weather of a spell, by its number since 1970, as the pages have it:
+    it rains before a storm, and after it."""
+    def own(n):
+        drawn = chance(n, 1)
+        return STORM if drawn < STORMS else RAIN if drawn < STORMS + RAINS else FAIR
+    return RAIN if own(spell) == FAIR and STORM in (own(spell - 1), own(spell + 1)) else own(spell)
+
+
+def side_of(spell):
+    """Where the wind goes during a spell, 1 to the right, -1 to the left: it
+    does not turn while the bad weather lasts, and turns after each storm. The
+    first of a day is drawn."""
+    while weather_of(spell) != FAIR and weather_of(spell - 1) != FAIR:
+        spell -= 1
+    day = spell // DAY_SPELLS
+    side, stormy = -1 if chance(day, 2) < 0.5 else 1, False
+    for n in range(day * DAY_SPELLS, spell):
+        weather = weather_of(n)
+        stormy = stormy or weather == STORM
+        if weather == FAIR and stormy:
+            side, stormy = -side, False
+    return side
+
+
+def storm(now):
+    """Where a storm blows at that moment (seconds), or 0 when there is none,
+    or none yet: it takes a while to rise."""
+    spell = int(now // SPELL_SECONDS)
+    if weather_of(spell) != STORM or weather_of(spell - 1) != STORM and now % SPELL_SECONDS < TURN_SECONDS:
+        return 0
+    return side_of(spell)
 
 
 class Gone(Exception):
@@ -1315,7 +1370,7 @@ class Items:
         with open(path, encoding="utf-8") as f:
             said = json.load(f).get("items")
         self.on, self.path = bool(said and kept_in), kept_in
-        said = said or {**{name: {} for name in ("kinds", "found", "spots", "tall", "uses", "deeds", "lasts", "makes", "turns", "loot", "powers", "earth")},
+        said = said or {**{name: {} for name in ("kinds", "found", "spots", "tall", "uses", "deeds", "lasts", "makes", "turns", "loot", "powers", "earth", "outside")},
                         "stack": 0, "room": 0, "paint": [], "pond": [], "catch": None, "read": None}
         self.kinds, self.found, self.tall = said["kinds"], said["found"], said["tall"]
         self.stack, self.room = said["stack"], said["room"]
@@ -1325,10 +1380,12 @@ class Items:
         self.hats = [key for key, slot in self.kinds.items() if slot != "hand"]
         self.earth = {map_id: tiles_of(rows) or set() for map_id, rows in said["earth"].items()}
         self.earthy = frozenset(said["paint"])
+        self.outside = {map_id: tiles_of(rows) or set() for map_id, rows in said["outside"].items()}
         self.spots = {place: [(map_id, x, y) for map_id, rows in maps.items() for x, y in sorted(tiles_of(rows) or ())]
                       for place, maps in said["spots"].items()}
         self.heaps, self.bags, self.worn, self.due, self.plants, self.buried, self.next = {}, {}, {}, [], {}, {}, 1
         self.holes, self.feels = {}, {}
+        self.slid, self.slid_until = {}, 0.0        # what the last gust moved -> the places it went over, and until when it is seen to
         if self.on:
             self.load()
 
@@ -1408,6 +1465,13 @@ class Items:
                 return place
         return None
 
+    @staticmethod
+    def way(x, y, to_x, to_y):
+        """The places from there to there, by quarters, the first left out."""
+        many = int(QUARTERS * max(abs(to_x - x), abs(to_y - y)))
+        for n in range(1, many + 1):
+            yield tuple(round(QUARTERS * (start + (end - start) * n / many)) / QUARTERS for start, end in ((x, to_x), (y, to_y)))
+
     def around(self, f):
         """Before them, then the seven other ways."""
         ahead = self.ahead(f)
@@ -1454,7 +1518,9 @@ class Items:
             heap = heaps.get(heap_id) if isinstance(heap_id, str) else None
             if heap is None or heap.map != map_id:
                 return "gone", None
-            if abs(heap.x - x) + abs(heap.y - y) > REACH:
+            # One that slides is taken from where it is seen to be, on its way
+            over = self.slid.get(heap_id, []) if time.monotonic() < self.slid_until else []
+            if all(abs(at[0] - x) + abs(at[1] - y) > REACH for at in [(heap.x, heap.y), *over]):
                 return "far", None
             many = self.fits(bag, heap.key, heap.many)
             if not many:
@@ -1663,9 +1729,8 @@ class Items:
 
         def flies(to_x, to_y):
             """The last place on the way there before something is in it."""
-            many, last = int(QUARTERS * max(abs(to_x - x), abs(to_y - y))), (x, y)
-            for n in range(1, many + 1):
-                at = tuple(round(QUARTERS * (start + (end - start) * n / many)) / QUARTERS for start, end in ((x, to_x), (y, to_y)))
+            last = x, y
+            for at in self.way(x, y, to_x, to_y):
                 if not free(*at):
                     break
                 last = at
@@ -1770,6 +1835,37 @@ class Items:
                 done.setdefault(hole.map, ([], []))[1].append(hole_id)
         self.heaps, self.plants, self.holes = heaps, plants, holes
         return done
+
+    def blow(self, side, free, hidden):
+        """A gust of a storm: some of what lies outdoors slides that way, until
+        something is in it, and stays where it is seen and on no other thing.
+        What is stopped at once goes aslant, around what stops it.
+        `free(map id, x, y)` says whether one can stand there, `hidden` whether
+        what members built hides it. The ids of what moved, by map."""
+        moved, heaps, now = {}, dict(self.heaps), int(time.time())
+        self.slid, self.slid_until = {}, time.monotonic() + SLIDE_SECONDS + 1
+        # The foremost first: they make room for those behind them
+        for heap_id, heap in sorted(self.heaps.items(), key=lambda entry: -side * entry[1].x):
+            if heap.map not in self.outside or now - heap.at < SETTLED or random.random() >= BLOWN:
+                continue
+            others = [other for other_id, other in (*heaps.items(), *self.plants.items()) if other_id != heap_id and other.map == heap.map
+                      and abs(other.y - heap.y) < SLIDE[1] + 0.5]
+
+            def good(x, y):
+                # The tiles its middle is on
+                tiles = {(int(across), int(down)) for across in (x + 0.25, x + 0.74) for down in (y + 0.25, y + 0.74)}
+                return tiles <= self.outside[heap.map] and not hidden(heap.map, x, y) and not any(abs(other.x - x) < 0.5 and abs(other.y - y) < 0.5 for other in others)
+            far, aslant = random.uniform(*SLIDE), random.choice((-1, 1))
+            for down in (random.uniform(-0.25, 0.25), aslant, -aslant):
+                over = [(heap.x, heap.y), *itertools.takewhile(lambda at: free(heap.map, *at), self.way(heap.x, heap.y, heap.x + side * far, heap.y + down * far))]
+                end = next((n for n in range(len(over) - 1, 0, -1) if good(*over[n])), 0)
+                if end:
+                    heaps[heap_id] = heap._replace(x=over[end][0], y=over[end][1])
+                    self.slid[heap_id] = over[:end]
+                    moved.setdefault(heap.map, []).append(heap_id)
+                    break
+        self.heaps = heaps
+        return moved
 
     @staticmethod
     def within(there, map_id, x, y, w, h):
@@ -2750,6 +2846,21 @@ class Village:
 
     # --- what one carries ---
 
+    def hidden(self, map_id, x, y):
+        """Whether what members built or placed hides a thing that lies there."""
+        for house in self.furniture.standing(map_id):
+            size = self.houses.looks[house["look"]]
+            if overlap(x, y, 1, 1, house["x"], house["y"] + size["h"] - size["tall"], size["w"], size["tall"]):
+                return True
+        for piece_id in self.furniture.changes.get(map_id, {}):
+            piece = self.furniture.pieces[map_id].get(piece_id)
+            if piece:
+                size = self.furniture.catalog[piece.key]
+                wide, high = self.items.tall.get(piece.key, (size["w"], size["h"]))
+                if overlap(x, y, 1, 1, piece.x + (size["w"] - wide) / 2, piece.y + size["h"] - high, wide, high):
+                    return True
+        return False
+
     def good_spot(self):
         """What says whether a thing may lie on a tile by itself: one can walk
         there, and no piece a member placed since hides it."""
@@ -2760,20 +2871,7 @@ class Village:
                 return False
             if map_id not in reached:
                 reached[map_id] = self.furniture.reach(map_id, self.world[map_id][2])
-            if not reached[map_id].has(x, y):
-                return False
-            for house in self.furniture.standing(map_id):
-                size = self.houses.looks[house["look"]]
-                if overlap(x, y, 1, 1, house["x"], house["y"] + size["h"] - size["tall"], size["w"], size["tall"]):
-                    return False
-            for piece_id in self.furniture.changes.get(map_id, {}):
-                piece = self.furniture.pieces[map_id].get(piece_id)
-                if piece:
-                    size = self.furniture.catalog[piece.key]
-                    wide, high = self.items.tall.get(piece.key, (size["w"], size["h"]))
-                    if overlap(x, y, 1, 1, piece.x + (size["w"] - wide) / 2, piece.y + size["h"] - high, wide, high):
-                        return False
-            return True
+            return reached[map_id].has(x, y) and not self.hidden(map_id, x, y)
         return good
 
     def about_items(self, connection, message):
@@ -2936,15 +3034,15 @@ class Village:
                 if change and not await self.settle(change):
                     return
 
-    def tell_lying(self, map_id, heap_ids, by=None):
+    def tell_lying(self, map_id, heap_ids, by=None, ms=None):
         """Everyone is told what became of those, and whoever is there by whom
-        they were picked up or laid down."""
+        they were picked up or laid down. `ms`: how long they slide there."""
         if not heap_ids:
             return
         put = [self.items.entry(heap_id) for heap_id in heap_ids if heap_id in self.items.heaps]
         gone = [heap_id for heap_id in heap_ids if heap_id not in self.items.heaps]
         for other in list(self.members.values()):
-            other.send({"t": "lying", "map": map_id, "put": put, "gone": gone, **({"by": by} if by and other.map == map_id else {})})
+            other.send({"t": "lying", "map": map_id, "put": put, "gone": gone, **({"by": by} if by and other.map == map_id else {}), **({"ms": ms} if ms else {})})
 
     def tell_soil(self, map_id, ground_ids):
         """And of those flowers and those holes."""
@@ -2990,6 +3088,22 @@ class Village:
                 if self.items.buried != buried:
                     self.tell_buried()
             await asyncio.sleep(GROW_SECONDS)
+
+    async def blow(self):
+        """In a storm, what lies outdoors goes with the wind."""
+        while True:
+            await asyncio.sleep(GUST_SECONDS)
+            side = storm(time.time())
+            if side:
+                await self.gust(side)
+
+    async def gust(self, side):
+        async with self.carrying:
+            moved = self.items.blow(side, lambda *place: walkable(self.world, *place), self.hidden)
+            if moved:
+                await self.keep_items()
+            for map_id, heap_ids in moved.items():
+                self.tell_lying(map_id, heap_ids, ms=int(SLIDE_SECONDS * 1000))
 
     async def clear_ground(self, map_id, parcel_id):
         """What lay where a house was just built, or behind it, where nobody
@@ -3548,6 +3662,7 @@ async def main():
     watch = asyncio.ensure_future(village.watch())
     if village.items.on:
         village.own(asyncio.ensure_future(village.grow()))
+        village.own(asyncio.ensure_future(village.blow()))
     print(f"village live {village.id or '(no id)'}: {len(village.world)} maps, {len(village.rooms)} rooms, "
           f"speech {'on' if village.speech else 'off'}, "
           f"links {'on' if village.space.on else 'off'} ({len(village.links)} kept), "

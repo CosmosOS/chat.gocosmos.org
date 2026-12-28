@@ -59,6 +59,9 @@ in to, and members meet there.
   shapes without one (see [Artwork](#artwork)). The water of the fountain
   moves, the fires of the forest burn, and trees and bushes lean with the
   wind.
+- Day and night follow each other, and so do fair weather, rain and storms,
+  the same for everyone. At night lamps, fires and windows light the village;
+  a storm carries off what lies outdoors (see [The sky](#the-sky)).
 
 Not there, and not written: changing the size of the map, its parcels or
 Valour's buildings from the page, and any moderation of its own beyond
@@ -90,10 +93,11 @@ the only part replaced here.
 | `forest_plan.py` | Draws the plan. Run by hand, never by a build |
 | `sayings.py` | What the old tree, the mushroom and the backpacks answer, each fact with the page it was checked on: see [What one does with a piece](#what-one-does-with-a-piece) |
 | `items.py` | The things members pick up, carry, hold and wear, a line each, what one does with them, and where they lie about by themselves: see [What one carries](#what-one-carries) |
+| `sky.py` | What the wind moves of each picture, where its lamps are and its windows: see [The sky](#the-sky) |
 | `drawings.py` | Those of them drawn for this village, a letter a pixel. Read by `art.py` alone |
 | `games.py` | Lists the games of wasm4.org a cabinet may start, in `web/games.json`. Run by hand, never by a build: see [Arcade cabinets](#arcade-cabinets) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, `music.js` what plays in the club and its panel, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up. And thirteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, `music.js` what plays in the club and its panel, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up. `sky.js` is the hour of the village and its weather. And fourteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `weather.js`, the night, the rain and the lightning, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club, what members carry and what lies about. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -102,13 +106,13 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 91
-  places, by eighty-three rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 95
+  places, by eighty-seven rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
   any page. Thirty-six change what it does, twenty-six of them
-  for the quarters of a tile and six for walking, and forty-six add what it does not do: see
+  for the quarters of a tile and six for walking, and fifty add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
@@ -117,7 +121,8 @@ the only part replaced here.
   picture when there is none. The double beds stand on two rows there, not
   three (`GROUNDS`). When the atlas has the frames of a picture
   that moves, it says where they are (`frames`), and with an atlas it says
-  which pictures sway, and which of their rows (`sway`).
+  which pictures sway, and which of their rows (`sway`), which give light
+  (`lamps`) and where the windows of a house are (`panes`).
 
 Each rule states how many places it must change, and the build ends with a
 pass that refuses any path of Valour's site left in a script. When a newer
@@ -332,23 +337,22 @@ at again with each newer commit: once Valour changes them, ours go.
   than a slightly larger atlas. Only objects move so: the ground is painted
   once and kept.
 - **Trees and bushes lean with the wind.** Valour's plants stand still, and
-  LimeZu's packs hold no tree in the wind: a plant is one picture. Here it
-  is drawn from that picture in bands. Its foot stands (the trunk, the
-  planter) and the rows above move to the side, the top one the most and
-  each row under it less, by whole pixels of the picture: every row shown is
-  a row LimeZu drew, moved (`web/wind.js`; two rules: the engine asks that
-  script, and `drawDecoration` draws through it a picture the manifest says
-  sways). When nothing leans, the picture is drawn by the engine's own line.
-  Which pictures, and which of their rows, is a table of `build.py`
-  (`SWAYING`), read on the pictures as this commit cuts them: the trees and
-  the bushes of the commons, nine pictures. Not the flower beds, whose
-  flowers are a few pixels each, and no plant indoors. A large tree's top
-  goes two pixels of the picture at most, a small one's one. A bush in a box
-  moves by its top three rows only: under them the corners of the box
-  begin. The wind is worked out from the page's clock and the plant's tile:
-  a gust crosses the commons from the left in five seconds, a row of trees
-  leans one after another, and two members do not see the same gust. Nothing
-  is sent, and the atlas is as it was.
+  LimeZu's packs hold no tree in the wind: a plant is one picture. Here its
+  foot stands (the trunk, the planter) and the rows above move to the side the
+  wind goes to, the top one the most and each row under it less, by whole
+  pixels of the picture: every row shown is a row LimeZu drew, moved
+  (`web/wind.js`; two rules: the engine asks that script, and `drawDecoration`
+  draws through it a picture the manifest says sways). A picture is made once
+  for each way it leans, and kept. When nothing leans, the engine's own line
+  draws it. Which pictures, and which of their rows, is a table of `sky.py`
+  (`PLANTS`), read on the pictures as this commit cuts them, and for the
+  forest's in `forest_pictures.py`. On a fine day a large tree's top goes two
+  pixels of the picture, in a storm eight. A bush in a box moves by its top
+  rows only: under them the corners of the box begin. A gust crosses the
+  commons the way the wind goes in five seconds, a row of trees leans one after
+  another, and two members do not see the same gust. Nothing is sent.
+- **There is a sky.** It is always noon in Valour's village, and it never
+  rains. Four rules, and `web/weather.js`: see [The sky](#the-sky).
 - **There is no edge to see.** Valour's map ends on a plain colour. Here the
   engine asks `web/forest.js` what stands near the window, past the edge of
   the map as well (four rules). See [The forest](#the-forest).
@@ -783,6 +787,48 @@ know that the wood is planted again whole, whatever was changed, in
 the server holds on the new build. New pictures also mean a new art dir, on
 the server before the push.
 
+## The sky
+
+`web/sky.js` says what time it is in the village and what the weather does.
+Both are worked out from the time and from nothing else: nobody decides them,
+nothing is kept, and whoever looks, a guest too, has the same sky. The page
+goes by the server's clock, which it reads on the first answer it gets.
+
+- **A day lasts a hundred minutes**: 36 of full daylight, 20 of dusk, 27 of
+  night and 17 of dawn. With ours, whoever comes in the evening would never see
+  the village by day.
+- **The weather may change every quarter of an hour**: fair three times in
+  five, rain most of the rest, a storm one time in twelve, some seven a day.
+  It always rains before a storm and after it. It takes 75 seconds to turn, and
+  the ground some minutes to be wet and to dry.
+- **The wind has a side**, left or right, and all goes that way: trees, rain,
+  leaves, gusts. It does not turn while bad weather lasts, and turns after each
+  storm.
+
+**What one sees of it** (`web/weather.js`). The light is a small picture, in
+the artwork's own pixels, that multiplies what is drawn, as the lights of the
+club: what a lamp lights keeps its colours. Fires, lanterns, lamps, arcade
+cabinets and the windows of the houses give light, members' houses included.
+Most windows are lit in the evening and few late at night. The ground around
+each member, their name and their token stay readable in the dark. It rains on
+the ground, puddles stay on what is paved, and nothing of all this is drawn in
+a room, on the small map, nor while one builds: one sees what one builds.
+
+There is one flash of lightning at a time, seconds apart, since several in a
+second can harm someone with epilepsy, and none for whoever asked their system
+for less motion.
+
+**What a storm moves.** Furniture is its owner's and blocks the way: tents,
+signs, chairs and lamps are shaken, by a few pixels, and come back. What one can
+pick up goes for good (see [What one carries](#what-one-carries)). `live.py`
+works out the weather too, by the same rules: whoever changes them in `sky.js`
+changes them there.
+
+Which rows of a picture lean, where its lamps are and its windows is read on
+LimeZu's pictures and written in `sky.py`. A new house or a new lamp needs its
+line there, or stays dark. The build refuses a line that does not fit the
+picture.
+
 ## Furniture
 
 A member presses **Build**, under the name of the place. The panel has the
@@ -1080,6 +1126,13 @@ for something, or is worn: one that would only lie there is not in the list.
 - **What lay there by itself comes back**: ten minutes after it was picked up
   there is another, somewhere else in the same place (forest, commons or
   rooms). What a member laid down stays until it is picked up.
+- **A storm blows away what lies outdoors**, whoever laid it there and on
+  whose land. Every six seconds a gust takes some of it, half a tile to a tile
+  and a half the way the wind goes, around a trunk if it can, until something
+  stops it. It never ends where it would not be seen, on another thing nor
+  where nobody can walk, and one can pick it up on its way. What is in the
+  rooms stays, and so does what is planted. A guest has no connection, and sees
+  where it all is when they come.
 
 The live server decides of all of it, from where it knows the member to be: a
 tile and a half away at most, on their map. One member has forty heaps lying
@@ -1390,6 +1443,40 @@ With the commit `build.py` names, in the browser of the test harness
 map had a call, on LiveKit: what the entries say of a call, or of voice on, is
 from before it was taken out.
 
+- **The sky**, on 28 December 2026, on a build served on this machine, then in
+  the local copy of the stack.
+  - Under Node: 14 checks of `web/sky.js`, 23 of `web/wind.js`, 30 of
+    `web/weather.js` on canvases that write down what is drawn. Over 120 days,
+    quarter by quarter, the page and `live.py` work out the same weather and
+    the same wind; nothing jumps from one half second to the next; what is
+    drawn is at places that are numbers, at 1,500 hours, weathers and windows
+    drawn at random. `live.py` against made-up pages: 25 more checks. The build
+    refuses ten wrong lines of `sky.py`, a `weather.js` without what the engine
+    asks and a house drawn another way upstream, and says why. Seventy-four
+    copies with one rule taken out each fail them.
+  - Storms played one after the other on what members have on the site: 234
+    changes of the furniture and six houses. All of the 55 things outdoors move
+    in each, some twenty tiles for most, and none ends hidden, shut in, in a
+    room nor lost. A gust takes the server two milliseconds.
+  - With the real atlas, five rooms at night in a storm: the same pixel for
+    pixel as before the change. The small map is the same by day and in a
+    storm at night, and differs from that of before by its plants alone, which
+    stand still there now.
+  - The scene, and where one can walk, are what they were. The walk in
+    LibreWolf: 10,189 actions of 10,189.
+  - Lightning, filmed for nine seconds at twenty pictures a second: one flash a
+    second at most, anywhere on the picture.
+  - Signed in, in Chromium, with the server's clock set forward: the rain turns
+    into a storm and nothing slides before it is there; in half a minute 48 of
+    53 things went, all with the wind; a flower picked up, and laid down where
+    one comes in, was carried off. Found on the way: it was not, at first, as
+    nothing could end before a door and no gust went past it.
+  - In LibreWolf, without a window: nothing refused by the policy. In a window
+    of 1920 by 1080, without a graphics card: 60 pictures a second by day in
+    the commons, 40 at night and 33 in the rain; in the forest 56, 38 and 30.
+    It was 60 in both before.
+  - Not tried: two members in browsers side by side in a storm, a real phone, a
+    whole day of the village from end to end.
 - **The small map**, on 28 December 2026, on this commit's own page and live
   server, with a stand-in homeserver and made-up members:
   - Members went into the Town Hall, the Studio and a member's house, came

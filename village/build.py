@@ -91,7 +91,7 @@ def _beside(name):
 
 scene, quarter, houses = _beside("scene"), _beside("quarter"), _beside("houses")
 forest, forest_pictures = _beside("forest"), _beside("forest_pictures")
-sayings, gui, items = _beside("sayings"), _beside("gui"), _beside("items")
+sayings, gui, items, sky = _beside("sayings"), _beside("gui"), _beside("items"), _beside("sky")
 
 ENGINE = "Valour/Client/Components/Windows/Villages/VillageWindowComponent.razor.js"
 MODULES = "Valour/Client/wwwroot/ts"
@@ -143,11 +143,13 @@ RULES = {
         r" \|\| \(navigator\.maxTouchPoints \?\? 0\) > 0", "", 2),
     # loadTilesetsForScene: what the engine keeps of a manifest. Ours may say
     # which pictures have frames in the atlas (`frames`, written below from
-    # the art dir) and which sway (`sway`, from SWAYING). Valour's has
-    # neither: nothing of its village moves
+    # the art dir), which sway (`sway`, from SWAYING and sky.py), and which
+    # give light at night (`lamps`, `panes`). Valour's has none of them:
+    # nothing of its village moves, and it is always noon
     "a tileset keeps what its manifest says of pictures that move": (
         r"imageUrl: parsed\.image \?\? null,",
-        "imageUrl: parsed.image ?? null, frames: parsed.frames ?? null, sway: parsed.sway ?? null,", 1),
+        "imageUrl: parsed.image ?? null, frames: parsed.frames ?? null, sway: parsed.sway ?? null,\n"
+        "            lamps: parsed.lamps ?? null, panes: parsed.panes ?? null,", 1),
     # drawDecoration: an object is drawn from the rectangle of its
     # definition. One that has frames is drawn from the frame of the moment
     # instead: they lie in a row, `step` tiles apart, each shown `ms`
@@ -169,15 +171,45 @@ RULES = {
         r'\g<last>import { drawSwaying, wind } from "../wind.js";\n', 1),
     # drawDecoration: a picture the manifest says sways is drawn leaning, as
     # far as the wind pushes on its tile at this moment. When nothing leans,
-    # drawSwaying draws nothing and the line after it runs, as upstream
+    # drawSwaying draws nothing and the line after it runs, as upstream. No
+    # wind blows in a room, nor on a map the page has drawn whole
     "a plant that sways is drawn leaning with the wind": (
         r"(?P<still> +ctx\.drawImage\(sprite\.image, sprite\.sx, sprite\.sy, sprite\.sw, sprite\.sh,\n"
         r" +bounds\.x \* px - state\.renderCameraX, bounds\.y \* px - state\.renderCameraY,\n)",
         "        const sway = state.tilesets.get(map.tilesetKey)?.sway?.[item.definitionKey];\n"
         "        if (sway && drawSwaying(ctx, sprite, bounds.x * px - state.renderCameraX, bounds.y * px - state.renderCameraY,\n"
-        "            bounds.width * px, bounds.height * px, sway, wind(performance.now(), item.x, item.y),\n"
-        "            state.devicePixelRatio)) return;\n"
+        "            bounds.width * px, bounds.height * px, sway,\n"
+        "            state.currentMapId === map.id && map.mapKind !== \"Interior\" ? wind(performance.now(), item.x, item.y) : 0)) return;\n"
         r"\g<still>", 1),
+    # The sky is the page's too (web/weather.js): the hour, and the weather
+    "the engine asks the page's script for the weather": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { drawPanes, drawSky, drawWet } from "../weather.js";\n', 1),
+    # drawBuilding, and drawDecoration for the pieces one lives in: the
+    # windows are lit over the picture, in its place among what stands. On the
+    # map shown alone: the small one keeps its houses as by day
+    "the windows of a house are lit at night": (
+        r"(?P<house>        drawSpriteAtBase\(ctx, state, px, sprite, building\.x, building\.y, building\.height\);\n)",
+        r"\g<house>"
+        "        drawPanes(ctx, state.currentMapId === map.id ? state.tilesets.get(map.tilesetKey)?.panes?.[building.spriteKey] : null, building.id, sprite,\n"
+        "            x, (building.y + building.height - sprite.tilesHigh) * px - state.renderCameraY, px, state.renderCameraX, state.renderCameraY);\n", 1),
+    "so are those of a piece one lives in": (
+        r"(?P<drawn>            bounds\.x \* px - state\.renderCameraX, bounds\.y \* px - state\.renderCameraY,\n"
+        r"            bounds\.width \* px, bounds\.height \* px\);\n)(?P<done>        return;\n)",
+        r"\g<drawn>"
+        "        drawPanes(ctx, state.currentMapId === map.id ? state.tilesets.get(map.tilesetKey)?.panes?.[item.definitionKey] : null, item.id + item.x + item.y, sprite,\n"
+        "            bounds.x * px - state.renderCameraX, bounds.y * px - state.renderCameraY, px, state.renderCameraX, state.renderCameraY);\n"
+        r"\g<done>", 1),
+    # draw: what is wet goes over the ground and under whatever stands, and
+    # the light and the rain over all of it, under what is said. Neither in a
+    # room, nor while one builds
+    "it rains on the ground": (
+        r"(?P<world>    drawWorldSorted\(ctx, map, state, px\);\n)",
+        r"    drawWet(ctx, map, px, state.renderCameraX, state.renderCameraY, state.viewportWidth, state.viewportHeight, state.build.enabled, performance.now());\n"
+        r"\g<world>"
+        r"    drawSky(ctx, map, px, state.renderCameraX, state.renderCameraY, state.viewportWidth, state.viewportHeight,\n"
+        r"        [ensureLocalPlayerPosition(state, state.currentMapId), ...state.remotes.values()].filter(Boolean),\n"
+        r"        state.tilesets.get(map.tilesetKey)?.lamps, performance.now());\n", 1),
     # applyBuildResult: what was furnished, put on the map one stands on. In
     # Valour a page is told of its own map only. Here it is told of every map
     # (live.py), since it keeps them all: the change names the one it is of.
@@ -447,7 +479,7 @@ RULES = {
     "what lies about is drawn among the rest": (
         r"(?P<sorted>    drawables\.sort\(\(a, b\) => a\.sort - b\.sort\);\n)",
         "    layThings(drawables, ctx, state.currentMapId, px, state.renderCameraX, state.renderCameraY,\n"
-        "        state.viewportWidth, state.viewportHeight, player);\n"
+        "        state.viewportWidth, state.viewportHeight, player, map.mapKind !== \"Interior\");\n"
         r"\g<sorted>", 1),
     # drawCharacter: over their token, and under their name. Their hand is of
     # the colour of their ring
@@ -739,25 +771,8 @@ RULES = {
         "        ? basesOf(object).every((box) => isEditableBuildBounds(map, box.x, box.y, box.width, box.height))\n", 1),
 }
 # Plants that lean with the wind: picture -> (tiles wide, tiles high, top,
-# rows, reach). The last three are of the picture itself, in its own pixels
-# and counted from its top: the rows from `top`, the first that holds
-# anything, to `rows` lean, the top one by `reach` pixels at most; row `rows`
-# and what is under it stand (the trunk, the planter). They were read on
-# LimeZu's pictures as Valour's manifest cuts them at this commit: a picture
-# of another size is another picture, and the build stops. A bush in a box
-# leans from far above where it ends: the corners of the box begin at its
-# row 12, and no row may move that holds a part of them
-SWAYING = {
-    "trees.large-tree": (3, 4, 9, 41, 2),
-    "trees.large-tree.with-grass": (3, 4, 7, 39, 2),
-    "trees.large-tree-planter": (3, 5, 9, 41, 2),
-    "large-tree-planter.square": (3, 5, 9, 41, 2),
-    "small-tree.with-grass": (2, 3, 3, 30, 1.5),
-    "small-tree-planter.square": (2, 4, 4, 32, 1.5),
-    "garden.planter.white": (2, 2, 9, 14, 1.4),
-    "garden.planter.yellow": (2, 2, 9, 14, 1.4),
-    "garden.planter.pink": (2, 2, 9, 14, 1.4),
-}
+# rows, reach), as sky.py says and explains
+SWAYING = dict(sky.PLANTS)
 # Pieces that stand on less ground than Valour gives them: picture -> (tiles
 # wide, tiles high, rows of ground). Its double beds stood on all three rows of
 # their picture, and the first holds nothing but the top of the headboard, six
@@ -1008,7 +1023,7 @@ def main():
         check(not called, f"the engine has what the {whose} rule calls", ", ".join(called))
     files["engine/village.js"] = text
     # The names the rules above make the engine ask of the page's scripts
-    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("club.js", {"drawClubFloor", "drawClubLights"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
+    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("weather.js", {"drawPanes", "drawSky", "drawWet"}), ("club.js", {"drawClubFloor", "drawClubLights"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
                           ("bubbles.js", {"drawPictured"}), ("voices.js", {"drawSaid", "voiceAt"}), ("seats.js", {"drawSeated", "seatedAt"}),
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
                           ("paint.js", {"paintAreas", "paintFits"}), ("forest.js", {"drawFloor", "inThicket", "standing"}),
@@ -1079,6 +1094,10 @@ def main():
         check(not reason, f"{key} is the picture its swaying rows were read on", reason)
         if not reason:
             swaying[key] = {"top": said[2], "rows": said[3], "reach": said[4]}
+    # And what else a storm moves, what gives light at night, and the windows
+    wrong = sky.refused(manifest["definitions"])
+    check(not wrong, "what the sky moves and lights is of pictures of this manifest", "; ".join(wrong[:4])
+          or f"{len(sky.moved(manifest['definitions']))} moved, {len(sky.lamps(manifest['definitions']))} lamps, {len(sky.PANES)} with windows")
     # So are the seats, and what one does with the other pieces
     wrong = scene.uses_refused(scene.Tileset(manifest))
     check(not wrong, "the seats and what one does are of pieces of this manifest", "; ".join(wrong))
@@ -1136,7 +1155,8 @@ def main():
         if moving:
             manifest["frames"] = moving
         if swaying:
-            manifest["sway"] = swaying
+            manifest["sway"] = {**swaying, **sky.moved(manifest["definitions"])}
+        manifest["lamps"], manifest["panes"] = sky.lamps(manifest["definitions"]), sky.panes()
         encoded = envelope(png)
         back, error = decoded_by_engine(encoded, files["engine/VillageAtlasProtection.js"])
         check(back == png, "the engine's own decoder gives the picture back", error)
