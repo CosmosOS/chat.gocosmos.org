@@ -46,20 +46,28 @@ const FILES = { "m.image": "picture", "m.video": "video", "m.audio": "sound", "m
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * The picture a message carries, as { mxc, width, height, name, words }, or
- * null: another kind of message, or a picture sealed for an encrypted room.
+ * The picture a message carries, as { mxc, width, height, name, words, moves,
+ * film }, or null: another kind of message, or a picture sealed for an
+ * encrypted room.
  * Its size is what its sender says of it, null when that is not a size.
  * `words` is what they wrote with it: the `body`, unless that is its file's
- * name, which is all an older client puts there.
+ * name, which is all an older client puts there. `moves` for a GIF, and for
+ * another kind its sender says is animated. `film` for a GIF chosen in
+ * Discord's own list: the bridge hands over the silent video Discord made of
+ * it, and says so.
  */
 function picture(content, body) {
-    if (content.msgtype !== "m.image" || typeof content.url !== "string") return null;
+    const film = content.msgtype === "m.video" && content.info?.["fi.mau.gif"] === true;
+    if (!(film || content.msgtype === "m.image") || typeof content.url !== "string") return null;
+    const moves = film || content.info?.mimetype === "image/gif"
+        || content.info?.is_animated === true || content.info?.["org.matrix.msc4230.is_animated"] === true;
     const side = (value) => (Number.isInteger(value) && value > 0 && value <= 100000 ? value : null);
     const width = side(content.info?.w), height = side(content.info?.h);
     const named = typeof content.filename === "string" && content.filename !== content.body;
     return {
         mxc: content.url, width: height && width, height: width && height,
         name: oneLine(named ? content.filename : body, LINE_LENGTH), words: named ? oneLine(body, LINE_LENGTH) : "",
+        moves, film,
     };
 }
 
@@ -69,7 +77,8 @@ function picture(content, body) {
  * kind of event, an edit, a message taken back. `links` are those of all
  * that was written, `text` may be the start of it only (`pieces` of links.js
  * takes both). With a picture, `text` is what stands for it in words, and
- * `links` are those of `picture.words`.
+ * `links` are those of `picture.words`, or of `text` for a film without any:
+ * its body is the page it was found on.
  */
 export function line(event) {
     if (!isObject(event) || event.type !== "m.room.message") return null;
@@ -93,7 +102,7 @@ export function line(event) {
     const image = picture(content, body);
     return {
         id: event.event_id, sender: event.sender, text, at: Number.isFinite(at) ? at : 0, emote: kind === "m.emote",
-        links: links(oneLine(image ? (image.words && body) : words, Infinity)), picture: image,
+        links: links(oneLine(image && (image.words || !image.film) ? (image.words && body) : words, Infinity)), picture: image,
     };
 }
 

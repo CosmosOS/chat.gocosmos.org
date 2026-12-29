@@ -7,8 +7,11 @@
  * written along under it. When it does not, the words are drawn, as upstream.
  *
  * The page hands over the image its log shows, once it has come: nothing is
- * asked of the network here. One that moves shows its first picture, which
- * is what a canvas draws of it.
+ * asked of the network here. A canvas only ever draws the first picture of a
+ * GIF. So for one that moves the page hands over what shows it behind the
+ * canvas (host.js, `behind`). It is told here where, each time the bubble is
+ * drawn, and the canvas is cut open there: what is drawn after the bubble goes
+ * over the GIF, as over any other.
  *
  * Nothing here touches the page. So this file also runs under Node, where it
  * is tested.
@@ -35,7 +38,11 @@ const KEPT_MS = 60000;
 
 const pictures = new Map();     // message id -> { who, image, words, at }, the last sent last
 
-/** Has the bubble of a message show `image`, which is loaded, with `words` under it. */
+/**
+ * Has the bubble of a message show `image`, which is loaded, with `words`
+ * under it. One with a `place` of its own is not drawn but told where it goes,
+ * and shows through the canvas.
+ */
 export function keepPicture(id, who, image, words = "", now = performance.now()) {
     for (const [other, { at }] of pictures) {
         if (now - at > KEPT_MS) {
@@ -119,14 +126,21 @@ export function drawPictured(ctx, id, px, center, bottom, alpha, tail, wrap) {
         ctx.fillText(lines[i], center, top + edge * 2 + height + i * line);
     }
 
-    // The engine draws its pixels sharp. A photograph made small so is noise
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
     ctx.beginPath();
     ctx.roundRect(center - width / 2, top + edge, width, height, size * 0.3);
-    ctx.clip();
-    ctx.drawImage(image, (image.naturalWidth - sw) / 2, (image.naturalHeight - sh) / 2, sw, sh,
-        center - width / 2, top + edge, width, height);
+    if (image.place) {
+        image.place(center - width / 2, top + edge, width, height);
+        // Of a bubble that fades, the canvas is only half open
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.fill();
+    } else {
+        // The engine draws its pixels sharp. A photograph made small so is noise
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.clip();
+        ctx.drawImage(image, (image.naturalWidth - sw) / 2, (image.naturalHeight - sh) / 2, sw, sh,
+            center - width / 2, top + edge, width, height);
+    }
     ctx.restore();
     return boxHeight;
 }

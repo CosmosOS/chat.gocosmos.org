@@ -66,6 +66,25 @@ html, body {
     outline: none;
 }
 
+/* What moves in a bubble, behind the canvas, which is cut open there. Where,
+   and how large: host.js, at each frame. Its ground is the bubble's, and goes
+   a little past it: the opening may end between two pixels */
+.village-moving {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    isolation: isolate;
+}
+
+.village-moving > * {
+    position: absolute;
+    top: 0;
+    left: 0;
+    object-fit: cover;
+    background: #10121a;
+    box-shadow: 0 0 0 2px #10121a;
+}
+
 .village-sr-only {
     position: absolute;
     width: 1px;
@@ -1407,7 +1426,7 @@ button.village-bag-place[aria-pressed="true"] {
     cursor: zoom-in;
 }
 
-.village-chat-picture img {
+.village-chat-picture :is(img, video) {
     display: block;
     min-width: 24px;
     max-width: 100%;
@@ -1417,7 +1436,7 @@ button.village-bag-place[aria-pressed="true"] {
     font-size: 0;
 }
 
-.village-chat-picture:hover img {
+.village-chat-picture:hover :is(img, video) {
     filter: brightness(1.12);
 }
 
@@ -1619,7 +1638,7 @@ button.village-bag-place[aria-pressed="true"] {
     background: rgba(12, 14, 17, 0.82);
 }
 
-.village-picture img {
+.village-picture :is(img, video) {
     display: block;
     max-width: 94vw;
     max-height: 82vh;
@@ -2063,7 +2082,7 @@ button.village-bag-place[aria-pressed="true"] {
         max-height: none;
     }
 
-    .village-chat-picture img {
+    .village-chat-picture :is(img, video) {
         width: auto;
         max-height: 54px;
     }

@@ -50,9 +50,12 @@ const PICTURE_MS = 15000;
 const PICTURE_BYTES = 1 << 20;  // a thumbnail of 96 pixels is a few thousand
 /** The kinds of picture drawn here, and sent from here. */
 export const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+/** And the kind a GIF chosen in Discord comes as (rooms.js, `film`). */
+const FILM_TYPES = ["video/mp4"];
 const PICTURE_SIZE = 96;        // a size every Synapse has ready, cropped square
 const ORIGINAL_MS = 60000;      // a picture as it was sent
 const ORIGINAL_BYTES = 32 << 20;
+const MOVING_BYTES = 10 << 20;  // one that moves in the log is fetched whole: what Discord takes from anyone
 const UPLOAD_MS = 300000;       // 20 MB at half a megabit a second
 const SIGN_IN_MS = 30000;
 const DEVICE = "Cosmos village";    // what the account's list of sessions calls it
@@ -225,16 +228,16 @@ function ask(session, address, options) {
 /**
  * A picture of the homeserver's, as an address of this page for an image to
  * load, or null: for no address, an answer that is not one of the kinds
- * drawn here, or one of more than `most` bytes. Never fails.
+ * `types` has, or one of more than `most` bytes. Never fails.
  */
-async function load(session, address, timeout, most) {
+async function load(session, address, timeout, most, types = PICTURE_TYPES) {
     if (!address) return null;
     try {
         const response = await ask(session, address, { signal: AbortSignal.timeout(timeout) });
         if (!response.ok || Number(response.headers.get("Content-Length")) > most) return null;
         const blob = await response.blob();
         const type = blob.type.split(";")[0].trim().toLowerCase();
-        if (!PICTURE_TYPES.includes(type) || blob.size === 0 || blob.size > most) return null;
+        if (!types.includes(type) || blob.size === 0 || blob.size > most) return null;
         return URL.createObjectURL(blob);
     } catch {
         return null;
@@ -246,12 +249,14 @@ const picture = (session, mxc, timeout) => load(session, thumbnail(session.homes
 
 /**
  * A picture sent in a room, small (a size every Synapse has ready, whole) or
- * as it was sent: the address of a copy this page holds, or null. Whoever
- * asked lets it go with URL.revokeObjectURL. Never fails.
+ * as it was sent: the address of a copy this page holds, or null. The small
+ * one of a GIF is still: `moving` asks for the GIF itself, to show small, and
+ * gives null for a heavy one. `film` is for one that is a video. Whoever asked
+ * lets it go with URL.revokeObjectURL. Never fails.
  */
-export function sentPicture(session, mxc, { whole = false } = {}) {
-    return whole
-        ? load(session, original(session.homeserver, mxc), ORIGINAL_MS, ORIGINAL_BYTES)
+export function sentPicture(session, mxc, { whole = false, moving = false, film = false } = {}) {
+    return whole || moving
+        ? load(session, original(session.homeserver, mxc), ORIGINAL_MS, whole ? ORIGINAL_BYTES : MOVING_BYTES, film ? FILM_TYPES : PICTURE_TYPES)
         : load(session, thumbnail(session.homeserver, mxc, { width: 320, height: 240, method: "scale" }), PICTURE_MS, PICTURE_BYTES);
 }
 

@@ -16,6 +16,9 @@
          class, to keep the player clear of it: both stay children of this
          element -->
     <div class="village-window">
+        <!-- Of the pictures above the heads, those that move: a canvas cannot
+             draw them. It is cut open over them (bubbles.js) -->
+        <div id="village-moving" class="village-moving" aria-hidden="true"></div>
         <canvas id="village-canvas" class="village-canvas" tabindex="0" role="application"
                 aria-label="Interactive village map" aria-describedby="village-instructions"
                 aria-keyshortcuts="W A S D ArrowUp ArrowDown ArrowLeft ArrowRight"></canvas>

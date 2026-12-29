@@ -17,7 +17,8 @@
 	# read nothing of this page: YouTube's player without cookies, once a
 	# member presses play, and wasm4.org's, once one plays at an arcade
 	# cabinet, whose games it shows by their pictures there. The sound that
-	# keeps it awake on a phone is one it makes itself (stay.js)
+	# keeps it awake on a phone is one it makes itself (stay.js), and a GIF
+	# that comes as a video plays from the page's own copy (host.js)
 	@world not path /village/login.html
 	header @world Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://wasm4.org/carts/; font-src 'self'; media-src blob:; manifest-src 'self'; connect-src 'self' {$VILLAGE_HOMESERVER:https://matrix.gocosmos.org}; frame-src https://www.youtube-nocookie.com https://wasm4.org; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 

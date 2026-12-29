@@ -392,9 +392,12 @@ at again with each newer commit: once Valour changes them, ours go.
   240 by 132, so that a phone shows more than a stamp and a member who looks
   from near still sees the map. Of several from one person the last is that
   large, and those before it half as large, above it. A strip is cut from
-  its middle, a small picture is not blown up, and one that moves shows its
-  first image. The bubble comes once the picture has, stays as long as any,
-  and holds the words that name the picture when the homeserver does not
+  its middle, and a small picture is not blown up. A canvas draws the first
+  image of a GIF and no other, so one that moves is an image of the page,
+  behind the canvas (`village-moving`), which is cut open over it where the
+  bubble has room for it, at each frame. What is drawn after, a neighbour's
+  words, stays over it. The bubble comes once the picture has, stays as long as
+  any, and holds the words that name the picture when the homeserver does not
   hand it out.
 
 ## Who the player is
@@ -677,9 +680,20 @@ homeserver's, asked for once its line shows. Both are asked for with the
 member's token, which an image of a page cannot carry: the page fetches them
 and draws its own copy, let go with the line. Only PNG, JPEG, GIF and WebP
 are drawn, up to 32 MB. One the homeserver does not hand out, or of an
-encrypted room, is named. The small one is what shows above the head of
+encrypted room, is named. What the line shows is what shows above the head of
 whoever sent it as well: nothing more is asked for. Aloud, a picture stays the
 words that name it.
+
+A GIF moves in its line and above the head. The homeserver's thumbnail of one
+is still: it shows first, and the GIF itself takes its place once it has come.
+One of more than 10 MB, the most Discord takes from anyone, stays still there
+and moves once clicked. What a message says is animated (`is_animated`) is
+treated as a GIF. A GIF chosen in Discord's own list is no GIF by the time it
+is here: the bridge hands over the silent video Discord made of it, and marks
+it (`fi.mau.gif`). It plays in its line as a GIF would, over and over. Any
+other video is still named, not shown. LibreWolf, and Firefox where one asks
+it to, plays no video on a page nobody has touched: those wait for the first
+key or click.
 
 A picture pasted on the page (`web/clipboard.js`), from the map or in the
 line's box, waits above that box with its name and a cross to take it off.
@@ -2556,7 +2570,31 @@ from before it was taken out.
     key press moves the guest.
   - Not tried: what a member's page there draws above a head, and a real
     phone.
-- **Pictures pasted**, the same day, in the local copy of the stack.
+- **Pictures that move**, on 29 December 2026, in the local copy of the stack.
+  - What `rooms.js` says of one, what `account.js` asks for it and where
+    `bubbles.js` puts it, under Node: 83 checks and 54. Each of 38 and 43
+    copies with one rule taken out fails them.
+  - In Chromium, as a member: a GIF, one with a clear ground, an animated
+    WebP and a GIF of Discord's list, sent from outside, move in the line and
+    above the ghost of who sent them, or the member who stands there, a PNG
+    does not. Over 141 frames of a walk with one's own above one's head, it
+    never leaves the opening of the canvas. It fills it too at a zoom of 200 %
+    and on a page as large as a phone's. What a neighbour answers goes over
+    the GIF, and of two GIFs that meet one is over the other as their bubbles
+    are.
+    Large, they move too, and nothing is asked for again. A GIF of 16 MB is
+    still in its line and moves large. A video nobody has, and a web page
+    called one, are the link they were before. When one leaves the map, what
+    the page held of them is let go. 60 pictures a second with two of 4 MB on
+    the screen, as with none.
+  - At 2 megabits a second a GIF of 4 MB comes after its bubble is gone, which
+    showed it still.
+  - In LibreWolf 162, as a member: a GIF moves on a page nobody has touched. A
+    GIF of Discord's list does after the first key, one that came before
+    included. The policy refuses nothing.
+  - Not tried: a real phone, and a GIF that crossed the real bridge.
+- **Pictures pasted**, the same day as those above the heads, in the local copy
+  of the stack.
   - `clipboard.js`, what `account.js` asks to hand a picture over and the
     message `rooms.js` writes, under Node: 58 checks (words beside a picture,
     other kinds of files, names, a picture too large, a redirect, each

@@ -720,41 +720,129 @@ async function start() {
         }
     });
 
+    /** What shows a picture: an image, or for a film what plays it, without a sound, over and over. */
+    function frameOf({ name, film }) {
+        const image = document.createElement(film ? "video" : "img");
+        if (film) {
+            image.muted = image.autoplay = image.loop = image.playsInline = true;
+            image.preload = "auto";
+            image.setAttribute("aria-label", name || "Picture");
+        } else image.alt = name || "Picture";
+        return image;
+    }
+
+    /** Puts there what is at an address: a promise of whether it can be drawn. */
+    function put(image, address) {
+        image.src = address;
+        if (image.decode) return image.decode().then(() => true, () => false);
+        return new Promise((done) => {
+            image.addEventListener("loadeddata", () => done(true), { once: true });
+            image.addEventListener("error", () => done(false), { once: true });
+        });
+    }
+
+    // A browser may play no video by itself, silent or not, on a page nobody
+    // has touched, as LibreWolf does: those that came before the first key or
+    // click play from there on. The ones after it need nothing
+    const TOUCHES = ["keydown", "pointerup", "click"];
+    function playFilms() {
+        if (navigator.userActivation?.hasBeenActive === false) return;
+        for (const name of TOUCHES) removeEventListener(name, playFilms, true);
+        for (const film of document.querySelectorAll(".village-chat-picture video, .village-moving video")) {
+            if (film.paused) film.play().catch(() => {});
+        }
+    }
+    for (const name of TOUCHES) addEventListener(name, playFilms, true);
+
     function addPicture(item, said) {
-        const { mxc, width, height, name } = said.picture;
+        const { mxc, width, height, name, moves, film } = said.picture;
         const [w, h] = width ? [width, height] : PICTURE_UNSAID;
         const scale = Math.min(1, PICTURE_BOX[0] / w, PICTURE_BOX[1] / h);
         const button = document.createElement("button");
-        const image = document.createElement("img");
+        const image = frameOf(said.picture);
+        let whole = false;      // the line has the picture as it was sent, not a small one of it
         button.type = "button";
         button.className = "village-chat-picture";
         button.title = name;
-        image.alt = name || "Picture";
         // Its place is kept before it comes: the lines do not move when it does
         image.width = Math.max(1, Math.round(w * scale));
         image.height = Math.max(1, Math.round(h * scale));
         button.append(image);
-        button.addEventListener("click", () => openPicture(said.picture, pictures.get(item)));
+        button.addEventListener("click", () => openPicture(said.picture, pictures.get(item), whole));
         item.append(button);
         async function ask() {
             seen.unobserve(item);
-            const address = await sentPicture(session, mxc);
+            // No homeserver makes a small one of a film
+            const address = await sentPicture(session, mxc, { moving: film, film });
             if (!item.isConnected) {
                 if (address) URL.revokeObjectURL(address);
                 return null;
             }
             // One the homeserver does not hand out is named, as a file is
             if (!address) {
-                button.replaceWith(said.picture.words ? " [picture]" : said.text);
+                button.replaceWith(said.picture.words ? " [picture]" : wordsOf(said.text, said.links));
                 return null;
             }
             pictures.set(item, address);
+            whole = film;
+            return await put(image, address) ? { image, whole: moves && !film && bringWhole() } : null;
+        }
+        // The small one of a GIF is still. The GIF takes its place once it
+        // has come, unless it is a heavy one, and tells whether it did
+        async function bringWhole() {
+            const address = await sentPicture(session, mxc, { moving: true });
+            // Read before it is shown: the line does not blink
+            const ready = address && await put(new Image(), address);
+            if (!ready || !item.isConnected) {
+                if (address) URL.revokeObjectURL(address);
+                return false;
+            }
+            URL.revokeObjectURL(pictures.get(item));
+            pictures.set(item, address);
+            whole = true;
             image.src = address;
-            return image.decode().then(() => image, () => null);
+            return true;
         }
         let asked = null;
         waiting.set(item, () => asked ??= ask());
         seen.observe(item);
+    }
+
+    let placed = { now: null, count: 0 };   // of those shown in bubbles: the last frame's time, how many were put in it before the last
+
+    /**
+     * What shows in a bubble a picture that moves (`place` of bubbles.js), or
+     * null. A canvas draws the first picture of a GIF, whatever the page shows
+     * of it. So this one is of the page, behind the canvas: put where the
+     * bubble has room for it each time that is drawn, and taken off when it no
+     * longer is.
+     */
+    async function behind(picture, address) {
+        const image = frameOf(picture);
+        image.decoding = "sync";
+        if (!address || !await put(image, address)) return null;
+        let drawn = false;
+        function follow() {
+            if (!drawn) return image.remove();
+            drawn = false;
+            requestAnimationFrame(follow);
+        }
+        return {
+            naturalWidth: image.naturalWidth || image.videoWidth, naturalHeight: image.naturalHeight || image.videoHeight,
+            place(left, top, width, height) {
+                drawn = true;
+                // Two that meet are one over the other as their bubbles are:
+                // the clock stands still while a frame is drawn
+                const now = document.timeline.currentTime;
+                placed = { now, count: placed.now === now ? placed.count + 1 : 0 };
+                Object.assign(image.style, {
+                    transform: `translate(${left}px, ${top}px)`, width: `${width}px`, height: `${height}px`, zIndex: placed.count,
+                });
+                if (image.isConnected) return;
+                $("village-moving").append(image);
+                requestAnimationFrame(follow);
+            },
+        };
     }
 
     /**
@@ -762,10 +850,15 @@ async function start() {
      * same the log shows, or the words that name it when it does not.
      */
     async function showPicture(item, said, from) {
-        const image = await waiting.get(item)();
+        const { film, words } = said.picture;
+        const moving = () => behind(said.picture, pictures.get(item));
+        const keep = (image) => image && room === from && keepPicture(said.id, said.sender, image, bubble(words));
+        const came = await waiting.get(item)();
+        keep(came && (film ? await moving() : came.image));
         if (room !== from) return;
-        if (image) keepPicture(said.id, said.sender, image, bubble(said.picture.words));
         engine.pushBubble(said.sender, bubble(said.text), said.id);
+        // Until a GIF has come whole, its bubble has the small one
+        if (await came?.whole) keep(await moving());
     }
 
     function dropLine(item) {
@@ -866,30 +959,37 @@ async function start() {
     }
 
     const large = { box: $("village-picture"), image: $("village-picture-image"), name: $("village-picture-name"), note: $("village-picture-note") };
-    let opened = null;      // the picture shown large: { address } once it came whole
+    let opened = null;      // the picture shown large: { address, film }, its address once it came whole, what plays it when it is a film
 
-    /** A picture as it was sent, over the page. `small` stands for it until it comes. */
-    async function openPicture({ mxc, width, height, name }, small) {
+    /** A picture as it was sent, over the page. `small` stands for it until it comes, or is it already when `whole`. */
+    async function openPicture(picture, small, whole) {
         if (opened) return;
-        const mine = opened = { address: null };
-        large.image.alt = name || "Picture";
+        const { mxc, width, height, name, film } = picture;
+        const mine = opened = { address: null, film: film ? frameOf(picture) : null };
+        const image = mine.film ?? large.image;
+        large.image.hidden = film;
+        if (film) large.image.after(image);
+        else image.alt = name || "Picture";
         large.name.textContent = name;
-        large.note.textContent = "Loading…";
+        large.note.textContent = whole ? "" : "Loading…";
         if (width) {
             const scale = Math.min(1, innerWidth * 0.94 / width, innerHeight * 0.82 / height);
-            large.image.width = Math.max(1, Math.round(width * scale));
-            large.image.height = Math.max(1, Math.round(height * scale));
+            image.width = Math.max(1, Math.round(width * scale));
+            image.height = Math.max(1, Math.round(height * scale));
         }
-        if (small) large.image.src = small;
+        if (small) image.src = small;
         large.box.showModal();
-        const address = await sentPicture(session, mxc, { whole: true });
+        if (whole) return;
+        const address = await sentPicture(session, mxc, { whole: true, film });
         if (opened !== mine) return address && URL.revokeObjectURL(address);
         large.note.textContent = address ? "" : "The whole picture did not come.";
-        if (address) large.image.src = mine.address = address;
+        if (address) image.src = mine.address = address;
     }
 
     large.box.addEventListener("close", () => {
         if (opened?.address) URL.revokeObjectURL(opened.address);
+        opened?.film?.remove();
+        large.image.hidden = false;
         opened = null;
         for (const name of ["src", "width", "height"]) large.image.removeAttribute(name);
     });
