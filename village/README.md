@@ -94,6 +94,7 @@ the only part replaced here.
 | `sayings.py` | What the old tree, the mushroom and the backpacks answer, each fact with the page it was checked on: see [What one does with a piece](#what-one-does-with-a-piece) |
 | `items.py` | The things members pick up, carry, hold and wear, a line each, what one does with them, and where they lie about by themselves: see [What one carries](#what-one-carries) |
 | `sky.py` | What the wind moves of each picture, where its lamps are and its windows: see [The sky](#the-sky) |
+| `animals.py`, `fauna/` | The animals: their pictures, where each lives, what it needs and what one does with it, a file for each kind. See [The animals](#the-animals) |
 | `drawings.py` | Those of them drawn for this village, a letter a pixel. Read by `art.py` alone |
 | `games.py` | Lists the games of wasm4.org a cabinet may start, in `web/games.json`. Run by hand, never by a build: see [Arcade cabinets](#arcade-cabinets) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
@@ -828,6 +829,35 @@ Which rows of a picture lean, where its lamps are and its windows is read on
 LimeZu's pictures and written in `sky.py`. A new house or a new lamp needs its
 line there, or stays dark. The build refuses a line that does not fit the
 picture.
+
+## The animals
+
+What there are is in `fauna/`, one file for each kind, plain data that
+`animals.py` explains field by field and that the build checks: a picture for
+all it does, a place to live that is no parcel, and nothing in its way from one
+spot to the next. What is drawn of one besides its picture is in
+`web/fauna-<kind>.js`.
+
+**Where one is follows from the time**, as the weather does. The page
+(`web/animals.js`) and the live server (`Animals`, in `live.py`) work it out by
+the same rules, so everybody sees it at the same place, guests too, and nothing
+is sent. Whoever changes these rules changes them in both files.
+
+**What it needs decides what it does**: food, rest at its own hours, shelter
+from the rain or the rain itself, and safety. Hungry, it comes to whoever holds
+what it likes. It leaves when a stranger walks up to it, and no longer minds
+who fed it often enough.
+
+**What one does with it.** A click opens a small box (`web/meet.js`) whose
+buttons walk the member up to it. The live server decides, as for all one
+carries: it says why not, uses up what was eaten, and tells whoever is there.
+A guest reads the box and has no button.
+
+**What is kept** is in `/data/animals.json`: when each last ate, and how many
+meals each member gave it. A member is told their own meals and nobody else's.
+
+LimeZu drew no walking cat and no flying gull, and nothing is drawn here in
+their place: what an animal has no picture for is not seen.
 
 ## Furniture
 
