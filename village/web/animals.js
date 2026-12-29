@@ -12,10 +12,11 @@
  * A kind of animal may have a script of its own, fauna-<kind>.js, for what
  * its pictures do not show. It exports what it needs of:
  *
- *     place(state, one, now)            changes where and how it is drawn: state.x, y, high (tiles), pose, way, alpha
+ *     place(state, one, now)            changes where and how it is drawn: state.x, y, high (tiles), pose, way, alpha,
+ *                                       frame (the one shown, or it goes through all). Without a pose it is not seen
  *     under(pen, state, one, now)       draws before its picture
  *     over(pen, state, one, now)        draws after it
- *     tended(state, one, deed, since)   the same as over, for `lasts` ms after somebody did something with it:
+ *     tended(pen, state, one, deed, since)   the same as over, for `lasts` ms after somebody did something with it:
  *     lasts                             deed is { do, key, got, id }, since in ms. Without it, hearts
  *
  * `pen.dot(x, y, w, h, colour, alpha)` fills pixels of the artwork, (0, 0)
@@ -93,11 +94,11 @@ export const kindOf = (one) => kinds[one.kind];
 
 function needAt(kind, at) {
     const hour = at % DAY / DAY * 24;
-    if (kind.hours) {
+    const fair = weatherOf(Math.floor(at / SPELL)) === FAIR;
+    if (kind.hours && (fair || kind.rain !== "wakes")) {
         const [first, last] = kind.hours;
         if (!(first <= last ? first <= hour && hour < last : hour >= first || hour < last)) return "sleep";
     }
-    const fair = weatherOf(Math.floor(at / SPELL)) === FAIR;
     return kind.rain === (fair ? "out" : "in") ? "shelter" : null;
 }
 
@@ -133,7 +134,10 @@ export function stateAt(one, at = clock()) {
         return { at: between(from, to, part), doing: what === "fled" ? "flee" : "come", from, to, part, n: Math.floor(since) };
     }
     if (at < until) return { at: to, doing: what, from, to, part: 1, n: Math.floor(since) };
-    const back = Math.min(8, Math.max(0.5, far(to, lifeAt(one, until).at) / kind.speed)), life = lifeAt(one, at);
+    const away = far(to, lifeAt(one, until).at), life = lifeAt(one, at);
+    // Nowhere to go back to, or nobody to see it: it is there
+    if (!away || kind.unseen.includes(what) && kind.unseen.includes(life.doing)) return life;
+    const back = Math.min(8, Math.max(0.5, away / kind.speed));
     if (at >= until + back) return life;
     const part = (at - until) / back;
     return { at: between(to, life.at, part), doing: "back", from: to, to: life.at, part, n: life.n };
@@ -173,8 +177,11 @@ export function look(one, at = clock(), now = performance.now()) {
     const named = kind.poses[doing] ?? (GOING.includes(doing) ? kind.poses.go : null) ?? kind.poses.rest;
     const seen = { x, y, high, doing, part, way, alpha: 1, pose: named.replace("{look}", one.look).replace("{way}", way) };
     scripts[one.kind]?.place?.(seen, one, now);
-    return seen;
+    return seen.pose ? seen : null;
 }
+
+/** How high on the map the top of its picture is, in tiles: what it says is read over that. */
+export const topOf = ({ pose, y, high }) => y + FOOT - high - (poses[pose].size[1] - poses[pose].box[1]) / grid;
 
 /** Those one sees on a map: [{ one, seen }]. */
 export function animalsOf(map, at = clock(), now = performance.now()) {
@@ -253,7 +260,7 @@ export function layAnimals(drawables, ctx, map, px, cameraX, cameraY, width, hei
                 }
                 script?.under?.(pen, seen, one, now);
                 if (picture && pose.at) {
-                    const frame = Math.floor((now + one.seed % 5000) / pose.ms) % pose.count;
+                    const frame = seen.frame ?? Math.floor((now + one.seed % 5000) / pose.ms) % pose.count;
                     ctx.imageSmoothingEnabled = false;
                     ctx.drawImage(picture, (pose.at[0] + frame * (wide / grid + 1)) * grid, pose.at[1] * grid, wide, high,
                         Math.round(middle - wide * pixel / 2), Math.round(foot - high * pixel), wide * pixel, high * pixel);

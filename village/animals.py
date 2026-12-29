@@ -46,13 +46,15 @@ WAYS = ("left", "right", "up", "down")
 
 INTERIORS = "3_Animated_objects/16x16/spritesheets/animated_%s.png"
 EXTERIORS = "Modern_Exteriors_16x16/Animated_16x16/Animated_sheets_16x16/%s_16x16.png"
+GIFS = "Modern_Exteriors_16x16/Animated_16x16/Animated_gifs_16x16/%s_16x16.gif"
 
 
-def sheet(pack, file, wide, high, count, ms, top=0, water=False):
+def sheet(pack, file, wide, high, count, ms, top=0, water=False, gif=False):
     """A picture that moves: `count` frames of `wide` by `high` pixels side by
     side, `top` pixels down its file, each shown `ms`. `water`: the pack drew
-    it on a square of water, which is left out."""
-    return {"pack": pack, "file": (INTERIORS if pack == "interiors" else EXTERIORS) % file, "wide": wide, "high": high,
+    it on a square of water, which is left out. `gif`: its sheet is wrong, and
+    the GIF beside it is not."""
+    return {"pack": pack, "file": (GIFS if gif else INTERIORS if pack == "interiors" else EXTERIORS) % file, "wide": wide, "high": high,
             "count": count, "ms": ms, "top": top, "water": water}
 
 
@@ -61,14 +63,17 @@ def sheet(pack, file, wide, high, count, ms, top=0, water=False):
 SHEETS = {
     "cat.lie": sheet("interiors", "cat", 48, 16, 12, 160),
     **{f"butterfly.{n}.fly": sheet("interiors", "butterfly" + (f"_{n}" if n > 1 else ""), 16, 16, 4, 90) for n in range(1, 7)},
-    **{f"butterfly.{n}.sit": sheet("interiors", ("butterfly" + (f"_{n}" if n > 1 else "")) + "_idle", 16, 16, 4, 220) for n in range(1, 7)},
+    # "butterfly_idle" is a red one, and the first that flies is blue
+    **{f"butterfly.{n}.sit": sheet("interiors", f"butterfly_{n}_idle", 16, 16, 4, 220) for n in range(1, 7)},
     **{f"frog.{n}.sit": sheet("interiors", ("frog" + (f"_{n}" if n > 1 else "")) + "_idle", 16, 16, 6, 170) for n in range(1, 5)},
     "spider.hang": sheet("interiors", "spider", 16, 32, 8, 170),
     "pigeon.1.stand": sheet("exteriors", "Pigeon", 16, 16, 6, 140),
     "pigeon.2.stand": sheet("exteriors", "Pigeon_2", 16, 16, 6, 140),
     **{f"gull.stand.{way}": sheet("exteriors", f"Beach_Seagull_Idle_{way.title()}", 32 if way in ("left", "right") else 16, 32, 6, 150) for way in WAYS},
     **{f"crow.stand.{way}": sheet("exteriors", f"Crow_idle_{way.title()}", 32 if way in ("left", "right") else 16, 16 if way in ("left", "right") else 32, 6, 160) for way in WAYS},
-    **{f"crow.{pose}.{way}": sheet("exteriors", f"Crow_{pose.title()}_{way.title()}", 32 if way in ("left", "right") else 48, 32, 6, ms)
+    **{f"crow.{pose}.{way}": sheet("exteriors", f"Crow_{pose.title()}_{way.title()}", 32 if way in ("left", "right") else 48, 32, 6, ms,
+                                    # The sheets of its flapping hold those of its hovering again, but for the left one
+                                    gif=pose == "flap" and way != "left")
        for pose, ms in (("flap", 80), ("hover", 130)) for way in WAYS},
     **{f"crab.{look}.{pose}": sheet("exteriors", "Crabs", 32, 16, count, 110, 16 * row) for row, (look, pose, count) in enumerate(
         (("red", "stand", 10), ("red", "walk", 6), ("blue", "stand", 10), ("blue", "walk", 6)))},
@@ -93,9 +98,9 @@ KIND = {
     "slot": 40,             # how long it keeps a place, in seconds, the way there included
     "roams": 0.6,           # how often it then goes to another one
     "hours": None,          # (from, to), the hours of the village it is awake. None: always
-    "rain": "any",          # "in": rain sends it home. "out": it comes out for it, and is at home on a fine day
+    "rain": "any",          # "in": rain sends it home. "out": it comes out for it, and is at home on a fine day. "wakes": it is up while it rains, whatever its hours
     "unseen": (),           # doing what it is not seen, of DOINGS: a cat has no picture of its walk ("go"), a frog dives ("fled")
-    "shy": 0.0,             # from how near somebody who walks sends it away, in tiles
+    "shy": 0.0,             # from how near somebody who walks sends it away, in tiles. One that eats, or comes to somebody, minds nobody
     "trust": 0,             # after how many meals from a member it no longer minds them, and lets them do more than feed it. 0: never
     "stays": (12, 25),      # how long it is gone then, in seconds
     "likes": (),            # what it eats, of items.py
@@ -115,7 +120,7 @@ DEED = {
     "gives": {},            # thing -> how often: one of them goes in the bag
     "feels": {},            # {"fast": seconds}, as food does
     "says": (),             # lines, one of which everybody there reads over the animal
-    "brings": {},           # thing -> how often: a while later it comes back with one, and lays it down before who did it
+    "brings": {},           # thing -> how often: a while later it comes back with one, and lays it down before who did it. "": with nothing
     "after": (20, 60),      # how much later, in seconds
     "known": 0,             # only for who fed it that many times, for "brings"
     "away": 0,              # how long the animal is gone then, in seconds
@@ -173,7 +178,7 @@ def _kind_wrong(key, said, things):
         wrong.append("its name")
     if not isinstance(kind["poses"], dict) or "rest" not in kind["poses"] or set(kind["poses"]) - set(DOINGS):
         return wrong + ["its pictures: a \"rest\" at least, and nothing else than " + ", ".join(DOINGS)]
-    if set(kind["ways"]) - set(WAYS) or kind["on"] not in ("ground", "water", "air", "wall") or kind["rain"] not in ("any", "in", "out"):
+    if set(kind["ways"]) - set(WAYS) or kind["on"] not in ("ground", "water", "air", "wall") or kind["rain"] not in ("any", "in", "out", "wakes"):
         wrong.append("its ways, where it stands, or what it does in the rain")
     if not (0 < kind["speed"] <= 12 and 0 < kind["dash"] <= 12 and kind["slot"] >= 5 and 0 <= kind["roams"] <= 1 and kind["hungry"] > 0):
         wrong.append("how fast it goes, how long it stays or how often it eats")
@@ -191,7 +196,7 @@ def _kind_wrong(key, said, things):
     wrong += [f"its words for {doing}" for doing, line in kind["words"].items() if doing not in DOINGS or not plain(line, 90)]
     for do, deed in kind["deeds"].items():
         wrong += [f"{do}: nobody knows what {name} is" for name in sorted(set(deed) - set(DEED))]
-        wrong += [f"{do}: there is no {thing}" for thing in (*deed["gives"], *deed["brings"]) if thing not in things]
+        wrong += [f"{do}: there is no {thing}" for thing in (*deed["gives"], *deed["brings"]) if thing and thing not in things]
         if not plain(deed["label"], 20) or not all(plain(line, 120) for line in deed["says"]) or set(deed["feels"]) - {"fast"}:
             wrong.append(f"{do}: its words, or what one feels")
     return wrong

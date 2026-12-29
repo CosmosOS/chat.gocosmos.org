@@ -9,15 +9,18 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { animalOf, isHungry, isWary, kindOf, look, tellAnimals } from "./animals.js";
+import { animalOf, isHungry, isWary, kindOf, look, stateAt, tellAnimals } from "./animals.js";
 
 const $ = (id) => document.getElementById(id);
 
 const GAP = 10, EDGE = 8;
+// How long one waits for an animal to make up its mind, and to arrive, in ms
+const DECIDES = 1200, ARRIVES = 10000, LOOKS = 100;
 // Why nothing came of it (live.py)
 const NOT_DONE = {
     far: "It is too far away.",
     away: "It is gone.",
+    scared: "It is scared: leave it alone for a moment.",
     asleep: "It is not to be disturbed now.",
     fed: "It is not hungry.",
     later: "Not again so soon.",
@@ -65,6 +68,17 @@ export function makeMeeting({ canvas, where, may, has, held, hold, named, ask, w
         return [line, wary, likes].filter(Boolean).join(" ");
     }
 
+    /** Until it is beside them, when it comes for what they hold: one does not walk into it. Whether they stayed for it. */
+    async function comes(one) {
+        const from = where(), since = performance.now();
+        for (;;) {
+            const { doing } = stateAt(one), here = where(), waited = performance.now() - since;
+            if (here.map !== from.map || here.x !== from.x || here.y !== from.y) return false;
+            if (waited > (doing === "come" ? ARRIVES : DECIDES) || doing === "called" || doing === "fed") return true;
+            await new Promise((then) => setTimeout(then, LOOKS));
+        }
+    }
+
     async function go(one, deed) {
         close();
         const kind = kindOf(one), { map } = where();
@@ -75,9 +89,12 @@ export function makeMeeting({ canvas, where, may, has, held, hold, named, ask, w
         if (!find()) return say(NOT_DONE.away);
         // What it likes is held out to it: it comes then, instead of leaving
         if (deed === "feed" && !kind.likes.includes(held()) && !await hold(kind.likes.find(has))) return say(NOT_DONE.nothing);
+        if (deed === "feed" && kind.comes && !kind.lands && !await comes(one)) return;
         walk(map, find, kind.reach - 0.25, async () => {
             const { error, got, mine } = await ask({ map, id: one.id, do: deed });
             if (mine) tellAnimals({ map, mine });
+            // A thief did not wait to be asked
+            if (error && deed === "feed" && kind.steals && !kind.likes.includes(held())) return;
             if (error) return say(NOT_DONE[error] ?? NOT_DONE.unreachable);
             if (got) gained(got);
         });

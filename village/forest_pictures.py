@@ -145,9 +145,7 @@ PICTURES = [
     picture("campfire.pot", "Pot on the fire", 3, 2, "###", layer("moving:Campfire_2_16x16", frame=48), ms=100, count=6),
     picture("waterfall", "Waterfall", 3, 4, "###/###/###/###", layer("moving:Waterfall_3_Tiles_Height_16x16", frame=48), ms=100, count=6, scenery=True),
     picture("crow", "Crow", 2, 1, "..", layer("moving:Crow_idle_Left_16x16", frame=32), ms=160, count=6),
-    # Two shoals side by side: a frame of theirs is one tile
-    picture("fish", "Shadows of fish", 2, 1, "..", layer("moving:Fishes_1_16x16", frame=16), layer("moving:Fishes_3_16x16", 16, 0, frame=16), ms=150, count=12, scenery=True),
-    # And two in a tank, for the rooms: the only ones that are not of the forest
+    # Fish in a tank, for the rooms: the only ones that are not of the forest
     picture("fishtank.orange", "Fish tank, goldfish", 2, 2, "##", layer("inner:fishtank_orange", frame=32), ms=180, count=8, of="decor."),
     picture("fishtank.red", "Fish tank, red fish", 2, 2, "##", layer("inner:fishtank_red", frame=32), ms=180, count=8, of="decor."),
 

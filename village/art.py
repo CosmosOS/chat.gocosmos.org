@@ -363,7 +363,13 @@ def add_animals(manifest, png, places, things, interiors, exteriors):
         if (pack, file) not in opened:
             if not (packs[pack] / file).is_file():
                 raise Refused(f"the pack of the {pack} has no {file}, which is an animal")
-            opened[pack, file] = Image.open(packs[pack] / file).convert("RGBA")
+            picture = Image.open(packs[pack] / file)
+            count, (wide, high) = getattr(picture, "n_frames", 1), picture.size
+            # A GIF is read as the sheets are: its frames side by side
+            opened[pack, file] = Image.new("RGBA", (count * wide, high))
+            for n in range(count):
+                picture.seek(n)
+                opened[pack, file].paste(picture.convert("RGBA"), (n * wide, 0))
         return opened[pack, file]
 
     taken = build.drawn_from(manifest) | build.forest_cells(places) | {tuple(at) for at in things.values()}

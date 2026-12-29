@@ -1992,11 +1992,11 @@ class Animals:
     def need(kind, at):
         """What sends it home at that moment, or None."""
         hour = at % DAY_SECONDS / DAY_SECONDS * 24
-        if kind["hours"]:
+        fair = weather_of(int(at // SPELL_SECONDS)) == FAIR
+        if kind["hours"] and (fair or kind["rain"] != "wakes"):
             first, last = kind["hours"]
             if not (first <= hour < last if first <= last else hour >= first or hour < last):
                 return "sleep"
-        fair = weather_of(int(at // SPELL_SECONDS)) == FAIR
         return "shelter" if kind["rain"] == ("out" if fair else "in") else None
 
     def settled(self, one, kind, n):
@@ -2040,8 +2040,11 @@ class Animals:
             return self.between(came, there, (at - since) / takes), "flee" if do == "fled" else "come"
         if at < until:
             return there, do
-        back = min(8, max(0.5, self.far(there, self.life(one, until)[0]) / kind["speed"]))
-        place, doing = self.life(one, at)
+        away, (place, doing) = self.far(there, self.life(one, until)[0]), self.life(one, at)
+        # Nowhere to go back to, or nobody to see it: it is there
+        if not away or do in kind["unseen"] and doing in kind["unseen"]:
+            return place, doing
+        back = min(8, max(0.5, away / kind["speed"]))
         return (self.between(there, place, (at - until) / back), "back") if at < until + back else (place, doing)
 
     # --- what members change ---
@@ -2438,6 +2441,7 @@ class Connection:
         self.working = False            # they stay somewhere for a while, to fish or to grill
         self.moved = asyncio.Event()    # set by their next step, which ends that
         self.walked = 0.0               # when they last made a step
+        self.landed = -60.0             # and when they last pulled a fish out of the water
         self.tending = False            # they are doing something with an animal
 
     def send(self, message):
@@ -3143,6 +3147,8 @@ class Village:
                 self.counts["taken" if do == "take" else "laid"] += 1
             elif change["line"]:
                 self.counts["used"] += 1
+            if deed == "fish" and change["got"]:
+                connection.landed = time.monotonic()
         if deed == "read":
             line = self.voices.next(self.items.reads)
             self.tell_there(change["map"], {"t": "tells", "id": connection.user, "text": line})
@@ -3296,13 +3302,24 @@ class Village:
             return [member.x, member.y, 0.9]
         if kind["on"] in ("ground", "air"):
             free = lambda x, y: walkable(self.world, member.map, x, y)
-            sides = sorted(((member.x + dx, member.y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))),
+            # Where another one waits already is not free
+            taken = [act[2] for other, act in self.animals.acts.items() if other != one["id"] and act[0] in ("called", "fed")
+                     and time.time() < act[4] and self.animals.all[other]["map"] == one["map"]]
+            around = ((1, 0), (-1, 0), (0, 1), (0, -1), (0.75, 0.75), (-0.75, 0.75), (0.75, -0.75), (-0.75, -0.75))
+            sides = sorted(((member.x + dx, member.y + dy) for dx, dy in around
+                            if all(max(abs(member.x + dx - x), abs(member.y + dy - y)) >= 0.75 for x, y, _ in taken)),
                            key=lambda at: (at[0] - place[0]) ** 2 + (at[1] - place[1]) ** 2)
             for x, y in sides:
                 start = tuple(round(QUARTERS * value) / QUARTERS for value in place[:2])
                 if free(x, y) and (kind["on"] == "air" or all(free(*at) for at in self.items.way(*start, x, y))):
                     return [x, y, 0]
         return min([*one["spots"], one["home"]], key=lambda spot: (spot[0] - member.x) ** 2 + (spot[1] - member.y) ** 2)
+
+    def shows(self, member, kind):
+        """Whether they have something in hand that it likes. A thief also sees
+        a fish just out of the water, before it is put away."""
+        return self.items.worn.get(member.user, {}).get("hand") in kind["likes"] \
+            or kind["steals"] > 0 and self.items.catch in kind["likes"] and 0.8 < time.monotonic() - member.landed < 5
 
     def heed(self):
         """What each animal makes of who is there: it comes for what they hold, or leaves."""
@@ -3313,24 +3330,30 @@ class Village:
             for one in animals.of_map.get(map_id, ()) if members else ():
                 kind = animals.kind(one)
                 place, doing = animals.state(one, at)
-                if doing in ("sleep", "shelter", "flee", "fled") or not animals.seen(one, doing) or one["id"] in animals.taking:
+                if doing in ("sleep", "shelter", "flee", "fled", "fed") or not animals.seen(one, doing) or one["id"] in animals.taking:
                     continue
                 far = lambda member: math.hypot(member.x - place[0], member.y - place[1])
-                if kind["comes"] and animals.hungry(one, at):
-                    holds = [member for member in members if self.items.worn.get(member.user, {}).get("hand") in kind["likes"] and far(member) <= kind["comes"]]
+                if kind["comes"] and animals.hungry(one, at) and not animals.need(kind, at):
+                    holds = [member for member in members if self.shows(member, kind) and far(member) <= kind["comes"]]
                     if holds:
                         member = min(holds, key=far)
                         if kind["steals"] and far(member) <= kind["steals"]:
                             animals.taking.add(one["id"])
+                            member.landed = -60.0       # one catch, one thief
                             self.own(asyncio.ensure_future(self.stolen(one, member)))
                             continue
                         to, act = self.beside_them(one, member), animals.acts.get(one["id"])
-                        if not act or act[0] != "called" or act[4] - at < 3 or animals.far(act[2], to) > 0.75 and at - act[3] > 1:
+                        if not act or act[0] != "called" or act[4] - at < 3 or animals.far(act[2], to) > (0.2 if kind["lands"] else 0.75) and at - act[3] > 1:
                             animals.act(one, "called", to, at, 10)
                             changed = True
                         continue
-                near = [member for member in members if kind["shy"] and time.monotonic() - member.walked < 1
-                        and far(member) < kind["shy"] and not animals.knows(one, member.user)]
+                if doing == "called" and kind["lands"]:
+                    # What it sat on is gone
+                    animals.acts[one["id"]][4], changed = at, True
+                # On a roof or in the air it is out of reach
+                over = max(0, max(place[2], kind["lift"] if doing in ("go", "back") else 0) - 1.5)
+                near = [member for member in members if kind["shy"] and doing not in ("come", "called") and time.monotonic() - member.walked < 1
+                        and math.hypot(far(member), over) < kind["shy"] and not animals.knows(one, member.user)]
                 if near:
                     animals.flee(one, near[0].x, near[0].y, at)
                     changed = True
@@ -3349,7 +3372,8 @@ class Village:
         """It takes what they hold by itself."""
         try:
             if not await self.kept_out(member):
-                await self.tend(member, one, "feed", {"after": [0, 0], "away": 0, "held": True})
+                held = self.items.worn.get(member.user, {}).get("hand") in self.animals.kind(one)["likes"]
+                await self.tend(member, one, "feed", {"after": [0, 0], "away": 0, "held": held})
         finally:
             self.animals.taking.discard(one["id"])
 
@@ -3382,8 +3406,10 @@ class Village:
         if deed is None:
             return "unknown", None
         place, doing = animals.state(one, at)
-        if not animals.seen(one, doing) or doing in ("flee", "fled", "back") or doing in ("go", "come") and kind["lift"]:
+        if not animals.seen(one, doing) or doing in ("go", "come", "back") and kind["lift"]:
             return "away", None
+        if doing in ("flee", "fled"):
+            return "scared", None
         # As far as it went while they asked, too
         if math.hypot(place[0] - connection.x, place[1] - connection.y) > kind["reach"] + 0.75:
             return "far", None
@@ -3451,12 +3477,19 @@ class Village:
         return None, {gives: 1} if gives else None
 
     async def bring(self, one, member, key, seconds):
-        """A while later it lays something down before who was kind to it."""
+        """A while later it comes to who was kind to it, and lays something down."""
         await asyncio.sleep(seconds)
-        items, map_id = self.items, one["map"]
-        if member.closed or member.map != map_id or self.animals.need(self.animals.kind(one), time.time()):
+        items, animals, map_id = self.items, self.animals, one["map"]
+        gone = lambda: member.closed or member.map != map_id
+        if gone() or animals.need(animals.kind(one), time.time()):
             return
+        to = self.beside_them(one, member)
+        animals.act(one, "called", to, time.time(), 6)
+        self.tell_animals(map_id)
+        await asyncio.sleep(animals.far(animals.acts[one["id"]][1], to) / animals.kind(one)["dash"])
         async with self.carrying:
+            if gone():
+                return
             change = items.change(member.user, map_id)
             if items.crowded(change):
                 return
@@ -3464,10 +3497,7 @@ class Village:
             heap_id = items.fresh(change)
             change["heaps"][heap_id] = Heap(map_id, key, 1, x, y, member.user, int(time.time()))
             change["told"], change["line"] = [heap_id], {"do": "brought", "key": key, "animal": one["id"]}
-            if await self.settle(change):
-                return
-        self.animals.act(one, "called", [x, y], time.time(), 6)
-        self.tell_animals(map_id)
+            await self.settle(change)
 
     # --- who stands where ---
 

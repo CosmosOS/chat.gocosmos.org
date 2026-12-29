@@ -74,7 +74,7 @@ PIER = (72, 74, 64, 71)     # the planks: first and last column, first and last 
 # What stands there and stays there: key, x, y (the first tile of its ground)
 LANDMARKS = [
     ("camp.sign", 28, 53), ("log.pile", 35, 59), ("lantern.stump", 16, 64), ("lantern.stump", 34, 65),
-    ("waterfall", *FALL), ("fish", 66, 61), ("fish", 75, 65), ("boulder", 57, 58), ("log.mossy", 57, 68), ("lantern.stump", 81, 65),
+    ("waterfall", *FALL), ("boulder", 57, 58), ("log.mossy", 57, 68), ("lantern.stump", 81, 65),
     ("rock", 80, 59), ("rock.flat", 81, 60), ("menhir.broad", 83, 57), ("fern", 60, 69), ("fern", 81, 68),
     ("lantern.stump", 104, 64),
     ("log.mossy", 107, 53), ("lantern.stump", 121, 51), ("stump", 116, 48),
@@ -187,9 +187,11 @@ class Shapes:
             return opened[source]
 
         self.frames, self.cover, self.solid, self.size, self.mask = {}, {}, {}, {}, {}
-        for item in pictures.PICTURES + pictures.FLOOR:
+        # Those of the rooms are of another pack
+        own = [item for item in pictures.PICTURES if item["key"].startswith("forest.")]
+        for item in own + pictures.FLOOR:
             self.frames[item["key"]] = pictures.compose(item, open_picture, lambda w, h: Image.new("RGBA", (w, h), (0, 0, 0, 0)))
-        for item in pictures.PICTURES:
+        for item in own:
             key, foot = item["key"].removeprefix("forest."), item["foot"]
             alpha = self.frames[item["key"]][0].getchannel("A").point(lambda v: 255 if v > 200 else 0)
             self.mask[key] = alpha
@@ -325,7 +327,7 @@ def draw(pack):
     walk = (walk | planks) - (water - planks) - rocks - {(x, y) for x, y in walk if y > 45 and any(y < rock_top.get(x + dx, 0) + 4 for dx in (-1, 0, 1))}
     for key, x, y in LANDMARKS + PIECES:
         walk |= {(x + dx, y + dy) for dx in range(-1, shapes.size[key][0] + 1) for dy in range(-1, shapes.size[key][1] + 1)
-                 if (x + dx, y + dy) not in water | rocks and not village(x + dx, y + dy)} if key not in ("waterfall", "fish") else set()
+                 if (x + dx, y + dy) not in water | rocks and not village(x + dx, y + dy)} if key != "waterfall" else set()
     stood = {(x + dx, y + dy) for key, x, y in LANDMARKS for dx, dy in shapes.solid[key]}
     held = {(x + dx, y + dy) for key, x, y in PIECES for dx, dy in shapes.solid[key]}
     # Only what one can walk to
