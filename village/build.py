@@ -239,7 +239,7 @@ RULES = {
     # The ghosts are the page's too (web/ghosts.js)
     "the engine asks the page's script for the ghosts": (
         r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
-        r'\g<last>import { drawGhosts, ghostAt } from "../ghosts.js";\n', 1),
+        r'\g<last>import { drawGhosts, drawHaunted, ghostAt } from "../ghosts.js";\n', 1),
     # draw: the world, then what is said. The ghosts come between the two:
     # they fly over the houses and the trees, and their bubbles are drawn
     # with the others, after them. Their pictures are loaded and kept as
@@ -508,6 +508,16 @@ RULES = {
         "    const size = sizeOf(character.userId);\n"
         "    const centerY = (y + 0.35 + 0.36 * (1 - size)) * px - state.renderCameraY;\n"
         "    const radius = 0.36 * px * size;\n", 1),
+    # The same function: a member who has no heart left is a ghost (body.py),
+    # drawn where they stand in the place of their token, its ring and its
+    # shadow. What they have on and their name stay
+    "a member without a heart is a ghost": (
+        r"(?P<accent>    const accent = character\.accentColor \|\| \"#4780d9\";\n)",
+        r"\g<accent>"
+        "    if (drawHaunted(ctx, character.userId, character.avatarUrl ? loadTexture(state, character.avatarUrl) : null, x, centerX, centerY, px * size)) {\n"
+        "        drawWorn(ctx, character.userId, px * size, centerX, centerY, isLocalPlayer ? \"#ffffff\" : accent);\n"
+        "        drawCharacterName(ctx, state, px, centerX, centerY + radius, character);\n"
+        "        return;\n    }\n", 1),
     # setTargetZoom, for the wheel, the fingers and the buttons alike: one
     # sees farther with binoculars in the hand. The button steps by quarters
     # and stops at a half: from less than that it goes no nearer
@@ -1037,7 +1047,7 @@ def main():
         check(not called, f"the engine has what the {whose} rule calls", ", ".join(called))
     files["engine/village.js"] = text
     # The names the rules above make the engine ask of the page's scripts
-    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("weather.js", {"drawPanes", "drawSky", "drawWet"}), ("club.js", {"drawClubFloor", "drawClubLights"}), ("ghosts.js", {"drawGhosts", "ghostAt"}),
+    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("weather.js", {"drawPanes", "drawSky", "drawWet"}), ("club.js", {"drawClubFloor", "drawClubLights"}), ("ghosts.js", {"drawGhosts", "drawHaunted", "ghostAt"}),
                           ("bubbles.js", {"drawPictured"}), ("voices.js", {"drawSaid", "voiceAt"}), ("seats.js", {"drawSeated", "seatedAt"}),
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
                           ("paint.js", {"paintAreas", "paintFits"}), ("forest.js", {"drawFloor", "inThicket", "standing"}),

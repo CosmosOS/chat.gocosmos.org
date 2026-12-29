@@ -80,6 +80,8 @@ Then, in JSON, one object per message:
                                      <-   {t: body, food, hearts, done: {skill: how often}}   how they are, when it changed
                                           (body, in the welcome: the same, or null); everyone there, them too, when they
                                           get better at something: {t: level, id, skill, level}
+                                          the others there, when they become a ghost or are no longer one: {t: ghost, id, is},
+                                          and `g` where a player is told of
     {t: animal, n, map, id, do}      ->   others there, them too: {t: tended, id, animal, do, key, got, says}
       do: one of the deeds of its kind  <-   {t: animal, n, got} or {t: animal, n, error}
                                           everyone there: {t: animals, map, now, acts: {animal: [do, from, to, since, until]},
@@ -233,11 +235,13 @@ goes to whoever is where it lands with a free hand. Holes, and what one
 feels, are kept nowhere: a restart ends them.
 
 Body (body.py): a member walks, digs and fishes on what they ate. With
-nothing left in their stomach each point of effort takes half a heart, down to
-the last one, and there digging and fishing wait for a meal. Half fed or more,
-the hearts come back with time, whether they are there or not. What one does
-is counted, and makes one a little better at it. All of it is said to its
-member alone, but for a level somebody reaches, which whoever is there sees.
+nothing left in their stomach each point of effort takes half a heart. With
+none left they are a ghost: they walk, talk, pick up and eat, and neither dig,
+fish nor grill until a meal, which gives them a heart. Half fed or more, the
+hearts come back with time, whether they are there or not. What one does is
+counted, and makes one a little better at it. All of it is said to its member
+alone, but for a level somebody reaches, and that they are a ghost, which
+whoever is there sees.
 It is kept in a file of its own (VILLAGE_BODY), written a few seconds after a
 change: a crash loses those seconds and nothing one carries. Without that file
 the skills are counted from the journal of the things. As with how fast one
@@ -1984,9 +1988,9 @@ class Body:
         with open(path, encoding="utf-8") as f:
             said = json.load(f).get("body")
         self.on, self.path, self.them, self.way, self.turned = bool(said and kept_in), kept_in, {}, {}, False
-        said = said or {"full": 0, "hearts": 0, "last": 0, "tiles": 1, "efforts": [], "mends": 0, "mend": 1, "feeds": {}, "steps": [0], "more": {}, "teaches": {}, "cooked": None}
-        self.full, self.hearts, self.last, self.tiles = said["full"], said["hearts"], said["last"], said["tiles"]
-        self.efforts, self.mends, self.mend_seconds, self.feeds = said["efforts"], said["mends"], said["mend"], said["feeds"]
+        said = said or {"full": 0, "hearts": 0, "wakes": 0, "tiles": 1, "efforts": [], "waits": [], "mends": 0, "mend": 1, "feeds": {}, "steps": [0], "more": {}, "teaches": {}, "cooked": None}
+        self.full, self.hearts, self.wakes, self.tiles = said["full"], said["hearts"], said["wakes"], said["tiles"]
+        self.waits, self.efforts, self.mends, self.mend_seconds, self.feeds = said["waits"], said["efforts"], said["mends"], said["mend"], said["feeds"]
         self.steps, self.more, self.teaches, self.cooked = said["steps"], said["more"], said["teaches"], said["cooked"]
         if self.on:
             self.load(journal)
@@ -2000,7 +2004,7 @@ class Body:
             return self.recall(journal)
         within = lambda value, least, most: type(value) is int and least <= value <= most
         for user, one in kept.items():
-            if (not USER_ID.fullmatch(user) or not within(one["food"], 0, self.full) or not within(one["hearts"], self.last, self.hearts)
+            if (not USER_ID.fullmatch(user) or not within(one["food"], 0, self.full) or not within(one["hearts"], 0, self.hearts)
                     or type(one["since"]) not in (int, float, type(None)) or not all(type(many) is int and many > 0 for many in one["done"].values())):
                 raise ValueError(f"body: how {user!r} is makes no sense")
             self.them[user] = {"food": one["food"], "hearts": one["hearts"], "since": one["since"],
@@ -2045,10 +2049,10 @@ class Body:
         """What their level gives them more than the first one does."""
         return self.more.get(skill, 0) * (self.level(user, skill) - 1)
 
-    def weak(self, user):
-        """Nothing in the stomach, and the last heart."""
+    def ghost(self, user):
+        """No heart left: until they eat."""
         one = self.them.get(user)
-        return one is not None and not one["food"] and one["hearts"] <= self.last
+        return one is not None and not one["hearts"]
 
     def of(self, user):
         """What its member is told of it."""
@@ -2080,12 +2084,14 @@ class Body:
         if one["food"]:
             one["food"] -= 1
         else:
-            one["hearts"] = max(self.last, one["hearts"] - 1)
+            one["hearts"] = max(0, one["hearts"] - 1)
         self.rest(one, now)
 
     def eat(self, user, key, now):
+        """A meal. A ghost has a heart again."""
         self.mend(user, now)
         one = self.one(user)
+        one["hearts"] = one["hearts"] or self.wakes
         one["food"] = min(self.full, one["food"] + self.feeds.get(key, 0) + (self.better(user, "cook") if key == self.cooked else 0))
         self.rest(one, now)
 
@@ -3291,7 +3297,7 @@ class Village:
             piece = at.key if wild else None
         why, change = self.items.ask(user, map_id, connection.x, connection.y, connection.f, message, lambda x, y: walkable(self.world, map_id, x, y),
                                      self.soil(map_id, user), piece, [(other.x, other.y) for other in self.others(connection)])
-        if not why and message["do"] == "use" and self.items.uses[message["key"]] in self.body.efforts and self.body.weak(user):
+        if not why and message["do"] == "use" and self.items.uses[message["key"]] in self.body.waits and self.body.ghost(user):
             return "weak", None
         return why, change
 
@@ -3333,7 +3339,7 @@ class Village:
     def strain(self, user, deed, key, line):
         """What a deed did to whoever did it: it wore them out, fed them, or
         taught them something. (skill, level) when they are better at it."""
-        body, now = self.body, time.time()
+        body, now, was = self.body, time.time(), self.body.ghost(user)
         taught = deed in body.teaches and body.taught(deed, line or {})
         if not body.on or not (taught or deed == "eat" or deed in body.efforts):
             return None
@@ -3342,13 +3348,18 @@ class Village:
         if deed == "eat":
             body.eat(user, key, now)
         rose = body.learn(user, deed) if taught else None
-        self.tell_body(user)
+        self.tell_body(user, was)
         return rose
 
-    def tell_body(self, user):
+    def tell_body(self, user, was=None):
+        """Tells a member how they are, and whoever is there that they are a
+        ghost now, or no longer. `was`: whether they were one before."""
         member = self.members.get(user)
-        if member:
-            member.send({"t": "body", **self.body.of(user)})
+        if not member:
+            return
+        member.send({"t": "body", **self.body.of(user)})
+        if was is not None and was != self.body.ghost(user):
+            self.tell_others(member, {"t": "ghost", "id": user, "is": not was})
 
     async def keep_body(self):
         """Writes how members are, when it changed. Not written, it is tried
@@ -3726,9 +3737,10 @@ class Village:
 
     def seen(self, member):
         """What those who did not see a member yet are told of them: where
-        they are, what they have on, and for how long they are small."""
+        they are, what they have on, for how long they are small, and that
+        they are a ghost."""
         worn, small = self.items.worn.get(member.user), self.items.lasting(member.user).get("small")
-        return {**self.where(member), **({"w": worn} if worn else {}), **({"z": small} if small else {})}
+        return {**self.where(member), **({"w": worn} if worn else {}), **({"z": small} if small else {}), **({"g": True} if self.body.ghost(member.user) else {})}
 
     @staticmethod
     def where(member):
@@ -4087,9 +4099,9 @@ class Village:
         if (connection.map is None or not where or not self.way(connection, *where[:2])
                 or not self.place(connection, connection.map, *where)):
             return self.lost(connection)
-        connection.walked = time.monotonic()
+        connection.walked, was = time.monotonic(), self.body.ghost(connection.user)
         if self.body.on and self.body.walk(connection.user, math.dist(before, where[:2]), time.time()):
-            self.tell_body(connection.user)
+            self.tell_body(connection.user, was)
 
     def way(self, connection, x, y):
         """Whether a member can be there with one step more: a tile at most in

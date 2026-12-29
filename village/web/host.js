@@ -18,7 +18,7 @@
  *   links.js     the addresses in what is said there, to click
  *   speech.js    the lines of the room, said aloud
  *   stay.js      the page kept awake on a phone, while one is in another app
- *   ghosts.js    who speaks in the room without standing on the map, flying over it
+ *   ghosts.js    who speaks in the room without standing on the map, flying over it, and who has no heart left
  *   bubbles.js   the pictures sent there, above the head of whoever sent them
  *   voices.js    the pieces that answer: the old tree, the mushroom, the backpacks
  *   furniture.js what members changed of the furniture, for the engine to draw
@@ -1240,7 +1240,11 @@ async function start() {
                 },
                 empty(is) {
                     starve(is);
-                    if (is) objects.say("Your stomach is empty: no sprint until you eat, and you lose hearts as you go.");
+                    if (is) objects.say("Your stomach is empty: no sprint, and you lose hearts as you go. With none left you are a ghost.");
+                },
+                ghost(is) {
+                    ghosts.become(me?.userId, is, is ? 0 : acts.untilEaten(me?.userId));
+                    if (is) objects.say("You have no heart left: you are a ghost until you eat something.");
                 },
             },
         });
@@ -1351,7 +1355,9 @@ async function start() {
         const here = [me?.userId, ...list.map((person) => person.userId)];
         items.onlyDressed(here);
         acts.onlyActing(here);
-        for (const { userId, worn, small } of list) {
+        ghosts.onlyHaunted(here);
+        for (const { userId, worn, small, ghost } of list) {
+            ghosts.become(userId, ghost, ghost ? 0 : acts.untilEaten(userId));
             items.dress(userId, worn);
             items.shrink(userId, Math.max(0, small - performance.now()) / 1000);
         }

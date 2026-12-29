@@ -19,6 +19,10 @@
  * Each page flies its own: a ghost is where this member looks, not at a
  * place of the map two members would agree on, and nothing is sent.
  *
+ * And a member who has no heart left (body.py) is a ghost until they eat:
+ * the same drawing, in the place of their token, where they stand and go,
+ * the same for everyone (drawHaunted). The live server says who.
+ *
  * Nothing here touches the page. So this file also runs under Node, where it
  * is tested.
  *
@@ -46,6 +50,7 @@ const MIDDLE_X = 0.5, MIDDLE_Y = 0.35;
 const GRID = 16;
 
 const ghosts = new Map();       // user id -> ghost
+const heartless = new Map();    // user id -> { is, since, x, at, vx }: the members who are one, or were until `since`
 
 /** A number from 0 to 1 that is always the same for the same words. */
 function always(words) {
@@ -405,6 +410,54 @@ function drawName(ctx, name, centerX, y, px) {
     ctx.fillText(name, centerX, y);
     ctx.textAlign = "start";
     ctx.textBaseline = "alphabetic";
+}
+
+/** That member has no heart left, or has one again, in `wait` ms: once they have eaten. */
+export function become(id, is, wait = 0, now = performance.now()) {
+    const key = String(id), one = heartless.get(key);
+    if (is === !!one?.is) return;
+    heartless.set(key, { x: null, at: now, vx: 0, ...one, is, since: now + wait });
+}
+
+/** Whether that member is seen as a ghost. */
+export function isGhost(id, now = performance.now()) {
+    const key = String(id), one = heartless.get(key);
+    if (!one) return false;
+    if (now < one.since) return !one.is;
+    if (!one.is) heartless.delete(key);
+    return one.is;
+}
+
+/** Forgets everyone but those: they left the map. */
+export function onlyHaunted(userIds) {
+    const kept = new Set([...userIds].map(String));
+    for (const id of [...heartless.keys()]) if (!kept.has(id)) heartless.delete(id);
+}
+
+/**
+ * The engine: draws a member who is a ghost in the place of their token, and
+ * says whether it did. (centerX, centerY): the middle of the token on the
+ * canvas, `x` where they are on the map, in tiles, `px` a tile, `texture` the
+ * engine's record of their picture, or null.
+ */
+export function drawHaunted(ctx, id, texture, x, centerX, centerY, px, now = performance.now()) {
+    if (!isGhost(id, now)) return false;
+    const one = heartless.get(String(id)), seconds = (now - one.at) / 1000;
+    if (one.x !== null && seconds > 0) {
+        // How fast they go, for the hem to float after them. A door is no speed
+        const pace = seconds < 0.25 && Math.abs(x - one.x) < 1 ? (x - one.x) / seconds : 0;
+        one.vx += (pace - one.vx) * Math.min(1, seconds * 8);
+    }
+    one.x = x;
+    one.at = now;
+    ctx.save();
+    ctx.globalAlpha = SEEN_THROUGH;
+    drawGhost(ctx, centerX, centerY, px / GRID, ctx.getTransform().a || 1, {
+        picture: texture?.loaded ? texture.image : null, way: Math.abs(one.vx) < 0.35 ? DOWN : one.vx > 0 ? RIGHT : LEFT,
+        trail: Math.max(-1, Math.min(1, one.vx / SPEED)), beat: Math.floor(always(String(id)) * 64),
+    }, now);
+    ctx.restore();
+    return true;
 }
 
 /**

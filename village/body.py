@@ -3,8 +3,8 @@
 
 Valour's village has nothing of it. Food goes down with what one does, never
 with time: who stands there and talks is as fed an hour later. On an empty
-stomach one no longer sprints and loses hearts, down to the last one, which
-nobody loses: nothing one has is ever at stake. Fed enough, they come back.
+stomach one no longer sprints and loses hearts. With none left one is a ghost,
+until a meal: nothing one has is ever at stake. Fed enough, they come back.
 What one does often, one does a little better.
 
     FEEDS               what each food is worth
@@ -21,12 +21,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 FULL = 100                              # a full stomach
 HEARTS = 10                             # and all of one's hearts, in halves: five
-LAST = 2                                # what is left whatever happens: one
+WAKES = 2                               # what a meal gives back to a ghost, who has none: one
 TILES = 50                              # how far one walks for a point of food
 # How often digging gives something where nothing was buried, and how often a
 # fish does not get away, for whoever is no better at it than anybody
 LUCK = {"dig": 1 / 3, "fish": 0.75}
 EFFORTS = ("dig", "fish")               # the deeds (items.py) that cost one too, each time
+WAITS = ("dig", "fish", "grill")        # and those a ghost does not do, before it has eaten
 MENDS = 50                              # from how much food on the hearts come back
 MEND_SECONDS = 30                       # a half of one each time
 
@@ -66,18 +67,20 @@ def refused(kinds, deeds):
     wrong += [f"{key} feeds and is not eaten" for key in sorted(set(FEEDS) - eaten)]
     wrong += [f"{key} feeds {many}" for key, many in FEEDS.items() if type(many) is not int or not 0 < many <= FULL]
     wrong += [f"{skill} is shown by {thing}, which there is none of" for skill, (_, thing, _, _) in SKILLS.items() if thing not in known]
-    wrong += [f"nobody knows how to {deed}" for deed in (*EFFORTS, *TEACHES) if deed not in deeds and deed != "take"]
+    wrong += [f"nobody knows how to {deed}" for deed in dict.fromkeys((*EFFORTS, *WAITS, *TEACHES)) if deed not in deeds and deed != "take"]
     wrong += [f"{deed} teaches {skill}, which is no skill" for deed, skill in TEACHES.items() if skill not in SKILLS]
     wrong += [f"nothing teaches {skill}" for skill in SKILLS if skill not in TEACHES.values()]
     if STEPS[0] != 0 or any(a >= b for a, b in zip(STEPS, STEPS[1:])):
         wrong.append("the levels do not follow each other")
-    if not 0 < LAST < HEARTS or not 0 < MENDS <= FULL:
+    # Or a ghost would never come back
+    wrong += [f"a ghost cannot {deed}" for deed in WAITS if deed == "eat"]
+    if not 0 < WAKES <= HEARTS or not 0 < MENDS <= FULL:
         wrong.append("the hearts, or when they come back")
     return wrong
 
 
 def walk():
-    return {"full": FULL, "hearts": HEARTS, "last": LAST, "tiles": TILES, "efforts": list(EFFORTS), "mends": MENDS, "mend": MEND_SECONDS,
+    return {"full": FULL, "hearts": HEARTS, "wakes": WAKES, "tiles": TILES, "efforts": list(EFFORTS), "waits": list(WAITS), "mends": MENDS, "mend": MEND_SECONDS,
             "luck": LUCK, "feeds": FEEDS, "steps": list(STEPS), "more": {skill: more for skill, (_, _, more, _) in SKILLS.items()}, "teaches": TEACHES,
             "cooked": COOKED}
 

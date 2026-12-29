@@ -101,7 +101,7 @@ the only part replaced here.
 | `drawings.py` | Those of them drawn for this village, a letter a pixel. Read by `art.py` alone |
 | `games.py` | Lists the games of wasm4.org a cabinet may start, in `web/games.json`. Run by hand, never by a build: see [Arcade cabinets](#arcade-cabinets) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, and before the whole page, `music.js` what plays in the club and its panel, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up, `body.js` the hearts, the food and the skills. `sky.js` is the hour of the village and its weather. And fourteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `weather.js`, the night, the rain and the lightning, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, and before the whole page, `music.js` what plays in the club and its panel, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up, `body.js` the hearts, the food and the skills. `sky.js` is the hour of the village and its weather. And fourteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `weather.js`, the night, the rain and the lightning, `ghosts.js`, who speaks without being there, and who has no heart left, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club, what members carry, how they are and what lies about. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -110,8 +110,8 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 95
-  places, by eighty-seven rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 96
+  places, by eighty-eight rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
@@ -1295,9 +1295,16 @@ a panel with the level of each skill and what it gives. The rules are in
 - **What each meal is worth**: a coffee 10, an apple, an orange or a mushroom
   20, bread or a donut 30, a grilled fish 50. Red mushrooms feed nobody.
 - **On an empty stomach** one no longer sprints, and each point of effort takes
-  half a heart instead. The last heart stays, whatever happens: one goes on
-  walking, picking up and eating, and neither digs nor fishes until a meal.
-  Nobody faints, and nothing one has is ever lost.
+  half a heart instead: ten holes, or some 500 tiles, for all five.
+- **With no heart left one is a ghost**, for everyone who sees them: the
+  drawing of those who [speak without being
+  there](#where-it-differs-from-valour), in the place of their token, where
+  they stand and go, with their name and what they have on
+  (`drawHaunted`, in `web/ghosts.js`; one rule of `build.py`). A ghost walks,
+  talks, picks up and eats. It neither sprints, digs, fishes nor grills, and
+  walls stop it, or it would come back to its body inside one. Any meal brings
+  one back, with one heart, whoever found it or laid it down there. Red
+  mushrooms are no meal: they make a small ghost. Nothing one has is ever lost.
 - **From half a stomach on**, hearts come back, one a minute, whether one is
   there or not.
 
@@ -1312,15 +1319,20 @@ The second level takes ten times, the fifth a hundred, the tenth and last 450.
 What a member laid down teaches nobody, or one would lay a thing down and pick
 it up again for ever. Writing in the room gives nothing either.
 
-One is told how one is, and nobody else is. Whoever is on the map sees one
-thing of it: the level somebody reaches, said over their head once what they did
-has been seen, and drawn over the night (`drawRisen`, in `web/items.js`).
+One is told how one is, and nobody else is. Whoever is on the map sees two
+things of it: who is a ghost, and the level somebody reaches, said over their
+head once what they did has been seen, and drawn over the night (`drawRisen`,
+in `web/items.js`).
 
 **What is kept** is in `/data/body.json`, written a few seconds after a change
 and when the server stops: a crash loses those seconds, and nothing one
 carries. Without that file, as on the day this came, the skills are counted from
 `items.log`, and everyone begins fed and well. The page works out the level of a
 skill from how often it was done, by the steps `body.py` gives both sides.
+
+**Going back** to a version from before there were ghosts: that one refuses a
+file with less than one heart in it, and its live server does not start. Stop the
+live server, raise every `hearts` under 2 to 2 in `/data/body.json`, then deploy.
 
 One rule is the page's alone, as how fast one walks always was: that nobody
 sprints on an empty stomach (`web/stride.js`). Whoever writes their own page can
@@ -1581,6 +1593,23 @@ from before it was taken out.
     the three ways and walks again, and as a phone by a tap and a drag. The chat
     site answered 502 for some 7 seconds, Matrix never failed.
   - Not tried: a real phone, and a member's page on the site.
+- **Who has no heart left**, on 29 December 2026, in the local copy of the
+  stack, with its own Synapse:
+  - `live.py` against made-up pages: 100 checks; the page under Node: 56;
+    `ghosts.js`: 110. Each rule taken out of a copy is caught by one of them.
+  - Two members in Chromium: one digs with half a heart left and is a ghost
+    for both, walks, goes no faster with Shift held (3.3 tiles a second), and
+    is refused a hole and a grill. A red mushroom makes a small ghost. After
+    an apple they have their token again, on both pages, once it is eaten, and
+    the same grill is theirs. What a ghost says is above it, and brings no
+    second one. It is still one after the page is opened again, and for whoever
+    comes out of a house.
+  - By day and by night; on phones of 390 pixels, and 740 held sideways: nothing
+    is cut. In LibreWolf, without a window: drawn as in Chromium, and
+    nothing refused by the page's policy.
+  - The version before does not start on a file with a ghost in it, and does
+    once its hearts are raised.
+  - Not tried: the site itself, and a real phone.
 - **How one is**, on 29 December 2026, in the local copy of the stack, with its
   own Synapse:
   - `live.py` against made-up pages: 85 checks (what tires, what feeds, the

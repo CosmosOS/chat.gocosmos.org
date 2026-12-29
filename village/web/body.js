@@ -81,6 +81,7 @@ export function skillsOf(done) {
 
 /** What the panel says of it, in a line. */
 export function wordsOf({ food, hearts }) {
+    if (!hearts) return "You are a ghost: eat something to come back.";
     if (!food) return "Your stomach is empty: eat, or you lose hearts as you go.";
     if (hearts >= rules.hearts) return "Walking, digging and fishing make you hungry.";
     return food >= rules.mends ? "Your hearts are coming back." : "Your hearts come back once you are half full.";
@@ -106,6 +107,7 @@ function row(rows, full) {
  *   on.open()      the panel opens
  *   on.change()    what is shown changed
  *   on.empty(is)   their stomach is empty, or no longer
+ *   on.ghost(is)   they have no heart left, or one again
  */
 export function makeBody({ on = {} } = {}) {
     const box = {
@@ -186,10 +188,11 @@ export function makeBody({ on = {} } = {}) {
         },
         /** The server: how they are, or null where nobody is hungry. */
         tell(said) {
-            const was = !!now && !now.food;
+            const was = !!now && !now.food, haunted = !!now && !now.hearts;
             now = said && Number.isInteger(said.food) && Number.isInteger(said.hearts) ? { food: said.food, hearts: said.hearts, done: said.done ?? {} } : null;
-            const is = !!now && !now.food;
+            const is = !!now && !now.food, haunts = !!now && !now.hearts;
             if (is !== was) on.empty?.(is);
+            if (haunts !== haunted) on.ghost?.(haunts);
             draw();
         },
         get opened() { return opened; },

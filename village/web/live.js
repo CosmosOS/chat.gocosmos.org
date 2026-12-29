@@ -45,10 +45,10 @@ const whole = (value) => Number.isInteger(value);
  *   start     { map, x, y, f }: where the player stands now
  *   on        what the page is told, each optional:
  *               welcome({ you, rooms, speech, furniture, parcels, houses, paint, music, items })   the server knows the member
- *               people([{ userId, name, avatarUrl, x, y, facing, seat, worn, small }], [{ userId, name, avatarUrl, map }])
+ *               people([{ userId, name, avatarUrl, x, y, facing, seat, worn, small, ghost }], [{ userId, name, avatarUrl, map }])
  *                                  who else is on the map, and from outdoors who is in the buildings, by the map
  *                                  of the inside of each, at each change. seat: [piece, place] for one who sits, else null. worn: { slot: thing }.
- *                                  small: until when, on the clock of performance.now(), or 0
+ *                                  small: until when, on the clock of performance.now(), or 0. ghost: they have no heart left
  *               here(mapId)        the server has the member on that map
  *               said(userId)       someone on the map just wrote in its room
  *               rooms(rooms)       a manager linked a room to a map: the whole list again
@@ -248,6 +248,7 @@ export function goLive(session, { address, start, on = {} }) {
             // Said when they come, and when it changes: not at each step
             worn: player.t === "move" ? people.get(player.id)?.worn ?? {} : onOf(player.w),
             small: player.t === "move" ? people.get(player.id)?.small ?? 0 : player.z > 0 ? performance.now() + player.z * 1000 : 0,
+            ghost: player.t === "move" ? people.get(player.id)?.ghost ?? false : player.g === true,
         });
         changed();
     }
@@ -419,6 +420,11 @@ export function goLive(session, { address, start, on = {} }) {
         case "small":
             if (!people.has(message.id) || !(message.for > 0)) break;
             people.get(message.id).small = performance.now() + message.for * 1000;
+            changed();
+            break;
+        case "ghost":
+            if (!people.has(message.id) || typeof message.is !== "boolean") break;
+            people.get(message.id).ghost = message.is;
             changed();
             break;
         case "wears":
