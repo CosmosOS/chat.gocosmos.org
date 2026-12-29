@@ -1572,7 +1572,11 @@ from before it was taken out.
     page's policy. The recorded walk there: 10,189 actions of 10,189.
   - `minimap.js`, and what `live.js` hands it, under Node: 103 checks. Copies
     with one rule taken out, 93, all fail.
-  - Not tried: a real phone.
+  - On the site, after the deploy: the 81 files served are the ones built, and
+    what members made is as it was. A guest in Chromium opens it, leaves it in
+    the three ways and walks again, and as a phone by a tap and a drag. The chat
+    site answered 502 for some 7 seconds, Matrix never failed.
+  - Not tried: a real phone, and a member's page on the site.
 - **How one is**, on 29 December 2026, in the local copy of the stack, with its
   own Synapse:
   - `live.py` against made-up pages: 85 checks (what tires, what feeds, the
