@@ -1508,8 +1508,15 @@ from before it was taken out.
     slowed four times: the animals take a third of a millisecond of each. For
     thirty members outdoors the server takes about one, four times a second.
   - What members keep on the site, read and loaded: all of it is taken.
-  - Not tried: LibreWolf, a real phone, two members side by side in browsers, a
-    whole day of the village.
+  - In LibreWolf, without a window: the page in the rain, with pigeons under
+    their trees, the cat by the stall and worms out. The recorded walk: 10,189
+    actions of 10,189, and where one can walk is what it was.
+  - On the site, after the deploy: the 81 files served are the ones built, the
+    63 animals are there and a guest's click on one opens its box. Two members
+    came back by themselves; 234 changes of the furniture, six houses and 490
+    painted tiles are kept. No error in the live server's log.
+  - Not tried: a member signed in on the site, a real phone, two members side by
+    side in browsers, a whole day of the village.
 - **The sky**, on 28 December 2026, on a build served on this machine, then in
   the local copy of the stack.
   - Under Node: 14 checks of `web/sky.js`, 23 of `web/wind.js`, 30 of
