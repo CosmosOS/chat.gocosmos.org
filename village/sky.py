@@ -61,7 +61,6 @@ OBJECTS = {
     "forest.tent.green": (4, 4, 5, 60, 1.4, 0, 0.8),
     "forest.tent.cream": (4, 4, 5, 60, 1.4, 0, 0.8),
     "forest.signpost": (1, 2, 5, 30, 1.2, 0, 0.9),
-    "forest.signpost.crow": (2, 3, 7, 46, 1.4, 0, 0.9),
     "forest.camp.sign": (7, 4, 0, 60, 1.1, 0, 1.0),
     "forest.board": (2, 2, 0, 30, 1.0, 0, 1.0),
     "commerce.market-stall": (2, 3, 4, 46, 1.2, 0, 0.9),

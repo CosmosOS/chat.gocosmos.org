@@ -165,7 +165,7 @@ BASES = {
     "forest.menhir.split": ((0, 1, 8, 3),),
     "forest.arch.stone": ((0, 1, 4, 3), (12, 1, 4, 3)),
     "forest.boulder": ((1, 1, 14, 7),),
-    **dict.fromkeys(("forest.signpost", "forest.signpost.crow"), ((1, 2, 2, 2),)),
+    "forest.signpost": ((1, 2, 2, 2),),
     "forest.tree.lanterns": ((10, 5, 6, 2),),
     "forest.tree.old": ((6, 1, 5, 2),),
     "forest.house.mushroom": ((4, 1, 16, 6),),

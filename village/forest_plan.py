@@ -95,7 +95,7 @@ PIECES = [
     ("log.bench", 29, 64), ("log.bench.long", 25, 67), ("campfire.pot", 30, 67), ("backpack.red", 21, 61), ("backpack.blue", 31, 61), ("board", 30, 55),
     ("picnic.table", 17, 67),
     ("fishing", 72, 64), ("crate.fish", 75, 70), ("log.bench", 64, 71), ("log.bench", 78, 70),
-    ("tree.lanterns", 88, 55), ("furniture.park-bench", 87, 59), ("furniture.park-bench", 95, 59), ("signpost.crow", 96, 55),
+    ("tree.lanterns", 88, 55), ("furniture.park-bench", 87, 59), ("furniture.park-bench", 95, 59), ("signpost", 96, 55),
     ("mushrooms.red", 107, 69), ("mushrooms.red", 106, 66), ("mushrooms.brown", 108, 64), ("mushrooms.red", 116, 66), ("mushrooms.brown", 115, 69), ("mushrooms.red", 114, 70), ("mushrooms.brown", 110, 70),
     ("house.mushroom", 108, 65), ("log.bench", 104, 68),
     ("furniture.park-bench", 110, 48), ("furniture.park-bench", 113, 48), ("signpost", 105, 48),

@@ -170,8 +170,6 @@ PICTURES = [
             layer("beach:Medium_Sea_Rock_1_Vers_2", 28, 1, dry="water", flip=True), layer("camp:Moss_1", 0, 33), layer("camp:Sprout_4", 47, 32)),
     picture("boulder", "Mossy boulder", 4, 4, "####/####",
             layer("beach:Big_Sea_Rock_Vers_2", 0, 0, dry="water"), layer("camp:Moss_2", 2, 48), layer("camp:Sprout_4", 44, 47), layer("camp:Mushrooms_2", 30, 49)),
-    picture("signpost.crow", "Signpost with a crow", 2, 3, "#.",
-            layer("camp:Sign_7", 0, 16), layer("moving:Crow_idle_Left_16x16", -1, 7, frame=32), ms=160, count=6),
     picture("signpost", "Signpost", 1, 2, "#", "camp:Sign_7"),
     picture("tree.birdhouse", "Tree with a birdhouse", 4, 5, ".##.",
             layer("camp:Tree_97"), layer("garden:Red_Little_Bird_House", 24, 45, crop=(0, 0, 16, 15))),
