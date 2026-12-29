@@ -602,6 +602,8 @@ and again a moment after any of that changes. What lies about is left out.
 - It takes 332 by 164 pixels in a window 1,600 wide, 249 by 123 under that,
   and 166 by 82 under 761. In a window of 600 or less it rests on the room of
   the map, in place of the corner, and gives way to a video played there.
+  From 890 to 1,180 it stands a line higher, over the end of the row of the
+  hearts.
 - The cross puts it away and **Map** brings it back; the browser remembers
   which. The cross is on a tab above the frame: in any corner of the map it hid
   whoever walked there. While one builds, neither is there.
@@ -888,8 +890,8 @@ their place: what an animal has no picture for is not seen.
 
 ## Furniture
 
-A member presses **Build**, under the name of the place. The panel has the
-192 pieces Valour's tileset has beside its houses, two fish tanks and 81 of the forest, under
+A member presses **Build**, beside the room's bar (under the name of the place
+in a small window). The panel has the 192 pieces Valour's tileset has beside its houses, two fish tanks and 81 of the forest, under
 a kind of their own, to find by kind or by name, and
 three tools: look around, move, remove. The engine shows the piece under the
 pointer, green where it fits and red where it does not. While one builds one
@@ -1280,9 +1282,11 @@ those things. It does not see that a picture changed under the same name.
 
 ### How one is
 
-Five hearts and five drumsticks stand over **Build** and **Bag**. A click on
-them opens a panel with the level of each skill and what it gives. The rules are
-in `body.py`; the live server counts (`Body`, in `live.py`), and the page shows
+Five hearts and five drumsticks stand beside **Build** and **Bag**: at the
+bottom, on the line of the room's bar and as high as it, or under the name of
+the place in a window under 890 pixels wide or 481 high. A click on them opens
+a panel with the level of each skill and what it gives. The rules are in
+`body.py`; the live server counts (`Body`, in `live.py`), and the page shows
 (`web/body.js`).
 
 - **Effort makes hungry, time does not.** A stomach holds 100 points. One goes

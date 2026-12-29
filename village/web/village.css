@@ -356,7 +356,8 @@ button:focus-visible, .village-canvas:focus-visible {
 }
 
 /* The ways into build mode and into the bag, under the name of the place, on
-   the left: the card of a house comes on the right */
+   the left: the card of a house comes on the right. Where there is room beside
+   the room's bar they stand there instead: further down */
 .village-ways {
     position: absolute;
     z-index: 5;
@@ -1193,6 +1194,57 @@ button.village-bag-place[aria-pressed="true"] {
 
     .village-chat-composer[data-playing] :is(.village-minimap, .village-minimap-open) {
         display: none;
+    }
+}
+
+/* The hearts, the food and the two ways, beside the room's bar: on its line,
+   as high, the hearts in the same frame. What is in the hand comes last, or
+   the others would move each time it does; what one feels is said above. With
+   the longest of it, Unlock the door, they end 868 pixels from the left */
+@media (min-width: 890px) and (min-height: 481px) {
+    .village-chat-head {
+        /* Without its switches too */
+        min-height: 36px;
+    }
+
+    .village-ways {
+        top: auto;
+        bottom: 16px;
+        left: 402px;
+        display: flex;
+        gap: 6px;
+        height: 36px;
+    }
+
+    .village-ways > .village-you-open {
+        display: flex;
+        gap: 10px;
+        padding: 0 6px;
+        border: 6px solid var(--wood);
+        border-image: url("gui/card.png") 8 fill / 8px;
+        background: var(--paper) padding-box;
+    }
+
+    .village-feels {
+        position: absolute;
+        bottom: calc(100% + 6px);
+        left: 0;
+    }
+
+    /* Beside the bag it comes down to that line */
+    .village-music {
+        max-height: calc(100% - 134px);
+    }
+}
+
+/* There, but with no room left for what stands on the right: that stays above */
+@media (min-width: 890px) and (max-width: 1180px) and (min-height: 481px) {
+    .village-minimap, .village-minimap-open, .village-build {
+        bottom: 58px;
+    }
+
+    .village-bag {
+        max-height: calc(100% - 134px);
     }
 }
 

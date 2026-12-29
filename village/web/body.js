@@ -2,8 +2,8 @@
  * How the player is: their hearts, what is left of their last meals, and what
  * they are good at.
  *
- * Five hearts and five drumsticks stand over the ways into build mode and the
- * bag. A click on them opens a panel with the skills, the level of each and
+ * Five hearts and five drumsticks stand beside the ways into build mode and
+ * the bag. A click on them opens a panel with the skills, the level of each and
  * what it is good for. The live server counts all of it (live.py, Body) and
  * says it to its member alone; this file shows it, and works out a level from
  * how often a thing was done, as body.py does.
