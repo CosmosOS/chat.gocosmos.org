@@ -1609,7 +1609,12 @@ from before it was taken out.
     nothing refused by the page's policy.
   - The version before does not start on a file with a ghost in it, and does
     once its hearts are raised.
-  - Not tried: the site itself, and a real phone.
+  - On the site, after the deploy: the 81 files served are the ones built, the
+    six members are as they were, and the live server's log has no error. The
+    chat site did not answer for some 8 seconds, Matrix never failed. As a
+    guest, in Chromium: one walks, and a member without a heart, made up in the
+    page alone, is drawn as here.
+  - Not tried: a member who runs out of hearts on the site, and a real phone.
 - **How one is**, on 29 December 2026, in the local copy of the stack, with its
   own Synapse:
   - `live.py` against made-up pages: 85 checks (what tires, what feeds, the
