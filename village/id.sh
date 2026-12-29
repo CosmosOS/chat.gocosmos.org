@@ -12,7 +12,7 @@
 set -eu
 cd "$(dirname "$0")"
 {
-    cat Dockerfile Caddyfile upstream.sh voxpopuli.sh build.py scene.py quarter.py houses.py sayings.py items.py sky.py animals.py forest.py forest_pictures.py forest.json gui.py live.py speech.py rooms.json id.sh
+    cat Dockerfile Caddyfile upstream.sh voxpopuli.sh build.py scene.py quarter.py houses.py sayings.py items.py body.py sky.py animals.py forest.py forest_pictures.py forest.json gui.py live.py speech.py rooms.json id.sh
     find web -type f | LC_ALL=C sort | xargs cat
     # Not what Python leaves beside them
     find fauna -name '*.py' | LC_ALL=C sort | xargs cat /dev/null

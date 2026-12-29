@@ -54,6 +54,8 @@ in to, and members meet there.
 - Playing at an arcade cabinet puts it before the whole page. One chooses on
   its screen among wasm4.org's games, and goes from one to another there (see
   [Arcade cabinets](#arcade-cabinets)).
+- Walking, digging and fishing make a member hungry, meals feed them, and what
+  they do often they do a little better (see [How one is](#how-one-is)).
 - A guest walks alone: nobody is shown to them and they are shown to nobody.
 - Drawn with LimeZu's artwork when the build is given an atlas, and as plain
   shapes without one (see [Artwork](#artwork)). The water of the fountain
@@ -93,13 +95,14 @@ the only part replaced here.
 | `forest_plan.py` | Draws the plan. Run by hand, never by a build |
 | `sayings.py` | What the old tree, the mushroom and the backpacks answer, each fact with the page it was checked on: see [What one does with a piece](#what-one-does-with-a-piece) |
 | `items.py` | The things members pick up, carry, hold and wear, a line each, what one does with them, and where they lie about by themselves: see [What one carries](#what-one-carries) |
+| `body.py` | What makes a member hungry, what each food is worth, and what they get better at: see [How one is](#how-one-is) |
 | `sky.py` | What the wind moves of each picture, where its lamps are and its windows: see [The sky](#the-sky) |
 | `animals.py`, `fauna/` | The animals: their pictures, where each lives, what it needs and what one does with it, a file for each kind. See [The animals](#the-animals) |
 | `drawings.py` | Those of them drawn for this village, a letter a pixel. Read by `art.py` alone |
 | `games.py` | Lists the games of wasm4.org a cabinet may start, in `web/games.json`. Run by hand, never by a build: see [Arcade cabinets](#arcade-cabinets) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, `music.js` what plays in the club and its panel, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up. `sky.js` is the hour of the village and its weather. And fourteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `weather.js`, the night, the rain and the lightning, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
-| `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club, what members carry and what lies about. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, `music.js` what plays in the club and its panel, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up, `body.js` the hearts, the food and the skills. `sky.js` is the hour of the village and its weather. And fourteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `weather.js`, the night, the rain and the lightning, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
+| `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club, what members carry, how they are and what lies about. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
 | `voxpopuli.sh` | Fetches voxpopuli, the version and the sum it names |
@@ -1196,7 +1199,7 @@ one stands; at a fire, a fountain, the pond or the door, a click on it too.
 
 | Thing | What it is for |
 | --- | --- |
-| Apple, orange, bread, donut, mushroom, coffee | One walks 1.3 times as fast for a minute, sprinting too |
+| Apple, orange, bread, donut, mushroom, coffee | Feeds, and one walks 1.3 times as fast for a minute, sprinting too |
 | Red mushrooms | One is small for a minute, and everyone sees it |
 | Stick and rope | Together, a fishing rod |
 | Fishing rod | Fishes at the pond of the forest: four to nine seconds, a fish three times in four. A step ends it |
@@ -1263,6 +1266,53 @@ To add a thing, add a line to `KINDS` in `items.py`, with what one does with it
 pack has a good one; look at it on a token at the size of the game. Then pack the artwork again and put the art dir on the server before
 the push: the build refuses an art dir that has not the pictures of exactly
 those things. It does not see that a picture changed under the same name.
+
+### How one is
+
+Five hearts and five drumsticks stand over **Build** and **Bag**. A click on
+them opens a panel with the level of each skill and what it gives. The rules are
+in `body.py`; the live server counts (`Body`, in `live.py`), and the page shows
+(`web/body.js`).
+
+- **Effort makes hungry, time does not.** A stomach holds 100 points. One goes
+  every 50 tiles walked, for each hole dug and each cast that comes to its end.
+  Who stands there and talks spends nothing.
+- **What each meal is worth**: a coffee 10, an apple, an orange or a mushroom
+  20, bread or a donut 30, a grilled fish 50. Red mushrooms feed nobody.
+- **On an empty stomach** one no longer sprints, and each point of effort takes
+  half a heart instead. The last heart stays, whatever happens: one goes on
+  walking, picking up and eating, and neither digs nor fishes until a meal.
+  Nobody faints, and nothing one has is ever lost.
+- **From half a stomach on**, hearts come back, one a minute, whether one is
+  there or not.
+
+| Skill | Goes up with | Each level gives |
+| --- | --- | --- |
+| Digging | A hole | Something found 2 times more in a hundred, twice that with the helmet |
+| Fishing | A cast, whatever comes of it | A fish kept 2 times more in a hundred |
+| Cooking | A fish grilled, or two at once | 3 points more in a grilled fish one eats |
+| Gathering | A thing picked up that lay there by itself | 3 tiles more to a point of food |
+
+The second level takes ten times, the fifth a hundred, the tenth and last 450.
+What a member laid down teaches nobody, or one would lay a thing down and pick
+it up again for ever. Writing in the room gives nothing either.
+
+One is told how one is, and nobody else is. Whoever is on the map sees one
+thing of it: the level somebody reaches, said over their head once what they did
+has been seen, and drawn over the night (`drawRisen`, in `web/items.js`).
+
+**What is kept** is in `/data/body.json`, written a few seconds after a change
+and when the server stops: a crash loses those seconds, and nothing one
+carries. Without that file, as on the day this came, the skills are counted from
+`items.log`, and everyone begins fed and well. The page works out the level of a
+skill from how often it was done, by the steps `body.py` gives both sides.
+
+One rule is the page's alone, as how fast one walks always was: that nobody
+sprints on an empty stomach (`web/stride.js`). Whoever writes their own page can
+sprint; they lose their hearts like anyone.
+
+To add a food, add it to `items.py` and what it is worth to `FEEDS`: the build
+refuses a food without it.
 
 ## Music
 
@@ -1403,8 +1453,8 @@ as WizardChat's and the bridge's are:
   site's Caddy sends `/village/live` to it. It runs as nobody, on a file
   system it cannot write but for its volume, which holds the rooms managers
   chose, what members changed of the furniture, whose the parcels are, the
-  houses on them, what is painted, what plays in the club, what members carry
-  and what lies about, and reaches
+  houses on them, what is painted, what plays in the club, what members carry,
+  how they are and what lies about, and reaches
   Synapse inside the stack.
   Outside it, it asks YouTube alone (`VILLAGE_YOUTUBE`,
   `VILLAGE_YOUTUBE_PICTURES`, empty for nothing asked), with a video's id.
@@ -1494,6 +1544,25 @@ With the commit `build.py` names, in the browser of the test harness
 map had a call, on LiveKit: what the entries say of a call, or of voice on, is
 from before it was taken out.
 
+- **How one is**, on 29 December 2026, in the local copy of the stack, with its
+  own Synapse:
+  - `live.py` against made-up pages: 85 checks (what tires, what feeds, the
+    hearts with time, the levels, who is told what, what is kept through a stop,
+    and a file that cannot be written). The page under Node: 44. Each rule taken
+    out of a copy is caught by one of them.
+  - Two members in Chromium: one digs their thirtieth hole and the other sees the
+    level, by night in the rain; fishing, grilling and eating. On an empty
+    stomach a sprint goes from 5.8 tiles a second to 3.2, a hole takes half a
+    heart, and at the last heart it is refused until a meal.
+  - Phones of 390 and 360 pixels, and one held sideways: nothing is cut nor over
+    the room. A guest sees none of it. In LibreWolf, without a window: the
+    panel, a meal, and nothing refused by the page's policy.
+  - The recorded walk in LibreWolf: 10,189 actions of 10,189.
+  - The journal of the site, read there with nobody named: its six members
+    would begin at levels 2 to 8. The furniture, the houses and the paint they
+    made are all taken.
+  - Not tried: the site itself, a real phone, and how long a stomach lasts for
+    those who play.
 - **The animals**, on 29 December 2026, on a build served on this machine with
   a stand-in homeserver:
   - `live.py` against made-up pages and made-up animals: 39 checks (who may do

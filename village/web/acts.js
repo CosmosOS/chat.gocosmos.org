@@ -33,6 +33,8 @@ const SHOWN = -19;
 const LASTS = { eat: 1000, shrink: 1250, dig: 1000, plant: 650, water: 1050, fill: 850, open: 1000, make: 750, read: 2800, throw: 260 };
 // And from when on what came of it is shown, held up for so long
 const SHOW_MS = 900;
+// What somebody got better at is said after that, and after the words of it, for so long
+const SAID_MS = 1400, RISE_MS = 2400;
 // A shovel goes in three times; a flower is in the ground, and wet, after so long
 const STROKE_MS = 300, PLANTED_MS = 330, WET_MS = 520;
 // The line: drawn back, thrown, in the water. And once something bit, or not:
@@ -58,6 +60,7 @@ const WAYS = { 0: [0, 1], 1: [-1, 0], 2: [1, 0], 3: [0, -1] };
 
 const acts = new Map();     // user id -> { do, key, map, x, y, since, to, got, piece, cast, ended }
 let blooms = [];            // { map, key, x, y, since }
+const rises = new Map();    // user id -> { words, since }: they got better at something
 const waters = new Map();   // map id -> "x,y" of the tiles one can fish in
 
 const now_ = () => performance.now();
@@ -131,7 +134,7 @@ export function endAct(id, got, now = now_()) {
 /** Forgets what everyone does but those: they left the map. */
 export function onlyActing(ids) {
     const kept = new Set([...ids].map(String));
-    for (const id of [...acts.keys()]) if (!kept.has(id)) acts.delete(id);
+    for (const some of [acts, rises]) for (const id of [...some.keys()]) if (!kept.has(id)) some.delete(id);
 }
 
 /** A watered flower came into bloom there. */
@@ -172,6 +175,18 @@ export function untilShown(id, now = now_()) {
 export function untilEaten(id, now = now_()) {
     const one = actOf(id, now);
     return one && (one.do === "eat" || one.do === "shrink") ? Math.max(0, one.since + LASTS.eat - now) : 0;
+}
+
+/** That member got better at something: it is said over their head, once what they did has been seen. */
+export function rise(id, words, now = now_()) {
+    rises.set(String(id), { words, since: now + untilShown(id, now) + SAID_MS });
+}
+
+/** What is said of it at that moment: { words, up: how high it went, from 0 to 1, alpha }, or null. */
+export function roseOf(id, now = now_()) {
+    const one = rises.get(String(id)), t = one ? now - one.since : -1;
+    if (t >= RISE_MS) rises.delete(String(id));
+    return t < 0 || t >= RISE_MS ? null : { words: one.words, t, up: slow(part(t, 0, 500)), alpha: 1 - part(t, RISE_MS - 400, RISE_MS) };
 }
 
 /** How much of a hole is dug at a moment after it was begun, in the ground of a flower, and whether it is wet by then. */
@@ -264,6 +279,13 @@ function ripple(pen, x, y, t, ms = 900, wide = 8) {
         const angle = n / 20 * Math.PI * 2;
         pen.dot(Math.round(x + Math.cos(angle) * r), Math.round(y + Math.sin(angle) * r * 0.45), 1, 1, WATER[1], alpha);
     }
+}
+
+/** The lights around whoever got better at something: `t` since it is said. */
+export function drawRise(ctx, pixel, centerX, centerY, t) {
+    const pen = penOf(ctx, centerX, centerY, pixel, null);
+    sparkle(pen, 0, 0, t, { ms: 900, wide: 11, many: 10, seed: 7 });
+    sparkle(pen, 0, 0, t - 500, { ms: 900, wide: 14, many: 8, seed: 19 });
 }
 
 /** What they got, if anything, up over their head: `t` since it got there. */
@@ -642,5 +664,6 @@ export function drawOnMap(drawables, ctx, map, px, cameraX, cameraY, { draw, siz
 /** Forgets all of it: for a test. */
 export function stopAll() {
     acts.clear();
+    rises.clear();
     blooms = [];
 }

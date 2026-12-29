@@ -81,7 +81,7 @@ import tempfile
 COMMIT = "fe3d137dc421d69f2f718712e92340b6c0f0cbf5"   # 11 December 2026
 HERE = pathlib.Path(__file__).resolve().parent
 
-# scene.py, quarter.py, houses.py, sayings.py, items.py, the forest's and gui.py, by their path: run with `python3 -I`, this directory is not searched
+# scene.py, quarter.py, houses.py, sayings.py, items.py, body.py, the forest's and gui.py, by their path: run with `python3 -I`, this directory is not searched
 def _beside(name):
     spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -91,7 +91,7 @@ def _beside(name):
 
 scene, quarter, houses = _beside("scene"), _beside("quarter"), _beside("houses")
 forest, forest_pictures = _beside("forest"), _beside("forest_pictures")
-sayings, gui, items, sky, animals = _beside("sayings"), _beside("gui"), _beside("items"), _beside("sky"), _beside("animals")
+sayings, gui, items, sky, animals, body = _beside("sayings"), _beside("gui"), _beside("items"), _beside("sky"), _beside("animals"), _beside("body")
 
 ENGINE = "Valour/Client/Components/Windows/Villages/VillageWindowComponent.razor.js"
 MODULES = "Valour/Client/wwwroot/ts"
@@ -210,6 +210,10 @@ RULES = {
         r"    drawSky(ctx, map, px, state.renderCameraX, state.renderCameraY, state.viewportWidth, state.viewportHeight,\n"
         r"        [ensureLocalPlayerPosition(state, state.currentMapId), ...state.remotes.values()].filter(Boolean),\n"
         r"        state.tilesets.get(map.tilesetKey)?.lamps, performance.now());\n", 1),
+    # draw: what somebody got better at (web/body.js) is read by night too
+    "a level somebody reached is over the night": (
+        r"(?P<sky>        state\.tilesets\.get\(map\.tilesetKey\)\?\.lamps, performance\.now\(\)\);\n)",
+        r"\g<sky>    drawRisen(ctx);\n", 1),
     # applyBuildResult: what was furnished, put on the map one stands on. In
     # Valour a page is told of its own map only. Here it is told of every map
     # (live.py), since it keeps them all: the change names the one it is of.
@@ -473,7 +477,7 @@ RULES = {
     # member holds and wears, is the page's to draw (web/items.js)
     "the engine asks the page's script for what one carries": (
         r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
-        r'\g<last>import { drawWorn, layThings, leastZoom, sizeOf } from "../items.js";\n', 1),
+        r'\g<last>import { drawRisen, drawWorn, layThings, leastZoom, sizeOf } from "../items.js";\n', 1),
     # drawWorldSorted: what lies about is drawn among what stands, a moment
     # before whoever stands on it
     "what lies about is drawn among the rest": (
@@ -1038,7 +1042,7 @@ def main():
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
                           ("paint.js", {"paintAreas", "paintFits"}), ("forest.js", {"drawFloor", "inThicket", "standing"}),
                           ("bases.js", {"basesAt", "basesOf", "blockedBy", "depthOf", "feetAt", "heldAt", "holdersOf", "pieceFits", "tileAt"}),
-                          ("items.js", {"drawWorn", "layThings", "leastZoom", "sizeOf"}), ("animals.js", {"layAnimals"}),
+                          ("items.js", {"drawRisen", "drawWorn", "layThings", "leastZoom", "sizeOf"}), ("animals.js", {"layAnimals"}),
                           ("stride.js", {"isFar", "stepFrom", "stepMs", "wayOfFinger", "wayOfKeys"})):
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
@@ -1247,6 +1251,10 @@ def main():
         built["houses"] = lodging
         # Nor what members carry (web/items.js)
         built["items"] = items.drawn(things)
+        # Nor how members are (web/body.js)
+        wrong = body.refused(items.KINDS, items.DEEDS)
+        check(not wrong, "every food feeds, and every skill is taught by something", "; ".join(wrong) or f"{len(body.FEEDS)} and {len(body.SKILLS)}")
+        built["body"] = body.drawn()
         # Nor the animals (web/animals.js)
         built["animals"] = animals.drawn(note.get("animals") if art else None)
         files["scene.json"] = json.dumps(built, separators=(",", ":"))
@@ -1300,6 +1308,7 @@ def main():
         # has room for all of its own, many times over
         walk["items"] = items.walk(built, scene.Tileset(manifest), plan["village"], lambda map_id, x, y: not stand(map_id, {"x": x, "y": y}),
                                    walk["paint"]["grounds"])
+        walk["body"] = body.walk()
         # A deed is done at pieces there are, and a book read from a list there is
         apart = [f"nothing is called {start}" for start in sorted({start for deed in items.DEEDS.values() for start in deed[0] or ()})
                  if not any(key.startswith(start) for key in walk["catalog"])]

@@ -40,6 +40,8 @@
         <!-- Build mode, for a member: palette.js fills it. Each tool is
              named as the engine names it -->
         <div class="village-ways">
+            <!-- Their hearts and what they ate: body.js draws them -->
+            <button type="button" id="village-you-open" class="village-you-open" aria-controls="village-you" aria-expanded="false" hidden></button>
             <button type="button" id="village-build-open" aria-controls="village-build" aria-expanded="false" hidden>Build</button>
             <button type="button" id="village-bag-open" aria-controls="village-bag" aria-expanded="false" aria-keyshortcuts="I" title="What you carry (I)" hidden>Bag</button>
             <!-- What one does with what is in the hand, and what one feels: bag.js -->
@@ -87,6 +89,17 @@
                 <button type="button" id="village-bag-every" hidden>Lay all down</button>
             </div>
             <p id="village-bag-note" class="village-bag-note" role="status"></p>
+        </aside>
+
+        <!-- How the member is, and what they are good at: body.js fills it -->
+        <aside id="village-you" class="village-bag village-you" aria-label="You" hidden>
+            <header>
+                <strong id="village-you-name"></strong>
+                <button type="button" id="village-you-close" class="village-quiet">Close</button>
+            </header>
+            <div id="village-you-rows" class="village-you-rows" aria-hidden="true"></div>
+            <p id="village-you-note"></p>
+            <ul id="village-you-skills" class="village-you-skills"></ul>
         </aside>
 
         <!-- What one can do with the piece of furniture one clicked on, beside

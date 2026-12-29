@@ -71,6 +71,8 @@ const whole = (value) => Number.isInteger(value);
  *               animals(change)    what the animals of a map do instead of what the time says: { map, now, acts, fed }
  *               tended(deed)       somebody on the map did something with one, the player too: { id, animal, do, key, got, says }
  *               bag(mine)          what the player carries now, and has on: { bag, on }
+ *               body(mine)         how they are now: { food, hearts, done: { skill: how often } }
+ *               level(gain)        somebody on the map, the player too, got better at something: { id, skill, level }
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
  * Returns { at(map, x, y, f), said(), speak(who, text), choices(), link(map, room), furnish(question),
@@ -292,6 +294,8 @@ export function goLive(session, { address, start, on = {} }) {
                 music: message.music && typeof message.music === "object" ? message.music : null,
                 // What lies about, what the member carries and has on. Null where nobody carries anything
                 items: message.items && typeof message.items === "object" ? message.items : null,
+                // What the member has in their stomach, their hearts and what they are good at. Null where nobody is hungry
+                body: message.body && typeof message.body === "object" ? message.body : null,
                 // What the animals do that the time does not say. Null where there are none
                 animals: message.animals && typeof message.animals === "object" ? message.animals : null,
             };
@@ -381,6 +385,12 @@ export function goLive(session, { address, start, on = {} }) {
             break;
         case "bag":
             on.bag?.(message);
+            break;
+        case "body":
+            on.body?.(message);
+            break;
+        case "level":
+            if (typeof message.id === "string" && typeof message.skill === "string" && whole(message.level)) on.level?.(message);
             break;
         case "animals":
             if (typeof message.map === "string") on.animals?.(message);

@@ -44,6 +44,7 @@ const NOT_CARRIED = {
     taken: "No room here: take a step.",
     tired: "Enough holes for now: yours fill up in a few minutes.",
     dry: "No flower here waits for water: plant one first.",
+    weak: "You are too hungry for that: eat something first.",
     "slow down": "Too fast: wait a moment.",
     "not kept": "The village could not keep that: nothing changed.",
     unreachable: "No answer: try again in a moment.",

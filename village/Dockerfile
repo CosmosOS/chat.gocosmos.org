@@ -29,7 +29,7 @@ RUN bash upstream.sh /upstream
 # What the speech server says lines with: only its image takes it
 COPY voxpopuli.sh ./
 RUN bash voxpopuli.sh /voxpopuli
-COPY scene.py quarter.py houses.py sayings.py items.py sky.py animals.py forest.py forest_pictures.py forest.json gui.py rooms.json ./
+COPY scene.py quarter.py houses.py sayings.py items.py body.py sky.py animals.py forest.py forest_pictures.py forest.json gui.py rooms.json ./
 COPY fauna fauna
 COPY web web
 COPY art /art

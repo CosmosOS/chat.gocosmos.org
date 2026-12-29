@@ -18,7 +18,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { BOUNCE_MS, bloom, bounce, drawOnMap, drawOnMember, dug, risen, soaked, untilEaten } from "./acts.js";
+import { BOUNCE_MS, bloom, bounce, drawOnMap, drawOnMember, drawRise, dug, risen, roseOf, soaked, untilEaten } from "./acts.js";
 import { isPlace } from "./bases.js";
 import { shoved } from "./wind.js";
 
@@ -64,6 +64,7 @@ const small = new Map();    // user id -> { since, until }
 let far = false;            // whether the player looks through binoculars
 let hint = null;            // what the player is told of the thing at hand: { key }, or null
 let gained = null;          // { words, over, since }
+const better = [];          // those drawn who just got better at something, and where: until drawRisen
 
 const whole = (value) => Number.isInteger(value);
 
@@ -379,7 +380,8 @@ function drawHand(ctx, x, y, pixel, colour) {
  * on them is said by items.py.
  */
 export function drawWorn(ctx, userId, px, centerX, centerY, ring) {
-    const on = worn.get(String(userId)) ?? {}, pixel = px / grid;
+    const on = worn.get(String(userId)) ?? {}, pixel = px / grid, rose = roseOf(userId);
+    if (rose) better.push({ ctx, rose, px, pixel, centerX, centerY });
     const wear = (slot) => {
         if (!on[slot]) return;
         const { right, low } = kinds.get(on[slot]);
@@ -399,8 +401,23 @@ export function drawWorn(ctx, userId, px, centerX, centerY, ring) {
     if (on.hand) show(hand);
 }
 
+/**
+ * The engine, once the night is over the map: what those it has just drawn
+ * got better at, over their head and the hat on it. Under the night these
+ * words would be as dark as it is.
+ */
+export function drawRisen(ctx) {
+    for (const { rose, px, pixel, centerX, centerY } of better.splice(0).filter((one) => one.ctx === ctx)) {
+        drawRise(ctx, pixel, centerX, centerY, rose.t);
+        ctx.save();
+        ctx.globalAlpha = rose.alpha;
+        write(ctx, rose.words, centerX, centerY - px * (0.8 + 0.35 * rose.up), Math.max(9, Math.round(px * 0.26)), "#ffd84a");
+        ctx.restore();
+    }
+}
+
 /** Words as the engine writes the names of the members. */
-function write(ctx, words, x, y, size) {
+function write(ctx, words, x, y, size, colour = "#ffffff") {
     ctx.font = `600 ${size}px sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -408,7 +425,7 @@ function write(ctx, words, x, y, size) {
     ctx.lineJoin = "round";
     ctx.strokeStyle = "rgba(0, 0, 0, 0.72)";
     ctx.strokeText(words, x, y);
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = colour;
     ctx.fillText(words, x, y);
 }
 

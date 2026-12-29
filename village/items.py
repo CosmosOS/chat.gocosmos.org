@@ -117,7 +117,7 @@ def food(label="Eat", deed="eat"):
     return deed, label
 
 
-FASTER = "it: you walk faster for a minute."
+FASTER = "it: it feeds you, and you walk faster for a minute."
 FLOWER = "Plant it on grass and water it: five minutes later there are three."
 PLANT = ("plant", "Plant")
 KINDS = (
@@ -151,7 +151,7 @@ KINDS = (
     thing("rod", "Fishing rod", None, 0, "drawn:rod", (2, 14), ("fish", "Fish"), "Hold it and fish at the pond, in the forest."),
     thing("fish.raw", "Raw fish", None, 0, "drawn:fish.raw", (3, 13), ("grill", "Grill a fish"), "Grill it at a campfire."),
     thing("fish.grilled", "Grilled fish", None, 0, "drawn:fish.grilled", (3, 13), food(),
-          "Eat it: you walk faster for three minutes."),
+          "Eat it: a real meal, and you walk faster for three minutes."),
     thing("worm", "Worm", None, 0, "drawn:worm", (4, 13), None, "Have one on you when you fish: the fish does not get away."),
     thing("bucket.full", "Bucket of water", None, 0, "drawn:bucket.full", (4, 13), ("water", "Water"),
           "Hold it and water the flowers planted around you."),

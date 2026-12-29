@@ -21,10 +21,16 @@ const FED = 1.3;
 const FAR = 64;
 
 let fed = 0;                // until when one walks faster, on the clock of performance.now()
+let hungry = false;         // whether their stomach is empty
 
 /** One ate: they walk faster for so many seconds more. */
 export function hasten(seconds, now = performance.now()) {
     fed = now + 1000 * seconds;
+}
+
+/** Nobody sprints on an empty stomach (body.py). */
+export function starve(empty) {
+    hungry = empty;
 }
 
 const WAYS = {
@@ -66,5 +72,5 @@ export function stepFrom(way, x, y, walkable) {
 /** How long that step takes when one of a quarter in a line takes `walk` ms: a slant is longer. */
 export function stepMs(walk, from, to, sprints, now = performance.now()) {
     const length = Math.hypot(to.x - from.x, to.y - from.y) / QUARTER;
-    return walk * length / (sprints ? SPRINT : 1) / (now < fed ? FED : 1);
+    return walk * length / (sprints && !hungry ? SPRINT : 1) / (now < fed ? FED : 1);
 }

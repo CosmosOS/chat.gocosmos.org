@@ -29,6 +29,7 @@
  *   items.js     what lies about, what members hold and wear, and what is in the ground
  *   acts.js      what one sees of somebody who does something with a thing
  *   bag.js       the bag they carry it in
+ *   body.js      their hearts, what they ate, and what they are good at
  *   animals.js   the animals: where each is, what it does (fauna-*.js: what is drawn of each besides)
  *   meet.js      what a click on one opens
  *   minimap.js   the map made small in the corner, and who is on it
@@ -66,8 +67,9 @@ import * as items from "./items.js";
 import * as animals from "./animals.js";
 import { makeMeeting } from "./meet.js";
 import { makeBag } from "./bag.js";
+import { knowBody, makeBody, skillName } from "./body.js";
 import { makeMinimap } from "./minimap.js";
-import { hasten } from "./stride.js";
+import { hasten, starve } from "./stride.js";
 import { setClock } from "./sky.js";
 import { resolveVillagePreviewImages } from "./engine/VillageAtlasProtection.js";
 import * as voices from "./voices.js";
@@ -90,7 +92,7 @@ const view = {
     live: null, people: 0, room: null, manager: false,
     speech: { offered: false, on: false, ready: false, saying: false },
     build: { offered: false, open: false, tool: null, item: null },
-    object: null, parcels: null, houses: 0, painted: 0, music: null, bag: null, arcade: null,
+    object: null, parcels: null, houses: 0, painted: 0, music: null, bag: null, body: null, arcade: null,
     minimap: null,
 };
 
@@ -243,6 +245,7 @@ async function start() {
     let linking = null;         // the building whose room is being chosen, by its id
     knowBases(scene.buildCatalog);
     items.knowThings(scene.items);
+    knowBody(scene.body);
     acts.knowWater(scene.maps);
     animals.knowAnimals(scene.animals);
     animals.loadFauna();
@@ -256,6 +259,7 @@ async function start() {
     let palette = null;         // the panel one furnishes from, once the engine runs
     let objects = null;         // what a click on a piece of furniture opens, as well
     let bag = null;             // what the player carries, as well
+    let body = null;            // and how they are
     let meeting = null;         // what a click on an animal opens, as well
     let minimap = null;         // the map made small, in the corner, as well
     let nearer = 0.65;          // how near they looked before they took the binoculars: the engine's own to begin with
@@ -279,8 +283,8 @@ async function start() {
         // A house a member built stands for its parcel, which it covers
         const lot = houses.plotOf(building?.id);
         const plot = lot ?? find(view.mapId, "plots", view.plot);
-        // While one builds, a click is for the furniture. The bag opens where the card is
-        const place = palette?.opened || bag?.opened ? null : building ?? plot;
+        // While one builds, a click is for the furniture. The bag opens where the card is, and so does what one is
+        const place = palette?.opened || bag?.opened || body?.opened ? null : building ?? plot;
         $("village-place").hidden = !place;
         if (!place) return;
         $("village-place-name").textContent = lot ? called(lot) : place.name;
@@ -1119,6 +1123,7 @@ async function start() {
                         meeting?.close();
                         objects.letGo();
                         bag?.close();
+                        body?.close();
                     }
                     offerThings();
                     drawPlace();
@@ -1191,11 +1196,11 @@ async function start() {
                 open() {
                     palette.close();
                     objects.close();
+                    body?.close();
                 },
                 change() {
                     view.bag = bag?.state ?? null;
-                    $("village-canvas").parentElement.toggleAttribute("data-bag", !!bag?.opened);
-                    if (bag) drawPlace();
+                    drawPanels();
                 },
             },
         });
@@ -1208,7 +1213,42 @@ async function start() {
             items.showThings(image);
             animals.showAnimals(image);
             bag.draw();
+            body.draw();
         }).catch(() => {});
+    }
+
+    /** The bag or what one is: one at a time, where the card of a place is. */
+    function drawPanels() {
+        $("village-canvas").parentElement.toggleAttribute("data-bag", !!bag?.opened || !!body?.opened);
+        if (bag) drawPlace();
+    }
+
+    // --- how one is ---
+
+    function readyBody() {
+        body = makeBody({
+            on: {
+                open() {
+                    palette.close();
+                    objects.close();
+                    bag?.close();
+                },
+                change() {
+                    view.body = body?.state ?? null;
+                    drawPanels();
+                },
+                empty(is) {
+                    starve(is);
+                    if (is) objects.say("Your stomach is empty: no sprint until you eat, and you lose hearts as you go.");
+                },
+            },
+        });
+    }
+
+    /** Somebody got better at something: it is said over their head. */
+    function showLevel({ id, skill, level }) {
+        const name = skillName(skill);
+        if (name && placeOf(id)) acts.rise(id, `${name} level ${level}`);
     }
 
     // --- the animals ---
@@ -1250,6 +1290,7 @@ async function start() {
     function offerThings() {
         const may = view.live === "live" && !!live?.info?.items;
         bag?.offer(may);
+        body?.offer(may && !!live.info.body);
         items.offerThings(may && !palette.opened ? (finger ? "" : "E") : null);
     }
 
@@ -1367,6 +1408,7 @@ async function start() {
                     animals.tellAnimals(info.animals);
                     items.showBuried(info.items?.buried);
                     tellBag(info.items);
+                    body.tell(info.body);
                     openRoom();
                     drawPlace();
                 },
@@ -1385,6 +1427,8 @@ async function start() {
                 music: music.tell,
                 lying: tellLying,
                 bag: tellBag,
+                body: (mine) => body.tell(mine),
+                level: showLevel,
                 animals: animals.tellAnimals,
                 tended: showTended,
                 soil: items.grow,
@@ -1623,6 +1667,7 @@ async function start() {
     readyPalette();
     readyObjects();
     readyBag();
+    readyBody();
     readyMeeting();
     changedFurniture.then((said) => {
         // Not over what the live server told since, which is newer
