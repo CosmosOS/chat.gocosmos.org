@@ -868,7 +868,6 @@ their place: what an animal has no picture for is not seen.
 | Pigeon | 7 | Come around who holds bread |
 | Frog | 7 | Dives. Up at night and in the rain. Kissed, it makes one quick for a minute |
 | Gull | 3 | A thief: out of the hand, or a fish just caught. Walking up to it sends it away |
-| Crab | 4 | Shows what it found in the water |
 | Worm | 10 | Out in the rain. With one in the bag no fish gets away |
 | Spider | 5 | Out at night. Its silk is a rope |
 | Fish | 6 | Come to bread and to worms |
@@ -1518,6 +1517,7 @@ from before it was taken out.
     painted tiles are kept. No error in the live server's log.
   - Not tried: a member signed in on the site, a real phone, two members side by
     side in browsers, a whole day of the village.
+  - The four crabs of the pond were taken out the same day: 59 animals since.
 - **The sky**, on 28 December 2026, on a build served on this machine, then in
   the local copy of the stack.
   - Under Node: 14 checks of `web/sky.js`, 23 of `web/wind.js`, 30 of

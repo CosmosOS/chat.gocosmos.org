@@ -75,6 +75,7 @@ SHEETS = {
                                     # The sheets of its flapping hold those of its hovering again, but for the left one
                                     gif=pose == "flap" and way != "left")
        for pose, ms in (("flap", 80), ("hover", 130)) for way in WAYS},
+    # No crab lives in the village any more. Its pictures stay: the atlas in use has them, and is refused with others than these
     **{f"crab.{look}.{pose}": sheet("exteriors", "Crabs", 32, 16, count, 110, 16 * row) for row, (look, pose, count) in enumerate(
         (("red", "stand", 10), ("red", "walk", 6), ("blue", "stand", 10), ("blue", "walk", 6)))},
     **{f"crab.{look}.bucket.{pose}": sheet("exteriors", "Crabs_Sand_Bucket", 32, 32, count, 110, 32 * row) for row, (look, pose, count) in enumerate(

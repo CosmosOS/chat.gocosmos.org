@@ -1240,7 +1240,7 @@ async function start() {
         const speaker = voices.speakerOf(one.id);
         voices.speak(speaker, one.map, () => {
             const there = animals.look(one);
-            // Over all of its picture: a crab with a bucket is taller than one without
+            // Over all of its picture: some are taller than others
             return there && { x: there.x, y: Math.min(there.y - there.high, animals.topOf(there) - 0.1) };
         });
         engine.pushBubble(speaker, deed.says, "tended-" + ++uses);
