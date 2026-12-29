@@ -3,9 +3,9 @@
 and what one does with it.
 
 Valour's village has nobody but its members. LimeZu's two packs have a dozen
-animals, a picture for what each does and none for the rest: the cat lies and
-never walks, the gull stands and never flies. Nothing is drawn here that is
-not in the packs, so an animal does what it has a picture for.
+animals, a picture for what each does and none for the rest: the gull stands
+and never flies. So an animal does what it has a picture for. The cat only
+lies in the packs: what it does on its feet is drawn in its own file.
 
 An animal is not moved by anybody. Where it is follows from the time, as the
 weather does (web/sky.js): the page and the live server work it out alike
@@ -25,7 +25,8 @@ What an animal needs decides what it does:
               fed it often enough is known, and so is whoever stays still
 
     fauna/<animal>.py     one file each: KIND, what all of them are and do,
-                          and ANIMALS, each one of them (see KIND below)
+                          and ANIMALS, each one of them (see KIND below).
+                          DRAWN, the pictures of it no pack has, if any
     web/fauna-<animal>.js what is drawn of it besides its picture
     SHEETS                their pictures, in the packs
     refused(...)          what is wrong with all that, in words
@@ -91,6 +92,8 @@ KIND = {
                             # "rest" is all it needs; "sleep", "shelter", "go", "flee", "come", "back", "fled" and "called" may each have theirs
     "ways": (),             # the ways its pictures look, of WAYS, the first when none fits. None: it has one picture
     "on": "ground",         # where it stands: "ground", "water", "air" (it goes over anything, and perches where nobody walks) or "wall"
+    "finds": False,         # it walks around what stands in its way, as a member would: to who holds what it likes, after them, and back.
+                            # From one of its places to another it goes by the "turns" its file gives
     "line": False,          # its two spots are the ends of a line it goes along, and it stops anywhere on it
     "speed": 1.0,           # tiles a second, by itself
     "dash": 2.5,            # and when it flees or comes to somebody
@@ -100,7 +103,7 @@ KIND = {
     "roams": 0.6,           # how often it then goes to another one
     "hours": None,          # (from, to), the hours of the village it is awake. None: always
     "rain": "any",          # "in": rain sends it home. "out": it comes out for it, and is at home on a fine day. "wakes": it is up while it rains, whatever its hours
-    "unseen": (),           # doing what it is not seen, of DOINGS: a cat has no picture of its walk ("go"), a frog dives ("fled")
+    "unseen": (),           # doing what it is not seen, of DOINGS: a frog dives ("fled")
     "shy": 0.0,             # from how near somebody who walks sends it away, in tiles. One that eats, or comes to somebody, minds nobody
     "trust": 0,             # after how many meals from a member it no longer minds them, and lets them do more than feed it. 0: never
     "stays": (12, 25),      # how long it is gone then, in seconds
@@ -131,17 +134,20 @@ DOINGS = ("rest", "sleep", "shelter", "go", "flee", "come", "back", "fled", "cal
 
 
 def _load():
-    """The files of fauna/, by name: animal -> (KIND, ANIMALS)."""
-    found = {}
+    """The files of fauna/, by name: animal -> (KIND, ANIMALS). And the
+    pictures they draw: name -> {ms, inks: letter -> colour, frames: [[row]]},
+    a letter a pixel, "." for nothing."""
+    found, pictures = {}, {}
     for path in sorted((HERE / "fauna").glob("*.py")):
         spec = importlib.util.spec_from_file_location("fauna_" + path.stem, path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         found[path.stem] = (module.KIND, module.ANIMALS)
-    return found
+        pictures.update(getattr(module, "DRAWN", {}))
+    return found, pictures
 
 
-FAUNA = _load()
+FAUNA, DRAWN = _load()
 
 
 def kinds():
@@ -153,7 +159,9 @@ def animals():
     """Every animal: {id, kind, look, map, spots: [[x, y, high]], home, seed}.
     A place is that of a member who stands there, `high` how far over the
     ground, in tiles, and its depth is that of the ground. `seed` makes it do
-    what no other does."""
+    what no other does. `turns`, for one that does not go straight: "a-b" ->
+    the places it goes by from its spot a to its spot b, its home being the
+    one after the last."""
     out = []
     for key, (_, those) in FAUNA.items():
         for n, one in enumerate(those):
@@ -161,8 +169,15 @@ def animals():
             whole = lambda spot: [*spot, 0][:3]
             spots = [whole(spot) for spot in one["spots"]]
             out.append({"id": name, "kind": key, "look": str(one.get("look", "")), "map": str(one["map"]), "spots": spots,
-                        "home": whole(one.get("home", spots[0])), "seed": zlib.crc32(name.encode()) & 0x3FFFFFFF})
+                        "home": whole(one.get("home", spots[0])), "seed": zlib.crc32(name.encode()) & 0x3FFFFFFF,
+                        **({"turns": {f"{a}-{b}": [whole(at) for at in by] for (a, b), by in one["turns"].items()}} if "turns" in one else {})})
     return out
+
+
+def way(one, a, b):
+    """The places an animal goes by from one of its own to another, by their numbers, both included."""
+    places, turns = [*one["spots"], one["home"]], one.get("turns", {})
+    return [places[a], *(turns.get(f"{a}-{b}") or reversed(turns.get(f"{b}-{a}", []))), places[b]]
 
 
 def poses_of(kind, look):
@@ -190,6 +205,8 @@ def _kind_wrong(key, said, things):
         wrong.append("its hours")
     if not 0.5 <= kind["reach"] <= 4 or not 0 <= kind["shy"] <= 6 or not 0 <= kind["comes"] <= 24 or not 0 <= kind["steals"] <= 2:
         wrong.append("a distance")
+    if kind["finds"] and (kind["on"] != "ground" or kind["line"] or kind["lands"] or kind["lift"]):
+        wrong.append("it finds its way: on the ground, and on nobody")
     wrong += [f"it likes {thing}, and there is no such thing" for thing in kind["likes"] if thing not in things]
     if ("feed" in kind["deeds"]) != bool(kind["likes"]) and not kind["lands"]:
         wrong.append("one feeds it what it likes: it needs both, or none")
@@ -206,7 +223,7 @@ def _kind_wrong(key, said, things):
 
 def _places_wrong(one, kind, m, water, shut, plots, doors):
     """Why an animal cannot live where its file says."""
-    spots, wrong = [*one["spots"], one["home"]], []
+    spots, wrong = one["spots"] + ([one["home"]] if one["home"] not in one["spots"] else []), []
     for x, y, high in spots:
         if (x * QUARTERS) % 1 or (y * QUARTERS) % 1 or not (0 <= x <= m["width"] - 1 and 0 <= y <= m["height"] - 1 and 0 <= high <= 14):
             return [f"({x}, {y}, {high}) is no place of its map"]
@@ -219,13 +236,16 @@ def _places_wrong(one, kind, m, water, shut, plots, doors):
             wrong.append(f"({x}, {y}) is not on the water")
         if kind["on"] == "ground" and (high or shut(one["map"], x, y)):
             wrong.append(f"one does not stand at ({x}, {y})")
+    names = {f"{a}-{b}" for a in range(len(spots)) for b in range(a)} | {f"{b}-{a}" for a in range(len(spots)) for b in range(a)}
+    if set(one.get("turns", {})) - names:
+        wrong.append("it turns on a way that is not between two of its places")
     if kind["line"] and len(one["spots"]) != 2:
         wrong.append("a line has two ends")
     if wrong or kind["on"] not in ("ground", "water"):
         return wrong
-    # It goes straight from one place to another, and through nothing
-    for n, a in enumerate(spots):
-        for b in spots[:n]:
+    # It goes straight from one place to another, or to where it turns, and through nothing
+    for n in range(len(spots)):
+        for a, b in (leg for m in range(n) for leg in zip(way(one, n, m), way(one, n, m)[1:])):
             many = max(1, int(QUARTERS * max(abs(b[0] - a[0]), abs(b[1] - a[1]))))
             for step in range(many + 1):
                 x, y = (a[side] + (b[side] - a[side]) * step / many for side in (0, 1))
@@ -236,12 +256,26 @@ def _places_wrong(one, kind, m, water, shut, plots, doors):
     return wrong
 
 
+def _drawn_wrong(name, picture):
+    """What is wrong with a picture of fauna/."""
+    frames = picture["frames"]
+    if name in SHEETS or name.split(".")[0] not in FAUNA:
+        return ["a name of the packs, or of no animal"]
+    if not frames or not frames[0] or {len(frame) for frame in frames} != {len(frames[0])} or {len(row) for frame in frames for row in frame} != {len(frames[0][0])}:
+        return ["its frames or its rows are not all as large"]
+    if len(frames[0][0]) % 2:
+        return ["its foot is no pixel: one column more, or less"]
+    letters = {letter for frame in frames for row in frame for letter in row} - {"."}
+    return [f"no ink is called {letter}" for letter in sorted(letters - set(picture["inks"]))] + ([] if letters else ["there is nothing on it"])
+
+
 def refused(built, shut, things, places=None, taken=frozenset(), across=0, down=0):
     """What is wrong with the animals, in words. `built`: the scene.
     `shut(map id, x, y)`: whether one cannot stand there. `things`: the keys of
     items.py. `places`: where an art dir has their pictures, None without art."""
     every, all_of = kinds(), animals()
     wrong = [f"{key}: {why}" for key, (said, _) in FAUNA.items() for why in _kind_wrong(key, said, things)]
+    wrong += [f"{name}: {why}" for name, picture in DRAWN.items() for why in _drawn_wrong(name, picture)]
     if wrong:
         return wrong
     ids = [one["id"] for one in all_of]
@@ -252,7 +286,7 @@ def refused(built, shut, things, places=None, taken=frozenset(), across=0, down=
     wet = {map_id: water_of(m) for map_id, m in maps.items()}
     for one in all_of:
         kind, m = every[one["kind"]], maps.get(one["map"])
-        wrong += [f"{one['id']}: there is no picture {pose}" for pose in sorted(poses_of(kind, one["look"]) - set(SHEETS))]
+        wrong += [f"{one['id']}: there is no picture {pose}" for pose in sorted(poses_of(kind, one["look"]) - set(SHEETS) - set(DRAWN))]
         if m is None:
             wrong.append(f"{one['id']}: there is no map {one['map']}")
             continue
@@ -325,15 +359,26 @@ def art_refused(places, taken, across, down):
 
 # --- what is handed over ----------------------------------------------------
 
+def _by_hand(picture):
+    """A picture of fauna/, for the page: its frames with it, and no place in the atlas."""
+    frames, ms, inks = picture["frames"], picture["ms"], picture["inks"]
+    full = [(x, y) for frame in frames for y, row in enumerate(frame) for x, letter in enumerate(row) if letter != "."]
+    left, top, right, bottom = min(x for x, _ in full), min(y for _, y in full), max(x for x, _ in full) + 1, max(y for _, y in full) + 1
+    return {"at": None, "size": [len(frames[0][0]), len(frames[0])], "box": [left, top, right, bottom], "count": len(frames), "ms": ms, "inks": inks, "frames": frames}
+
+
 def drawn(places=None):
     """The animals as the page wants them (web/animals.js). `poses`: name ->
     {at: its first frame in the atlas, in tiles, or null without artwork, size:
-    [wide, high] and box: where there is something on it, in pixels, count, ms}."""
+    [wide, high] and box: where there is something on it, in pixels, count, ms},
+    and for one drawn in fauna/ its `frames`, by rows of letters, with their
+    `inks`."""
     used = {pose for one in animals() for pose in poses_of(kinds()[one["kind"]], one["look"])} | {name for name in SHEETS if name.split(".")[0] in FAUNA}
     return {"tile": TILE, "kinds": kinds(), "animals": animals(), "poses": {
         name: {"at": (places or {}).get(name, {}).get("at"), "size": [SHEETS[name]["wide"], SHEETS[name]["high"]],
                "box": (places or {}).get(name, {}).get("box") or [0, 0, SHEETS[name]["wide"], SHEETS[name]["high"]],
-               "count": SHEETS[name]["count"], "ms": SHEETS[name]["ms"]} for name in sorted(used)}}
+               "count": SHEETS[name]["count"], "ms": SHEETS[name]["ms"]} for name in sorted(used & set(SHEETS))}
+        | {name: _by_hand(picture) for name, picture in sorted(DRAWN.items())}}
 
 
 def walk():

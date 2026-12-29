@@ -252,7 +252,8 @@ it out as this server does, so that nothing is said of it. What is said is
 what members change: one leaves when a stranger walks up to it, comes for what
 somebody holds, eats, or is gone for a while. When each last ate and who fed
 it is kept (VILLAGE_ANIMALS): one fed often enough by a member no longer minds
-them. The rest is kept nowhere.
+them. The rest is kept nowhere. One that finds its way (the cat) walks after
+whoever holds what it likes, around what stands in between, and home after.
 
 One member, one connection: a second one takes the place of the first.
 
@@ -263,6 +264,7 @@ import base64
 import collections
 import collections.abc
 import hashlib
+import heapq
 import http.client
 import itertools
 import json
@@ -393,8 +395,11 @@ SPELL_SECONDS, TURN_SECONDS, DAY_SPELLS, STORMS, RAINS = 15 * 60, 75, 96, 0.08, 
 FAIR, RAIN, STORM = 0, 1, 2
 DAY_SECONDS = 100 * 60       # a day of the village
 HEED_SECONDS = 0.25         # how often the animals look at who is there
+FOLLOW_SECONDS = 0.6        # one that walks behind somebody is so long from where they stand: it runs when they are far, and walks up to them
+STANDS_SECONDS = 2          # and it stays there so long after that, for the live server to say where it goes next
 RUG, FLOOR, SURFACE = -10, 0, 5     # the depth of a piece: under all, standing, on a desk
 QUARTERS = 4                # a member and a piece stand by quarters of a tile
+STEPS = tuple((dx / 2, dy / 2) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy)   # those of an animal that finds its way
 FEET = 1                    # the feet of a member: two quarters by two, the first one from their place (scene.py)
 
 TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{1,512}")
@@ -2125,7 +2130,8 @@ class Animals:
     """The animals (animals.py, in walk.json). Where one is follows from the
     time, as on the page (web/animals.js, the same rules line by line): only
     what members change of it is kept here. `acts`: animal -> what it does
-    instead for a while, [do, from, to, since, until], in seconds. `meals`:
+    instead for a while, [do, from, to, since, until], in seconds, and for one
+    that finds its way [..., the places where it turns, how long it takes]. `meals`:
     animal -> [when it last ate, {user id: how many meals they gave it}]."""
 
     def __init__(self, path, kept_in):
@@ -2137,6 +2143,7 @@ class Animals:
         for one in said["animals"]:
             self.of_map.setdefault(one["map"], []).append(one)
         self.acts, self.meals, self.done, self.taking = {}, {}, {}, set()
+        self.after = {}     # animal that finds its way -> ((the member it looked for a way to, where they were), when)
         if self.on and kept_in:
             self.load()
 
@@ -2186,6 +2193,29 @@ class Animals:
     def between(a, b, k):
         return [a[n] + (b[n] - a[n]) * k for n in range(3)]
 
+    def long(self, points):
+        """How long the way through those points is, in tiles."""
+        return sum(self.far(a, b) for a, b in zip(points, points[1:]))
+
+    def along(self, points, k):
+        """The place that far along it, from 0 to 1."""
+        left = k * self.long(points)
+        for a, b in zip(points, points[1:]):
+            leg = self.far(a, b)
+            if left < leg:
+                return self.between(a, b, left / leg)
+            left -= leg
+        return points[-1]
+
+    @staticmethod
+    def way(one, came, there):
+        """From one of its places to another, by those where it turns."""
+        if not one.get("turns"):
+            return [came, there]
+        places = [*one["spots"], one["home"]]
+        a, b = places.index(came), places.index(there)
+        return [came, *(one["turns"].get(f"{a}-{b}") or reversed(one["turns"].get(f"{b}-{a}", []))), there]
+
     def life(self, one, at):
         """(its place, what it does) when nobody troubles it."""
         kind = self.kind(one)
@@ -2193,25 +2223,28 @@ class Animals:
         since = at + one["seed"] % slot
         n = int(since // slot)
         came, (there, why) = self.settled(one, kind, n - 1)[0], self.settled(one, kind, n)
-        takes = min(self.far(came, there) / kind["speed"], slot * 0.8)
+        points = self.way(one, came, there)
+        takes = min(self.long(points) / kind["speed"], slot * 0.8)
         into = since - n * slot
-        return (self.between(came, there, into / takes), "go") if into < takes else (there, why)
+        return (self.along(points, into / takes), "go") if into < takes else (there, why)
 
     def state(self, one, at):
         """(its place, what it does), whatever members did."""
         act = self.acts.get(one["id"])
         if act is None or at < act[3]:
             return self.life(one, at)
-        kind, (do, came, there, since, until) = self.kind(one), act
-        takes = self.far(came, there) / kind["dash"]
+        kind, (do, came, there, since, until, *found) = self.kind(one), act
+        turns, takes = found or ([], self.far(came, there) / kind["dash"])
         if at < since + takes:
-            return self.between(came, there, (at - since) / takes), "flee" if do == "fled" else "come"
+            return self.along([came, *turns, there], (at - since) / takes), {"fled": "flee", "back": "back"}.get(do, "come")
         if at < until:
             return there, do
         away, (place, doing) = self.far(there, self.life(one, until)[0]), self.life(one, at)
         # Nowhere to go back to, or nobody to see it: it is there
-        if not away or do in kind["unseen"] and doing in kind["unseen"]:
+        if not away or do == "back" or do in kind["unseen"] and doing in kind["unseen"]:
             return place, doing
+        if kind.get("finds"):
+            return (there, do) if at < until + STANDS_SECONDS else (place, doing)
         back = min(8, max(0.5, away / kind["speed"]))
         return (self.between(there, place, (at - until) / back), "back") if at < until + back else (place, doing)
 
@@ -2233,11 +2266,13 @@ class Animals:
         """How many meals that member gave to each: said to them alone."""
         return {animal_id: by[user] for animal_id, (_, by) in self.meals.items() if user in by}
 
-    def act(self, one, do, there, at, seconds):
-        """It goes there, and stays so many seconds."""
-        place, _ = self.state(one, at)
+    def act(self, one, do, there, at, seconds, turns=(), pace=None):
+        """It goes there, and stays so many seconds. `turns`: where it turns on
+        the way, for one that finds its own, `pace` how fast it goes then."""
+        kind, place = self.kind(one), self.state(one, at)[0]
         there = [*there, 0][:3]
-        self.acts[one["id"]] = [do, place, there, at, at + self.far(place, there) / self.kind(one)["dash"] + seconds]
+        takes = self.long([place, *turns, there]) / (pace or kind["dash"])
+        self.acts[one["id"]] = [do, place, there, at, at + takes + seconds] + ([[*turns], takes] if kind.get("finds") else [])
 
     def flee(self, one, x, y, at, seconds=None):
         """Away from that place: home when it is not seen there, or else to the furthest of its own."""
@@ -2263,6 +2298,51 @@ class Animals:
         there = lambda animal_id: map_id is None or self.all[animal_id]["map"] == map_id
         return {"now": at, "acts": {animal_id: act for animal_id, act in self.acts.items() if there(animal_id)},
                 "fed": {animal_id: meal[0] for animal_id, meal in self.meals.items() if there(animal_id)}}
+
+
+def trail(free, start, goal, near, most=1500):
+    """The shortest way on foot, by steps of half a tile, from a place to one
+    that is `near(x, y)`: ([where it turns], where it ends), or None when none
+    was found after so many places looked at. `free(x, y)`: whether one can
+    stand there."""
+    known = {}
+
+    def clear(a, b):
+        for at in Items.way(*a, *b):
+            if at not in known:
+                known[at] = free(*at)
+            if not known[at]:
+                return False
+        return True
+
+    first = tuple(round(QUARTERS * value) / QUARTERS for value in start[:2])
+    left = lambda at: math.hypot(at[0] - goal[0], at[1] - goal[1])
+    came, gone, queue, tried = {first: None}, {first: 0.0}, [(left(first), first)], set()
+    while queue and len(tried) < most:
+        _, at = heapq.heappop(queue)
+        if at in tried:
+            continue
+        tried.add(at)
+        if near(*at):
+            break
+        for dx, dy in STEPS:
+            to, far = (at[0] + dx, at[1] + dy), gone[at] + math.hypot(dx, dy)
+            if far < gone.get(to, math.inf) and clear(at, to):
+                came[to], gone[to] = at, far
+                heapq.heappush(queue, (far + left(to), to))
+    else:
+        return None
+    steps = [at]
+    while came[steps[-1]]:
+        steps.append(came[steps[-1]])
+    steps.reverse()
+    # Straight on wherever nothing stands in between
+    turns, last = [], first
+    for before, at in zip(steps[1:], steps[2:]):
+        if not clear(last, at):
+            turns.append(before)
+            last = before
+    return [[*turn, 0] for turn in turns], [*steps[-1], 0]
 
 
 def walkable(world, map_id, x, y):
@@ -3524,6 +3604,11 @@ class Village:
     def tell_animals(self, map_id):
         self.tell_there(map_id, {"t": "animals", "map": map_id, **self.animals.told(map_id)})
 
+    def taken(self, one):
+        """The places near which another animal waits already, or eats."""
+        return [act[2] for other, act in self.animals.acts.items() if other != one["id"] and act[0] in ("called", "fed")
+                and time.time() < act[4] and self.animals.all[other]["map"] == one["map"]]
+
     def beside_them(self, one, member):
         """Where an animal goes that comes to a member: on them, beside them, or
         to the nearest of its own places when it cannot leave those."""
@@ -3533,17 +3618,60 @@ class Village:
         if kind["on"] in ("ground", "air"):
             free = lambda x, y: walkable(self.world, member.map, x, y)
             # Where another one waits already is not free
-            taken = [act[2] for other, act in self.animals.acts.items() if other != one["id"] and act[0] in ("called", "fed")
-                     and time.time() < act[4] and self.animals.all[other]["map"] == one["map"]]
+            taken = self.taken(one)
             around = ((1, 0), (-1, 0), (0, 1), (0, -1), (0.75, 0.75), (-0.75, 0.75), (0.75, -0.75), (-0.75, -0.75))
             sides = sorted(((member.x + dx, member.y + dy) for dx, dy in around
                             if all(max(abs(member.x + dx - x), abs(member.y + dy - y)) >= 0.75 for x, y, _ in taken)),
                            key=lambda at: (at[0] - place[0]) ** 2 + (at[1] - place[1]) ** 2)
             for x, y in sides:
                 start = tuple(round(QUARTERS * value) / QUARTERS for value in place[:2])
-                if free(x, y) and (kind["on"] == "air" or all(free(*at) for at in self.items.way(*start, x, y))):
+                if free(x, y) and (kind["on"] == "air" or kind["finds"] or all(free(*at) for at in self.items.way(*start, x, y))):
                     return [x, y, 0]
         return min([*one["spots"], one["home"]], key=lambda spot: (spot[0] - member.x) ** 2 + (spot[1] - member.y) ** 2)
+
+    def track(self, one, member, most=1500):
+        """The way one that finds its own takes to a member: ([where it turns],
+        where it stops, beside them), or None."""
+        place, taken = self.animals.state(one, time.time())[0], self.taken(one)
+        return trail(lambda x, y: walkable(self.world, member.map, x, y), place, (member.x, member.y),
+                     lambda x, y: 0.9 <= math.hypot(x - member.x, y - member.y) <= 1.45
+                     and all(max(abs(x - a), abs(y - b)) >= 0.75 for a, b, _ in taken), most)
+
+    def follow(self, one, member, at):
+        """It walks up to a member, and after them when they walk on. Whether
+        there is anything to tell of it."""
+        animals, kind, act = self.animals, self.animals.kind(one), self.animals.acts.get(one["id"])
+        if act and act[0] == "called":
+            # It has just set off, or it is beside them, or will be, and not under their feet
+            if at - act[3] < 0.4 or act[4] - at >= 3 and 0.6 <= math.hypot(act[2][0] - member.x, act[2][1] - member.y) <= 1.6:
+                return False
+        # There was no way to them, and they did not move
+        where, (looked, since) = (member.user, member.x, member.y), animals.after.get(one["id"], (None, 0))
+        if looked == where and at - since < 2:
+            return False
+        animals.after[one["id"]] = where, at
+        found = self.track(one, member)
+        if found is None:
+            return False
+        turns, to = found
+        long = animals.long([animals.state(one, at)[0], *turns, to])
+        animals.act(one, "called", to, at, 10, turns, min(kind["dash"], max(kind["speed"], long / FOLLOW_SECONDS)))
+        return True
+
+    def send_back(self, one, at):
+        """It walks to where it would be by then if nobody had troubled it."""
+        animals, kind, place, there, takes = self.animals, self.animals.kind(one), self.animals.state(one, at)[0], None, 0
+        for _ in range(3):
+            before, there = there, animals.life(one, at + takes)[0]
+            if there == before:
+                break
+            found = trail(lambda x, y: walkable(self.world, one["map"], x, y), place, there,
+                          lambda x, y: math.hypot(x - there[0], y - there[1]) < 0.4, 6000)
+            if found is None:       # shut in, or too far: it is there
+                del animals.acts[one["id"]]
+                return
+            takes = animals.long([place, *found[0], there]) / kind["speed"]
+        animals.act(one, "back", there, at, 0, found[0], kind["speed"])
 
     def shows(self, member, kind):
         """Whether they have something in hand that it likes. A thief also sees
@@ -3558,7 +3686,11 @@ class Village:
             members = [member for member in there if not member.away]
             changed = False
             for one in animals.of_map.get(map_id, ()) if members else ():
-                kind = animals.kind(one)
+                kind, act = animals.kind(one), animals.acts.get(one["id"])
+                if kind["finds"] and act and act[0] != "back" and act[4] <= at < act[4] + STANDS_SECONDS:
+                    self.send_back(one, at)
+                    changed = True
+                    continue
                 place, doing = animals.state(one, at)
                 quiet = doing in ("sleep", "shelter")
                 if quiet and not kind["tempted"] or doing in ("flee", "fled", "fed") or not animals.seen(one, doing) or one["id"] in animals.taking:
@@ -3573,7 +3705,10 @@ class Village:
                             member.landed = -60.0       # one catch, one thief
                             self.own(asyncio.ensure_future(self.stolen(one, member)))
                             continue
-                        to, act = self.beside_them(one, member), animals.acts.get(one["id"])
+                        if kind["finds"]:
+                            changed = self.follow(one, member, at) or changed
+                            continue
+                        to = self.beside_them(one, member)
                         if not act or act[0] != "called" or act[4] - at < 3 or animals.far(act[2], to) > (0.2 if kind["lands"] else 0.75) and at - act[3] > 1:
                             animals.act(one, "called", to, at, 10)
                             changed = True
@@ -3717,10 +3852,13 @@ class Village:
         kind = animals.kind(one)
         if gone() or animals.need(kind, time.time()) and not kind["tempted"]:
             return
-        to = self.beside_them(one, member)
-        animals.act(one, "called", to, time.time(), 6)
+        found, at = kind["finds"] and self.track(one, member, 6000), time.time()
+        turns, to = found or ((), self.beside_them(one, member))
+        if kind["finds"] and not found:     # no way there: it turns up beside them
+            animals.acts[one["id"]] = ["called", to, to, at, at, [], 0]
+        animals.act(one, "called", to, at, 6, turns)
         self.tell_animals(map_id)
-        await asyncio.sleep(animals.far(animals.acts[one["id"]][1], to) / animals.kind(one)["dash"])
+        await asyncio.sleep(animals.acts[one["id"]][4] - 6 - at)
         async with self.carrying:
             if gone():
                 return

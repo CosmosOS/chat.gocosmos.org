@@ -7,7 +7,7 @@
  * time: the live server works it out by the same rules (live.py, Animals), so
  * everybody sees it at the same place and nothing is sent. The server only
  * says what members changed of that, as `acts`: one that fled, one that comes
- * for what somebody holds, one that eats.
+ * for what somebody holds, one that eats, one that walks home after that.
  *
  * A kind of animal may have a script of its own, fauna-<kind>.js, for what
  * its pictures do not show. It exports what it needs of:
@@ -30,6 +30,8 @@
 import { DAY_MS, FAIR, SPELL_MS, chance, weatherOf } from "./sky.js";
 
 const DAY = DAY_MS / 1000, SPELL = SPELL_MS / 1000;
+// How long one that finds its way stays where it was called, for the server to say where it goes next (live.py)
+const STANDS = 2;
 // Where the foot of an animal is, in its tile, and the depth it is drawn at: as what lies about (items.js)
 const FOOT = 0.85, DEPTH = 0.92;
 const HEARTS_MS = 1500, HEART = ["#e2453c", "#ff9a80"];
@@ -42,11 +44,16 @@ const scripts = {};                     // kind -> what its fauna-<kind>.js expo
 const drawnAt = new Map();              // animal -> [left, top, width, height] on the canvas, as last drawn
 const deeds = new Map();                // animal -> { do, key, got, id, since }: what was last done with it
 
+/** The frames of a picture drawn in fauna/, letter by letter, as strokes of one ink: [[x, y, long, colour]]. */
+function strokesOf({ frames, inks }) {
+    return frames.map((rows) => rows.flatMap((row, y) => [...row.matchAll(/([^.])\1*/g)].map((run) => [run.index, y, run[0].length, "#" + inks[run[1]]])));
+}
+
 /** To be called with `animals` of the scene, before the engine starts. */
 export function knowAnimals(said) {
     grid = said?.tile ?? 16;
     kinds = said?.kinds ?? {};
-    poses = said?.poses ?? {};
+    poses = Object.fromEntries(Object.entries(said?.poses ?? {}).map(([name, pose]) => [name, pose.frames ? { ...pose, strokes: strokesOf(pose) } : pose]));
     every = new Map((said?.animals ?? []).map((one) => [one.id, one]));
     byMap = new Map();
     for (const one of every.values()) byMap.set(one.map, [...(byMap.get(one.map) ?? []), one]);
@@ -115,12 +122,34 @@ function settled(one, kind, n) {
 const far = (a, b) => Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]) + (b[2] - a[2]) * (b[2] - a[2]));
 const between = (a, b, k) => a.map((value, n) => value + (b[n] - value) * k);
 
+/** How long the way through those points is, in tiles. */
+const long = (points) => points.slice(1).reduce((sum, point, n) => sum + far(points[n], point), 0);
+
+/** The place that far along it, from 0 to 1, and the leg of it one is on. */
+function along(points, k) {
+    let left = k * long(points);
+    for (let n = 1; n < points.length; n++) {
+        const from = points[n - 1], to = points[n], leg = far(from, to);
+        if (left < leg) return { at: between(from, to, left / leg), from, to };
+        left -= leg;
+    }
+    return { at: points.at(-1), from: points.at(-2), to: points.at(-1) };
+}
+
+/** From one of its places to another, by those where it turns. */
+function wayFrom(one, from, to) {
+    if (!one.turns) return [from, to];
+    const places = [...one.spots, one.home], number = (place) => places.findIndex((other) => !far(other, place));
+    const a = number(from), b = number(to);
+    return [from, ...(one.turns[`${a}-${b}`] ?? [...(one.turns[`${b}-${a}`] ?? [])].reverse()), to];
+}
+
 /** Where it is when nobody troubles it, at a moment in seconds: { at: [x, y, high], doing, from, to, part }. */
 export function lifeAt(one, at) {
     const kind = kinds[one.kind], { slot } = kind, since = at + one.seed % slot, n = Math.floor(since / slot);
     const [from] = settled(one, kind, n - 1), [to, why] = settled(one, kind, n);
-    const takes = Math.min(far(from, to) / kind.speed, slot * 0.8), into = since - n * slot;
-    if (into < takes) return { at: between(from, to, into / takes), doing: "go", from, to, part: into / takes, n };
+    const points = wayFrom(one, from, to), takes = Math.min(long(points) / kind.speed, slot * 0.8), into = since - n * slot;
+    if (into < takes) return { ...along(points, into / takes), doing: "go", part: into / takes, n };
     return { at: to, doing: why, from, to, part: 1, n };
 }
 
@@ -128,15 +157,16 @@ export function lifeAt(one, at) {
 export function stateAt(one, at = clock()) {
     const act = acts[one.id];
     if (!act || at < act[3]) return lifeAt(one, at);
-    const kind = kinds[one.kind], [what, from, to, since, until] = act, takes = far(from, to) / kind.dash;
+    const kind = kinds[one.kind], [what, from, to, since, until, turns = [], takes = far(from, to) / kind.dash] = act;
     if (at < since + takes) {
         const part = (at - since) / takes;
-        return { at: between(from, to, part), doing: what === "fled" ? "flee" : "come", from, to, part, n: Math.floor(since) };
+        return { ...along([from, ...turns, to], part), doing: { fled: "flee", back: "back" }[what] ?? "come", part, n: Math.floor(since) };
     }
     if (at < until) return { at: to, doing: what, from, to, part: 1, n: Math.floor(since) };
     const away = far(to, lifeAt(one, until).at), life = lifeAt(one, at);
     // Nowhere to go back to, or nobody to see it: it is there
-    if (!away || kind.unseen.includes(what) && kind.unseen.includes(life.doing)) return life;
+    if (!away || what === "back" || kind.unseen.includes(what) && kind.unseen.includes(life.doing)) return life;
+    if (kind.finds) return at < until + STANDS ? { at: to, doing: what, from, to, part: 1, n: Math.floor(since) } : life;
     const back = Math.min(8, Math.max(0.5, away / kind.speed));
     if (at >= until + back) return life;
     const part = (at - until) / back;
@@ -259,8 +289,10 @@ export function layAnimals(drawables, ctx, map, px, cameraX, cameraY, width, hei
                     ctx.fill();
                 }
                 script?.under?.(pen, seen, one, now);
-                if (picture && pose.at) {
-                    const frame = seen.frame ?? Math.floor((now + one.seed % 5000) / pose.ms) % pose.count;
+                const frame = seen.frame ?? Math.floor((now + one.seed % 5000) / pose.ms) % pose.count;
+                if (pose.strokes) {
+                    for (const [x, y, w, colour] of pose.strokes[frame]) pen.dot(x - wide / 2, y - high, w, 1, colour);
+                } else if (picture && pose.at) {
                     ctx.imageSmoothingEnabled = false;
                     ctx.drawImage(picture, (pose.at[0] + frame * (wide / grid + 1)) * grid, pose.at[1] * grid, wide, high,
                         Math.round(middle - wide * pixel / 2), Math.round(foot - high * pixel), wide * pixel, high * pixel);

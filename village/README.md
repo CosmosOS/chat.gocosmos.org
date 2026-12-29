@@ -865,7 +865,7 @@ picture.
 What there are is in `fauna/`, one file for each kind, plain data that
 `animals.py` explains field by field and that the build checks: a picture for
 all it does, a place to live that is no parcel, and nothing in its way from one
-spot to the next. What is drawn of one besides its picture is in
+spot to the next, or to where its file has it turn. What is drawn of one besides its picture is in
 `web/fauna-<kind>.js`.
 
 **Where one is follows from the time**, as the weather does. The page
@@ -879,6 +879,16 @@ what it likes. It leaves when a stranger walks up to it, and no longer minds
 who fed it often enough. Asleep or sheltering it comes to nobody, but for the
 cat, which a fish gets up at any hour.
 
+**The cat walks** (`finds`). Whoever holds a fish within twelve tiles has it
+come on foot, sit down beside them, and follow them as they go; it eats, then
+walks back to where it would have been. The live server looks for the way
+(`trail`, in `live.py`): around the walls, the houses and what members put
+down, since it knows them all, at most twice a second and only while there is
+somebody to follow. It sends where the cat turns and how long it takes, never
+a position at each step. Shut away from who calls it, it stays where it is.
+From one of its own places to another it needs no server: it goes by the
+turns its file gives, which the build checks.
+
 **What one does with it.** A click opens a small box (`web/meet.js`) whose
 buttons walk the member up to it. The live server decides, as for all one
 carries: it says why not, uses up what was eaten, and tells whoever is there.
@@ -887,12 +897,14 @@ A guest reads the box and has no button.
 **What is kept** is in `/data/animals.json`: when each last ate, and how many
 meals each member gave it. A member is told their own meals and nobody else's.
 
-LimeZu drew no walking cat and no flying gull, and nothing is drawn here in
-their place: what an animal has no picture for is not seen.
+What an animal has no picture for is not seen: LimeZu drew no flying gull. Nor
+a cat on its feet: that one is drawn in `fauna/cat.py` (`DRAWN`), a letter a
+pixel, with the inks of his lying cat. The page paints those by itself, and the
+atlas knows nothing of them: changing one needs no new art dir.
 
 | | How many | What it is good for |
 |---|---|---|
-| Cat | 2 | Turns up beside who holds a fish, even out of its sleep. Purrs, and brings something now and then |
+| Cat | 2 | Follows who holds a fish, even out of its sleep. Purrs, and brings something now and then |
 | Butterfly | 14 | Settles on who holds a flower |
 | Crow | 19 | Flies off early. Fed three times, it pays its meals back |
 | Pigeon | 18 | Come around who holds bread |
