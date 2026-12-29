@@ -34,7 +34,7 @@ const NOT_DONE = {
     "not kept": "The village could not keep that: nothing changed.",
     unreachable: "No answer: try again in a moment.",
 };
-const DOES = { sleep: "Asleep.", shelter: "Out of the rain.", flee: "Leaving.", come: "On its way to somebody.", hungry: "Looks hungry." };
+const DOES = { sleep: "Asleep.", shelter: "Out of the rain.", flee: "Leaving.", fled: "It keeps its distance for now.", come: "On its way to somebody.", hungry: "Looks hungry." };
 
 /**
  *   canvas
@@ -60,7 +60,7 @@ export function makeMeeting({ canvas, where, may, has, held, hold, named, ask, w
 
     /** What is read of it: what its file says, or what every animal does. */
     function words(one, seen) {
-        const kind = kindOf(one), hungry = isHungry(one) && !["sleep", "shelter"].includes(seen.doing);
+        const kind = kindOf(one), hungry = isHungry(one) && !["sleep", "shelter", "flee", "fled"].includes(seen.doing);
         const line = (hungry ? kind.words.hungry ?? DOES.hungry : null) ?? kind.words[seen.doing] ?? DOES[seen.doing] ?? kind.words.rest ?? "";
         if (!may()) return [line, "Sign in to the chat to get to know it."].filter(Boolean).join(" ");
         const wary = isWary(one) && kind.deeds.feed ? "It does not know you yet." : "";

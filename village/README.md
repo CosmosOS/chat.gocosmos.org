@@ -859,10 +859,23 @@ meals each member gave it. A member is told their own meals and nobody else's.
 LimeZu drew no walking cat and no flying gull, and nothing is drawn here in
 their place: what an animal has no picture for is not seen.
 
+| | How many | What it is good for |
+|---|---|---|
+| Cat | 2 | Turns up beside who holds a fish. Purrs, and brings something now and then |
+| Butterfly | 14 | Settles on who holds a flower |
+| Crow | 5 | Flies off early. Fed three times, it pays its meals back |
+| Pigeon | 7 | Come around who holds bread |
+| Frog | 7 | Dives. Up at night and in the rain. Kissed, it makes one quick for a minute |
+| Gull | 3 | A thief: out of the hand, or a fish just caught. Walking up to it sends it away |
+| Crab | 4 | Shows what it found in the water |
+| Worm | 10 | Out in the rain. With one in the bag no fish gets away |
+| Spider | 5 | Out at night. Its silk is a rope |
+| Fish | 6 | Come to bread and to worms |
+
 ## Furniture
 
 A member presses **Build**, under the name of the place. The panel has the
-192 pieces Valour's tileset has beside its houses and 83 of the forest, under
+192 pieces Valour's tileset has beside its houses, two fish tanks and 83 of the forest, under
 a kind of their own, to find by kind or by name, and
 three tools: look around, move, remove. The engine shows the piece under the
 pointer, green where it fits and red where it does not. While one builds one
@@ -1481,6 +1494,22 @@ With the commit `build.py` names, in the browser of the test harness
 map had a call, on LiveKit: what the entries say of a call, or of voice on, is
 from before it was taken out.
 
+- **The animals**, on 29 December 2026, on a build served on this machine with
+  a stand-in homeserver:
+  - `live.py` against made-up pages and made-up animals: 36 checks (who may do
+    what, what is used up, a theft, a present, what is kept). The page and
+    `live.py` have each of the 63 at the same place, 6,000 times. `animals.js`
+    under Node: 7 checks.
+  - In Chromium, with the server's clock set to the hour and the weather one
+    wants: each kind by itself, each deed by a real click, by day, at night
+    and in the rain. A guest on a small touch screen reads the box and has no
+    button.
+  - Sixty pictures a second in the commons and by the pond with a processor
+    slowed four times: the animals take a third of a millisecond of each. For
+    thirty members outdoors the server takes about one, four times a second.
+  - What members keep on the site, read and loaded: all of it is taken.
+  - Not tried: LibreWolf, a real phone, two members side by side in browsers, a
+    whole day of the village.
 - **The sky**, on 28 December 2026, on a build served on this machine, then in
   the local copy of the stack.
   - Under Node: 14 checks of `web/sky.js`, 23 of `web/wind.js`, 30 of
