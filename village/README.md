@@ -1691,6 +1691,17 @@ from before it was taken out.
   - Then fourteen crows more, five of them at the ruins, and eleven pigeons in
     the streets of the parcels: 84. Each place was looked at with what members
     had built by then. As many pictures a second at the ruins as before.
+  - Then the cat on its feet, the same day. 55 checks of `live.py` and 21 of
+    `animals.js`, which have each animal at the same place 9,000 times; the
+    build refuses six cats that are wrong. With the real live server, the
+    village as members had it and a member who walks with a fish (from its sleep
+    in the rain, aslant, sprinting, in the Lounge), the cat was in sight at
+    every reading and never jumped. LibreWolf 162 draws its walk. A page opened
+    before the deploy has no error and does not see it walk until a reload.
+  - On chat.gocosmos.org, after the deploy: the 81 files served are the ones
+    built. On a guest's page told by hand that the cat is called, it walks,
+    turns and sits down, and nothing is refused. The chat site answered 502 for
+    some 8 seconds, Matrix never failed. Not tried there: a member with a fish.
 - **The sky**, on 28 December 2026, on a build served on this machine, then in
   the local copy of the stack.
   - Under Node: 14 checks of `web/sky.js`, 23 of `web/wind.js`, 30 of
