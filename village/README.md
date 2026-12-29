@@ -1561,8 +1561,12 @@ from before it was taken out.
   - The journal of the site, read there with nobody named: its six members
     would begin at levels 2 to 8. The furniture, the houses and the paint they
     made are all taken.
-  - Not tried: the site itself, a real phone, and how long a stomach lasts for
-    those who play.
+  - On the site, after the deploy: the 81 files served are the ones built, the
+    six members began at levels 2 to 8, and a guest walks and sees none of it. A
+    member dug twenty holes and fished seven times in under four minutes: 29
+    points, counted as they should be. No error in the live server's log.
+  - Not tried: a real phone, an empty stomach on the site, and how long one lasts
+    for those who play less busily than that.
 - **The animals**, on 29 December 2026, on a build served on this machine with
   a stand-in homeserver:
   - `live.py` against made-up pages and made-up animals: 39 checks (who may do
