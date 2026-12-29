@@ -2592,7 +2592,12 @@ from before it was taken out.
   - In LibreWolf 162, as a member: a GIF moves on a page nobody has touched. A
     GIF of Discord's list does after the first key, one that came before
     included. The policy refuses nothing.
-  - Not tried: a real phone, and a GIF that crossed the real bridge.
+  - On chat.gocosmos.org, after the deploy: the 81 files served are byte for
+    byte those of a build here. The chat site answered 502 for some 8 seconds,
+    Matrix never failed. As a guest, in Chromium and in LibreWolf 162, a key
+    press moves the guest, and in Chromium the policy refuses nothing.
+  - Not tried: what a member's page there shows, a real phone, and a GIF that
+    crossed the real bridge.
 - **Pictures pasted**, the same day as those above the heads, in the local copy
   of the stack.
   - `clipboard.js`, what `account.js` asks to hand a picture over and the
