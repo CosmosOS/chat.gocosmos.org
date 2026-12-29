@@ -170,6 +170,11 @@ BASES = {
     "forest.tree.old": ((6, 1, 5, 2),),
     "forest.house.mushroom": ((4, 1, 16, 6),),
     "forest.fountain.dry": ((1, 1, 14, 10),),
+    # Those of the cinema (cinema_pictures.py)
+    "cinema.seat": ((0, 2, 4, 2),),
+    "cinema.projector": ((1, 2, 2, 2),),
+    "cinema.popcorn": ((0, 1, 8, 3),),
+    "cinema.ropes": ((0, 2, 12, 1),),
 }
 
 # What one can sit on: key -> (lift, behind, places). Valour's manifest has
@@ -193,6 +198,8 @@ SEATS = {
     **dict.fromkeys(("studio.stool.linen", "studio.stool.oak"), (0.35, False, None)),
     **dict.fromkeys(("music.piano-bench", "living.ottoman.linen", "living.ottoman.oat"), (0.35, False, (0.5,))),
     "forest.log.bench": (0.3, False, (0.5,)), "forest.log.bench.long": (0.3, False, (0.5, 1.5)),
+    # Its back is high: any lower, only the top of who sits there shows
+    "cinema.seat": (0.85, True, None),
 }
 
 # What one can do with the others: how a key begins -> (the button, what is
@@ -232,6 +239,7 @@ ACTS = (
     ("forest.campfire", "Warm up", "warms up by the fire"), ("forest.fishing", "Fish", "is fishing"),
     ("forest.tree.old", "Listen", None), ("forest.tree.lanterns", "Make a wish", "makes a wish under the lanterns"),
     ("forest.house.mushroom", "Knock", "knocks at the mushroom's door"),
+    ("cinema.popcorn", "Have some popcorn", "has some popcorn"), ("cinema.projector", "Look", "looks into the projector"),
 )
 
 
@@ -779,7 +787,7 @@ def walk(world, tileset):
                   first of `clear`
         parcels   the parcels a member may claim: id -> [x, y, width, height]
         rooted    the pieces nobody moves nor removes, by their ids: those the
-                  forest was made with
+                  forest and the cinema were made with
 
     with the catalog: key -> its ground (w, h), its depth (z), whether a
     surface piece may stand on it (holds), what it stands on (base, in

@@ -87,6 +87,10 @@ LAMPS = {
     "decor.table-lamp": [(8, 22, 36, WARM, False)],
     "decor.table-lamp.cream": [(8, 8, 36, WARM, False)],
     "recreation.arcade": [(8, 26, 30, SCREEN, False)],
+    # The bulbs of its sign and of its canopy, its doors, a lamp over each poster
+    "buildings.cinema": [(x, y, reach, WARM, False) for x, y, reach in (
+        (40, 42, 40), (64, 46, 40), (90, 46, 40), (116, 46, 40), (142, 46, 40), (60, 142, 48), (96, 150, 60), (132, 142, 48),
+        (28, 152, 30), (164, 152, 30))],
 }
 
 # The windows of what one lives in: picture -> (tiles wide, tiles high,
@@ -117,6 +121,11 @@ PANES = {
     ]),
     "forest.house.mushroom": (6, 7, [[(13, 71, 3, 13), (22, 75, 6, 17), (30, 79, 20, 13), (53, 75, 6, 17), (64, 71, 3, 13)]]),
     "forest.treehouse": (9, 11, [[(47, 111, 10, 6)]]),
+    # Lit all together: its windows, its doors, and the canopy over them
+    "buildings.cinema": (12, 11, [[
+        (9, 87, 14, 28), (169, 87, 14, 28), (64, 92, 66, 15), (70, 87, 54, 5), (80, 82, 34, 5),
+        (67, 150, 9, 17), (80, 150, 9, 17), (104, 150, 9, 17), (117, 150, 9, 17), (39, 120, 114, 14),
+    ]]),
 }
 COLOURS = (AMBER, WARM, FIRE, SCREEN)
 

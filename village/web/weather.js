@@ -210,9 +210,10 @@ const own = () => once("own", OWN.width, OWN.height, (ctx) => {
 });
 
 const rooted = new WeakMap();   // a forest -> what gives light in it
-/** What gives light on a map, of the furniture and of the forest. */
+/** What gives light on a map, of the furniture, of the buildings and of the forest. */
 function lampsOf(map, lamps) {
     const lit = (map.decorations ?? []).filter((item) => lamps[item.definitionKey]);
+    for (const { spriteKey, x, y, width, height } of map.buildings ?? []) if (lamps[spriteKey]) lit.push({ definitionKey: spriteKey, x, y, width, height });
     if (!map.forest) return lit;
     if (!rooted.has(map.forest)) {
         rooted.set(map.forest, map.forest.standing.filter(([key]) => lamps[key])

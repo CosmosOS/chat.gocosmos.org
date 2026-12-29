@@ -102,6 +102,10 @@ export function pieceFits(map, { tool, definition, movingObject }, x, y, width, 
     if (map.spawnTile && on({ ...map.spawnTile, width: 1, height: 1 })) return false;
     // What goes on a desk is where the desk may be
     if (layer !== "Surface" && ((map.buildings ?? []).some(on) || boxes.some((box) => inThicket(map, box.x, box.y, box.width, box.height)))) return false;
+    // Nor on what the world has that is no furniture: the red carpet of the
+    // cinema, and its stage, where no rug goes under it either
+    if (layer !== "Surface" && ((map.groundTiles ?? []).some((item) => item.zIndex > -100 && item.zIndex < -10 && on(item))
+        || (map.decorations ?? []).some((item) => !pieces.has(item.definitionKey) && !String(item.definitionKey).startsWith("wall:") && on(item)))) return false;
     if ((wall || definition?.blocksMovement) && people.some((person) => on(feetAt(person.tileX, person.tileY)))) return false;
     if (layer === "Floor") return !(map.groundTiles ?? []).some((item) => item.zIndex === -10 && item.id !== movingObject?.id && on(item));
     for (const item of map.decorations ?? []) {

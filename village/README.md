@@ -33,7 +33,7 @@ in to, and members meet there.
   [The others](#the-others)).
 - In the corner, the whole map made small, with everyone on it and, from
   outdoors, whoever is in the buildings (see [The small map](#the-small-map)).
-- Each of the five maps has a Matrix room: its last lines show, what is
+- Each of the six maps has a Matrix room: its last lines show, what is
   written there shows above the head of whoever wrote it, and one writes
   there from the village. Walking into a building changes room (see
   [Rooms and bubbles](#rooms-and-bubbles)).
@@ -51,6 +51,9 @@ in to, and members meet there.
 - The Studio is a club: any member puts a YouTube video on, everyone there
   hears it from the same moment, and the room is lit while it plays (see
   [Music](#music)).
+- At the end of the way north of the fountain, a cinema: forty-two seats, and
+  a big screen where everyone watches the same film or the same live, in the
+  dark (see [The cinema](#the-cinema)).
 - Playing at an arcade cabinet puts it before the whole page. One chooses on
   its screen among wasm4.org's games, and goes from one to another there (see
   [Arcade cabinets](#arcade-cabinets)).
@@ -92,6 +95,8 @@ the only part replaced here.
 | `quarter.py` | Adds the quarter of parcels to Valour's world, and says why a world so made could not be used: see [Parcels](#parcels) |
 | `forest.py`, `forest.json` | Puts the forest around the village, and says why a world so made could not be used. Its plan, which ground and which tree on each tile, is the JSON file: see [The forest](#the-forest) |
 | `forest_pictures.py` | What the pictures of the forest are made of, and the ground each takes |
+| `cinema.py` | Puts the cinema on the commons and its hall behind it, and says why a world so made could not be used: see [The cinema](#the-cinema) |
+| `cinema_pictures.py` | Its pictures: which pieces of LimeZu's, and what is drawn here. Read by `art.py` alone |
 | `forest_plan.py` | Draws the plan. Run by hand, never by a build |
 | `sayings.py` | What the old tree, the mushroom and the backpacks answer, each fact with the page it was checked on: see [What one does with a piece](#what-one-does-with-a-piece) |
 | `items.py` | The things members pick up, carry, hold and wear, a line each, what one does with them, and where they lie about by themselves: see [What one carries](#what-one-carries) |
@@ -101,8 +106,8 @@ the only part replaced here.
 | `drawings.py` | Those of them drawn for this village, a letter a pixel. Read by `art.py` alone |
 | `games.py` | Lists the games of wasm4.org a cabinet may start, in `web/games.json`. Run by hand, never by a build: see [Arcade cabinets](#arcade-cabinets) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, and before the whole page, `music.js` what plays in the club and its panel, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up, `body.js` the hearts, the food and the skills. `sky.js` is the hour of the village and its weather. And fourteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `weather.js`, the night, the rain and the lightning, `ghosts.js`, who speaks without being there, and who has no heart left, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
-| `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club, what members carry, how they are and what lies about. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, and before the whole page, `music.js` what plays in the club and its panel, `film.js` what plays in the cinema, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up, `body.js` the hearts, the food and the skills. `sky.js` is the hour of the village and its weather. And fifteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `cinema.js`, the curtain, the dark and the view of the cinema, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `weather.js`, the night, the rain and the lightning, `ghosts.js`, who speaks without being there, and who has no heart left, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
+| `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club and in the cinema, what members carry, how they are and what lies about. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
 | `voxpopuli.sh` | Fetches voxpopuli, the version and the sum it names |
@@ -110,13 +115,13 @@ the only part replaced here.
 
 ## What is changed in Valour's files
 
-- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 96
-  places, by eighty-eight rules of `build.py`. Seven name its helper modules, which
+- **The engine** (`VillageWindowComponent.razor.js`, 3,450 lines): 105
+  places, by ninety-seven rules of `build.py`. Seven name its helper modules, which
   sit elsewhere in Valour's tree. Two are addresses on Valour's site, the
   tileset's definitions and its picture: both are worked out from the
   engine's own address instead, so the village works under any path and in
   any page. Thirty-six change what it does, twenty-six of them
-  for the quarters of a tile and six for walking, and fifty add what it does not do: see
+  for the quarters of a tile and six for walking, and the others add what it does not do: see
   [Where it differs from Valour](#where-it-differs-from-valour).
 - **Its seven helper modules** are TypeScript. Their types are taken out with
   Node's own stripper, which blanks them and leaves the code and its line
@@ -188,12 +193,20 @@ a free cell around and between them, each with its edge repeated one pixel
 out as the packer does. Around them the atlas stays the packer's, pixel for
 pixel.
 
-Last come the pictures of the forest, which are of *Modern Exteriors* too
+Then come the pictures of the forest, which are of *Modern Exteriors* too
 (`forest_pictures.py`): 85 that stand and 74 tiles of ground. Fifteen are in
 no pack, put together from several of its pictures: a lantern on a stump, a
 trunk with moss and mushrooms, standing stones made of the rocks of its
 seaside without the foam. They go under the atlas, on a second half as large
 as the first, which stays pixel for pixel what it was.
+
+Last, the twenty-four pictures of the cinema (`cinema_pictures.py`), in what
+that second half has left. No pack has a cinema. Its storeys, its roof, its
+glass doors, the walls of the hall, the gold ropes and the camera that stands
+for the projector are LimeZu's; the sign, the reel, the canopy, the posters,
+the stage, the curtains, the seats, the carpets and the popcorn cart are drawn
+in that file, in his colours. `build.py` refuses an art dir packed without
+them.
 
 It writes an art dir of two pictures, each with a note. `village-atlas.png`
 and `village-atlas.json` are what the village is built from.
@@ -314,6 +327,10 @@ at again with each newer commit: once Valour changes them, ours go.
 - **The Studio is a club.** Two rules: the engine asks `web/club.js` for a
   floor under whatever stands and for the light over all of it. On a map
   where no music plays it draws nothing. See [Music](#music).
+- **There is a cinema.** Six rules: the engine asks `web/cinema.js` for what
+  its canopy says, for the curtain before its screen, for the dark over the
+  hall and for the view of whoever sits there, and draws a building that has
+  frames from the one of the moment. See [The cinema](#the-cinema).
 - **A parcel says whose it is.** Valour's engine draws a parcel as a dashed
   line and names nobody. Four rules: the engine asks `web/parcels.js` for the
   sign before each, and takes no piece on the parcel of another, nor on one
@@ -626,7 +643,8 @@ and again a moment after any of that changes. What lies about is left out.
 ## Rooms and bubbles
 
 `rooms.json` names the Matrix room of each map: the commons, and the inside
-of each building. The live server hands the list to the page of a member,
+of each building. Two maps may have the same one: whoever writes in the
+cinema is read in the Voice Lounge too, and shows there as a ghost. The live server hands the list to the page of a member,
 and the build refuses a room for a map the world does not have.
 
 | Map | Room |
@@ -636,6 +654,7 @@ and the build refuses a room for a map the world does not have.
 | Voice Lounge | `#voice-text` |
 | Maker House | `#dev-general` |
 | Studio | `#music` |
+| Cinema | `#voice-text`, as the Voice Lounge |
 
 Standing on a map, a member sees the last lines of its room, then the new
 ones as they come, and writes there with Enter. Enter, from the map, puts
@@ -1422,6 +1441,56 @@ their system for less movement finds them off. The floor and the lamps are
 drawn for the Studio as Valour made it, at the places `club.js` names: they
 do not follow the furniture, nor fit another map.
 
+## The cinema
+
+Not Valour's. The building is at the end of the way north of the fountain, on
+ground where nothing stood (`cinema.py`), and its hall is a map of its own
+(`VILLAGE_FILM`, the map's id, empty for none). What plays there is chosen as
+[in the club](#music): a member pastes the link of a YouTube video or of a
+live, thirty may wait, and each page plays it from where it is by then. It is
+the same code, with another list (`/data/film.json`), and this is different:
+
+- **The screen is on the map.** YouTube's player is a box of the page put over
+  the canvas where the screen of the hall is, and moved with it. Nothing is
+  drawn over it, and nobody can stand before it. Until **Watch** is pressed it
+  holds that button instead, and YouTube does not know the member is there.
+- **Who sits sees the screen whole.** The view is set on it, as near as it
+  fits beside the panel: on a phone the map is drawn smaller than one may
+  choose to elsewhere. It comes back when they get up. **Full screen** puts
+  the film over everything.
+- **One does not end it for the others alone.** One sits there for an hour or
+  two. Who added a video goes on to the next, or a manager does. The others
+  ask, sitting, and it goes on once half of those who sit there did: **Skip**
+  says how many. Who got up, or whose page went silent, does not count. A
+  video that waits is taken off by who added it or by a manager.
+- **How long it is** is believed of who added it, or of half of those who sit.
+  Said by one page alone, it is given ten minutes at least: a page that lies
+  does not end the film. Six hours at most.
+- **A live one** has no beginning to go back to: each page is where YouTube
+  puts it, a few seconds from the others, and nobody is sent anywhere. The
+  server is told that it is one, for the canopy.
+- **Nobody talks during the film.** What is written in the room shows, above
+  the seats too, and is not said aloud meanwhile.
+- **Outside**, the canopy says what plays, with LIVE in red before a live one,
+  in letters of its own: what they do not have (an emoji, Japanese) is left
+  out. The page of a guest asks once a minute.
+
+**In some browsers YouTube stops after a minute**, a live as well as a film:
+those that hide their time zone and the size of their screen, LibreWolf as it
+comes among them. It is said under [Music](#music), and matters more here. The
+page tries again, then says so, and the others go on watching.
+
+The lights go down, then the curtain opens; when nothing waits any more it
+shuts, and they come up. `web/cinema.js` draws the dark and the light of the
+screen on the seats, twenty times a second. **That light does not follow the
+film**: a page cannot see what YouTube's player shows. It goes from one colour
+to the next in seconds, never as a flash, and stands still for whoever asked
+their system for less movement.
+
+What the hall was made with stays there, and so do the ropes outside: members
+furnish the rest as any room. Nothing may shut the way to a seat, nor stand on
+the red carpet.
+
 ## Lines said aloud
 
 What is written in the room of a map is read aloud to whoever stands there,
@@ -1506,8 +1575,8 @@ as WizardChat's and the bridge's are:
   site's Caddy sends `/village/live` to it. It runs as nobody, on a file
   system it cannot write but for its volume, which holds the rooms managers
   chose, what members changed of the furniture, whose the parcels are, the
-  houses on them, what is painted, what plays in the club, what members carry,
-  how they are and what lies about, and reaches
+  houses on them, what is painted, what plays in the club and in the cinema,
+  what members carry, how they are and what lies about, and reaches
   Synapse inside the stack.
   Outside it, it asks YouTube alone (`VILLAGE_YOUTUBE`,
   `VILLAGE_YOUTUBE_PICTURES`, empty for nothing asked), with a video's id.
@@ -1597,6 +1666,29 @@ With the commit `build.py` names, in the browser of the test harness
 map had a call, on LiveKit: what the entries say of a call, or of voice on, is
 from before it was taken out.
 
+- **The cinema**, on 29 December 2026, on a copy of the stack with a real
+  Synapse and YouTube's real player. Not on the site yet.
+  - The live server alone: 53 checks (who ends a film, half of those who sit,
+    one who gets up or whose page went silent, a length one page alone says,
+    the server made again meanwhile). `film.js` and `cinema.js` under Node: 76,
+    among them the view of who sits in eight sizes of window. Copies with one
+    rule taken out all fail: 25 of `live.py`, 34 of the scripts, 5 of the place.
+  - Two members and a guest in Chromium: a film, 0.1 second apart, and a live.
+    Nothing is asked of YouTube before Watch. Standing one is told to sit
+    down; seated, one of two is half, and the next one begins. A line shows
+    above the seat it is written from. Full screen, the way out and back in.
+  - As a phone of 390 pixels: the guest watches the live. In LibreWolf, without
+    a window: the film plays aloud, the screen is whole beside the panel, the
+    keys stay the map's after a click in it, and the policy refuses nothing.
+  - What it costs, dark: the main thread is busy 34 to 39% of the time, as in the
+    club when it is lit (34%), and less than outdoors (64%). Made four times
+    slower: 34 to 41 pictures a second, the club 41, outdoors 26.
+  - **Neither the film nor the live went past a minute there**: YouTube cuts the
+    test's browsers off, which have no window (see [Music](#music)).
+  - One live of the two tried was off that day: YouTube says so on the screen,
+    and the panel says to skip it.
+  - Not tried: a real phone, an advertisement, a film heard whole in a browser
+    with a window, more than two members at once.
 - **The small map opened before the whole page**, on 29 December 2026, on this
   commit's own page and live server, with a stand-in homeserver, made-up
   members and what members have on the site:

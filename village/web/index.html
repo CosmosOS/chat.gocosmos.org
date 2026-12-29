@@ -155,6 +155,36 @@
             </div>
         </aside>
 
+        <!-- The film of the cinema: the same panel, which film.js fills. The
+             player is on the screen of the hall, over the canvas -->
+        <aside id="village-film" class="village-music" aria-label="Cinema" hidden>
+            <button type="button" id="village-film-fold" class="village-music-fold" aria-controls="village-film-body" aria-expanded="true">
+                <i class="gui-icon" data-icon="note" aria-hidden="true"></i>
+                <strong>Cinema</strong>
+                <span id="village-film-brief"></span>
+                <i class="gui-icon village-music-arrow" data-icon="down" aria-hidden="true"></i>
+            </button>
+            <div id="village-film-body" class="village-music-body">
+                <p class="village-music-now"><strong id="village-film-title"></strong><small id="village-film-who"></small></p>
+                <div class="village-music-do">
+                    <button type="button" id="village-film-listen" class="village-music-listen village-main">Watch</button>
+                    <button type="button" id="village-film-skip">Skip</button>
+                    <input id="village-film-volume" type="range" min="0" max="100" step="5" aria-label="Volume, here only" title="Volume, here only">
+                </div>
+                <ol id="village-film-next" class="village-music-next" aria-label="What comes next" hidden></ol>
+                <form id="village-film-form" class="village-music-form" hidden>
+                    <input id="village-film-link" type="text" inputmode="url" maxlength="400" autocomplete="off" placeholder="YouTube link, live or not" aria-label="The link of a YouTube video or live to add">
+                    <button type="submit" id="village-film-add">Add</button>
+                </form>
+                <p id="village-film-note" class="village-music-note" role="status" hidden></p>
+                <button type="button" id="village-film-full" class="village-music-lights" title="The film over the whole screen. Escape comes back" hidden>Full screen</button>
+            </div>
+        </aside>
+        <div id="village-film-screen" class="village-film-screen" hidden>
+            <div id="village-film-player" class="village-film-player" hidden></div>
+            <button type="button" id="village-film-watch" class="village-main">Watch</button>
+        </div>
+
         <aside id="village-place" class="village-place" hidden>
             <strong id="village-place-name"></strong>
             <p id="village-place-hint"></p>

@@ -61,6 +61,8 @@ Then, in JSON, one object per message:
       do: add, id                    <-   {t: music, n} or {t: music, n, error}
       do: skip, k  /  do: drop, k         (now: {k, id, title, by, into, seconds} or null, next: [{k, id, title, by}],
     {t: music, do: length, k, seconds} ->  as in the welcome, where null stands for a village without music)
+    {t: film, ...}                   ->   the same of the cinema: {t: film, film: {map, now, next, asked}}
+                                          (asked: [how many of those who sit ask for the next one, how many it takes])
     {t: item, n, map, do, ...}       ->   everyone: {t: lying, map, put: [[id, thing, how many, x, y]], gone: [id], by, ms}
                                           ms: how long they slide there, blown by a storm
       do: take, id                   <-   {t: item, n} or {t: item, n, error}
@@ -206,6 +208,15 @@ that a restart does not stop the music, and losing it is no harm: a file that
 cannot be read or written is said in the log and stops nothing. A guest
 reads it with a plain GET of this address and ?music, without who added what.
 
+Film: another map is a cinema (VILLAGE_FILM), with a list of its own, kept the
+same way. People sit there for an hour or two, so that nobody ends a film for
+the others by themselves: who added it goes on to the next, or a manager
+(above), or half of those who sit there, each asking for it. Who stands does
+not count, nor who got up after asking. One that waits is taken off by who
+added it, or by a manager. How long it is counts once who added it said so, or
+half of those who sit: until then a film has ten minutes at least, and the
+longest that was said if that is more. None plays more than six hours.
+
 Things: small ones lie about (items.py), which a member picks up from beside
 them, into a bag that holds so many kinds and so many of each. From there they
 hold one in the hand, wear one on the head and one on the face, or lay some
@@ -265,6 +276,7 @@ import collections
 import collections.abc
 import hashlib
 import heapq
+import html
 import http.client
 import itertools
 import json
@@ -324,6 +336,9 @@ SETTINGS = {
     # list is kept in. No map: there is no music
     "VILLAGE_MUSIC": "5",
     "VILLAGE_MUSIC_KEPT": "/data/music.json",
+    # The same for the film, inside the cinema (cinema.py)
+    "VILLAGE_FILM": "6",
+    "VILLAGE_FILM_KEPT": "/data/film.json",
     # How long a member whose page went silent is still where they were, in
     # seconds: a phone puts a page to sleep when another app is in front
     "VILLAGE_AWAY": "600",
@@ -722,9 +737,10 @@ class Places:
 
     def near(self, x, y, w, h):
         """Whether there is one on those tiles: the middle of the feet is."""
-        first, many = QUARTERS * x - 1, QUARTERS * w
+        left, top, many, down = quartered(x, y, w, h)
+        first = left - 1
         mask = (1 << many) - 1 << first if first >= 0 else (1 << many + first) - 1
-        return any(row & mask for row in self.rows[max(0, QUARTERS * y - 1):QUARTERS * (y + h) - 1])
+        return any(row & mask for row in self.rows[max(0, top - 1):top + down - 1])
 
     def __len__(self):
         return sum(row.bit_count() for row in self.rows)
@@ -1107,14 +1123,14 @@ class Furniture:
 
     def beside(self, places, piece):
         """Whether one of those places is on the ground of a piece or along
-        its sides. A piece of the forest: it goes by whole tiles."""
+        its sides. A piece nobody moves: of the forest or of the cinema."""
         x, y, w, h = piece.x, piece.y, self.catalog[piece.key]["w"], self.catalog[piece.key]["h"]
         return places.near(x - 1, y, w + 2, h) or places.near(x, y - 1, w, h + 2)
 
     def shut(self, map_id, blocked, built=None):
         """What one cannot walk to from where a map is entered: its doors, by
-        their tile, its parcels, by their id, and what stands in its forest,
-        by its own: nobody closes the way to the camp or to the ruins. A
+        their tile, its parcels, by their id, and what nobody moves, by its
+        own: nobody closes the way to the camp, nor to a seat of the cinema. A
         parcel is walked to by its front, the row under it: that is where the
         houses look. "entry" when one is shut in there: most of the map is
         somewhere else."""
@@ -2449,7 +2465,9 @@ class Videos:
         if status in (400, 401, 403, 404):
             return NO_VIDEO_SECONDS, {"error": "unknown"}
         try:
-            title = json.loads(body)["title"] if status == 200 else None
+            said = json.loads(body) if status == 200 else {}
+            # Of some it gives the title in the frame's tag alone
+            title = said["title"] if "title" in said else html.unescape(re.search(r' title="([^"]*)"', said["html"])[1])
         except (ValueError, TypeError, KeyError):
             title = None
         if not isinstance(title, str):
@@ -2485,8 +2503,12 @@ class Videos:
 class Music:
     """What plays in the club since when, and what comes after it."""
 
+    name, counted_as, about = "music", "tracks", "What plays in the club of the village (live.py)"
+
     def __init__(self, map_id, kept_in):
         self.map, self.path = map_id, kept_in
+        self.timer = None       # goes on to the next one
+        self.writing = asyncio.Lock()
         self.now = None         # {"k", "id", "title", "by", "at", "seconds"}: when it began, how long it is once known, 0 for a live one
         self.next = []          # the same without the two last ones, in their order
         self.last = 0           # each one added has a number of its own, `k`: a page names one and not a place in the list
@@ -2507,12 +2529,12 @@ class Music:
         except FileNotFoundError:
             return
         except (OSError, ValueError, KeyError, TypeError) as error:
-            return print(f"music: the list kept is not read: {type(error).__name__}: {error}", flush=True)
+            return print(f"{self.name}: the list kept is not read: {type(error).__name__}: {error}", flush=True)
         self.now, self.next = now, waiting
         self.last = max([entry["k"] for entry in [*([now] if now else []), *waiting]], default=0)
 
     def kept(self):
-        return {"about": "What plays in the club of the village (live.py)", "now": self.now, "next": self.next}
+        return {"about": self.about, "now": self.now, "next": self.next}
 
     def until(self):
         """When what plays is over, on time.time(), or None when nothing does."""
@@ -2558,6 +2580,47 @@ class Music:
             return {"k": entry["k"], "id": entry["id"], "title": entry["title"], **({"by": entry["by"]} if names else {})}
         now = self.now and {**one(self.now), "into": max(0, round((time.time() - self.now["at"]) * 1000)), "seconds": self.now["seconds"]}
         return {"map": self.map, "now": now, "next": [one(entry) for entry in self.next]}
+
+
+class Film(Music):
+    """What plays on the screen of the cinema. Nobody ends it for the others
+    by themselves there, but for who added it: neither by asking for the next
+    one (Village.outvoted), nor by saying that it is shorter than it is."""
+
+    name, counted_as, about = "film", "films", "What plays in the cinema of the village (live.py)"
+
+    def __init__(self, map_id, kept_in):
+        self.votes = set()      # who asked for the next one
+        self.asked = None       # [how many of them sit there, how many it takes], or None
+        self.said = {}          # member -> how long their page heard it is
+        super().__init__(map_id, kept_in)
+
+    def go_on(self):
+        super().go_on()
+        self.votes, self.asked, self.said = set(), None, {}
+
+    def heard(self, k, seconds, user, audience):
+        """How long it is, as the page of that member heard it. The longest
+        that was said counts, a live one being longer than any: an
+        advertisement is shorter than what it comes before. The film ends
+        there once who added it said so, or half of those who sit, when
+        anybody does; until then it is given ten minutes at least. True when
+        it changed."""
+        if not self.now or self.now["k"] != k:
+            return False
+        self.said[user] = seconds
+        before = self.now["seconds"], self.now.get("sure", False)
+        every = [*self.said.values(), *([] if before[0] is None else [before[0]])]
+        self.now["seconds"] = 0 if 0 in every else max(every)
+        self.now["sure"] = before[1] or self.now["by"] in self.said or 0 < len(audience) <= 2 * len(audience & set(self.said))
+        return before != (self.now["seconds"], self.now["sure"])
+
+    def until(self):
+        over = super().until()
+        return over if not self.now or self.now.get("sure") else max(over, self.now["at"] + UNSAID_SECONDS)
+
+    def told(self, names=True):
+        return {**super().told(names), **({"asked": self.asked} if self.now and self.asked else {})}
 
 
 class Space:
@@ -2794,8 +2857,11 @@ class Village:
             print(f"music: this world has no map {music!r}: there is none", flush=True)
             music = ""
         self.music = Music(music, setting("VILLAGE_MUSIC_KEPT"))
-        self.music_timer = None                             # goes on to the next one
-        self.music_writing = asyncio.Lock()
+        film = setting("VILLAGE_FILM")
+        if film and film not in self.world:
+            print(f"film: this world has no map {film!r}: there is none", flush=True)
+            film = ""
+        self.film = Film(film, setting("VILLAGE_FILM_KEPT"))
         try:
             self.id = pathlib.Path(setting("VILLAGE_ID")).read_text(encoding="utf-8").strip()
         except OSError:
@@ -2813,9 +2879,10 @@ class Village:
         self.saying = asyncio.Semaphore(SAYING)
         self.handing = asyncio.Semaphore(HANDING)
         self.counts = {"hello": 0, "refused": 0, "lost": 0, "spoken": 0, "made": 0, "links": 0,
-                       "furnished": 0, "claimed": 0, "built": 0, "strokes": 0, "tracks": 0, "taken": 0, "laid": 0, "used": 0, "tended": 0}
+                       "furnished": 0, "claimed": 0, "built": 0, "strokes": 0, "tracks": 0, "films": 0, "taken": 0, "laid": 0, "used": 0, "tended": 0}
         self.started = time.time()
-        self.wind_music()
+        self.wind_show(self.music)
+        self.wind_show(self.film)
 
     # --- the rooms, and who may link them ---
 
@@ -3235,6 +3302,7 @@ class Village:
             if connection.seat:
                 connection.seat = None
                 self.tell_others(connection, {"t": "move", **self.where(connection)})
+                self.recount(connection.map)
             return None
         piece, why = self.piece_near(connection, message, 1)
         if why:
@@ -3247,6 +3315,7 @@ class Village:
             return "taken"
         connection.seat = seat
         self.tell_others(connection, {"t": "move", **self.where(connection)})
+        self.recount(connection.map)
         return None
 
     def use(self, connection, message):
@@ -3908,6 +3977,7 @@ class Village:
         self.maps[left].discard(connection)
         connection.map = connection.seat = None
         self.tell_indoors(left)
+        self.recount(left)
 
     def place(self, connection, map_id, x, y, f):
         """Puts a member at a place of a map, wherever they were. False when
@@ -3916,8 +3986,11 @@ class Village:
             return False
         connection.moved.set()
         if connection.map == map_id:
+            sat = connection.seat
             connection.x, connection.y, connection.f, connection.seat = x, y, f, None
             self.tell_others(connection, {"t": "move", **self.where(connection)})
+            if sat:
+                self.recount(map_id)
             return True
         self.leave(connection)
         connection.map, connection.x, connection.y, connection.f = map_id, x, y, f
@@ -4061,36 +4134,36 @@ class Village:
     async def tell_video(self, connection, n, video):
         connection.send({"t": "video", "n": n, **await self.videos.about(video)})
 
-    # --- the music of the club ---
+    # --- the music of the club, and the film of the cinema ---
 
-    def about_music(self, connection, message):
+    def about_show(self, show, connection, message):
         if message.get("do") == "length":
-            return self.music_lasts(connection, message)
+            return self.show_lasts(show, connection, message)
         n = message.get("n")
         if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < 1 << 31:
             return
         why = None
-        if not self.music.map:
+        if not show.map:
             why = "off"
         elif connection.tracking or not connection.tracks.take():
             why = "slow down"
         if why:
-            return connection.send({"t": "music", "n": n, "error": why})
+            return connection.send({"t": show.name, "n": n, "error": why})
         connection.tracking = True
-        self.own(asyncio.ensure_future(self.answer_music(connection, n, message)))
+        self.own(asyncio.ensure_future(self.answer_show(show, connection, n, message)))
 
-    async def answer_music(self, connection, n, message):
+    async def answer_show(self, show, connection, n, message):
         try:
-            error = await self.change_music(connection, message)
-            connection.send({"t": "music", "n": n, **({"error": error} if error else {})})
+            error = await self.change_show(show, connection, message)
+            connection.send({"t": show.name, "n": n, **({"error": error} if error else {})})
         finally:
             connection.tracking = False
 
-    async def change_music(self, connection, message):
+    async def change_show(self, show, connection, message):
         """Makes the change a member asks for, and tells everyone. What went
         wrong, or None."""
         do, video, k = message.get("do"), message.get("id"), message.get("k")
-        away = lambda: connection.closed or connection.map != self.music.map
+        away = lambda: connection.closed or connection.map != show.map
         if away():
             return "lost"
         why = await self.kept_out(connection)
@@ -4099,7 +4172,7 @@ class Village:
         if do == "add":
             if not isinstance(video, str) or not VIDEO_ID.fullmatch(video):
                 return "unknown"
-            if len(self.music.next) >= TRACKS:
+            if len(show.next) >= TRACKS:
                 return "full"
             about = await self.videos.about(video) if self.videos.on else {}
             # None, or one YouTube plays on no other site. When it does not
@@ -4107,62 +4180,122 @@ class Village:
             if about.get("error") == "unknown":
                 return "unknown"
             # Both may have changed while YouTube was asked
-            if len(self.music.next) >= TRACKS:
+            if len(show.next) >= TRACKS:
                 return "full"
             if away():
                 return "lost"
-            self.music.add(video, about.get("title"), connection.user)
-            self.counts["tracks"] += 1
+            show.add(video, about.get("title"), connection.user)
+            self.counts[show.counted_as] += 1
         elif away():
             return "lost"
         elif do == "skip":
             # Two who press at once go on by one, not by two
-            if not self.music.now or self.music.now["k"] != k:
+            entry = show.now
+            if not entry or entry["k"] != k:
                 return "gone"
-            video = self.music.now["id"]
-            self.music.go_on()
+            if show is self.film and not await self.ends_alone(connection, entry):
+                # Which took a moment: it may be over since
+                if show.now is not entry:
+                    return "gone"
+                if away() or not connection.seat:
+                    return "stands"
+                show.votes.add(connection.user)
+                if not self.outvoted():
+                    self.tell_show(show)
+                    return None
+            elif show.now is not entry:
+                return "gone"
+            video = entry["id"]
+            show.go_on()
         elif do == "drop":
-            video = next((entry["id"] for entry in self.music.next if entry["k"] == k), None)
-            if not self.music.drop(k):
+            entry = next((entry for entry in show.next if entry["k"] == k), None)
+            if entry and show is self.film and not await self.ends_alone(connection, entry):
+                return "theirs"
+            video = entry and entry["id"]
+            if not show.drop(k):
                 return "gone"
         else:
             return "unknown"
-        print(f"music: {do} {video} by {connection.user}", flush=True)
-        self.music_changed()
+        print(f"{show.name}: {do} {video} by {connection.user}", flush=True)
+        self.show_changed(show)
         return None
 
-    def music_lasts(self, connection, message):
+    async def ends_alone(self, connection, entry):
+        """Whether that member takes this film off by themselves: they added
+        it, or they are a manager. Nobody is one when the homeserver does not
+        answer."""
+        return entry["by"] == connection.user or bool(await self.manager(connection.user))
+
+    def audience(self):
+        """Who sits in the cinema. Not whose page went silent: they answer nothing."""
+        return {member.user for member in self.maps.get(self.film.map, ()) if member.seat and not member.away}
+
+    def outvoted(self):
+        """Whether half of those who sit in the cinema ask for the next film.
+        Notes how many do, and how many it takes."""
+        there = self.audience()
+        asked, needed = len(self.film.votes & there), max(1, (len(there) + 1) // 2)
+        self.film.asked = [asked, needed] if asked else None
+        return asked >= needed
+
+    def recount(self, map_id):
+        """Somebody sat down on that map, got up or left it: half of the
+        cinema is another number, and may be reached."""
+        if map_id != self.film.map or not self.film.now or not self.film.votes:
+            return
+        before = self.film.asked
+        if self.outvoted():
+            print(f"film: skip {self.film.now['id']} by those who sit there", flush=True)
+            self.film.go_on()
+            self.show_changed(self.film)
+        elif self.film.asked != before:
+            self.tell_show(self.film)
+
+    def show_lasts(self, show, connection, message):
         """A page there heard how long the video is."""
         k, seconds = message.get("k"), message.get("seconds")
-        if connection.map is None or connection.map != self.music.map or type(k) is not int or type(seconds) is not int:
+        if connection.map is None or connection.map != show.map or type(k) is not int or type(seconds) is not int:
             return
-        if 0 <= seconds <= 1 << 20 and self.music.lasts(k, seconds):
-            self.wind_music()
-            self.own(asyncio.ensure_future(self.keep_music()))
+        if not 0 <= seconds <= 1 << 20:
+            return
+        lasted = show.now and show.now["seconds"]
+        if show is self.film:
+            changed = show.heard(k, seconds, connection.user, self.audience())
+        else:
+            changed = show.lasts(k, seconds)
+        if changed:
+            self.wind_show(show)
+            self.own(asyncio.ensure_future(self.keep_show(show)))
+            # That one is live is told, for the canopy outside
+            if show is self.film and show.now["seconds"] == 0 != lasted:
+                self.tell_show(show)
 
-    def music_changed(self):
-        self.wind_music()
+    def tell_show(self, show):
         for other in list(self.members.values()):
-            other.send({"t": "music", "music": self.music.told()})
-        self.own(asyncio.ensure_future(self.keep_music()))
+            other.send({"t": show.name, show.name: show.told()})
 
-    def wind_music(self):
+    def show_changed(self, show):
+        self.wind_show(show)
+        self.tell_show(show)
+        self.own(asyncio.ensure_future(self.keep_show(show)))
+
+    def wind_show(self, show):
         """Sets the clock to the end of what plays."""
-        if self.music_timer:
-            self.music_timer.cancel()
-        until = self.music.until()
-        self.music_timer = None if until is None else asyncio.get_running_loop().call_later(max(0, until - time.time()), self.music_over)
+        if show.timer:
+            show.timer.cancel()
+        until = show.until()
+        show.timer = None if until is None else asyncio.get_running_loop().call_later(max(0, until - time.time()), self.show_over, show)
 
-    def music_over(self):
-        self.music.go_on()
-        self.music_changed()
+    def show_over(self, show):
+        show.go_on()
+        self.show_changed(show)
 
-    async def keep_music(self):
-        async with self.music_writing:
+    async def keep_show(self, show):
+        async with show.writing:
             try:
-                await asyncio.to_thread(save, self.music.path, json.loads(json.dumps(self.music.kept())))
+                await asyncio.to_thread(save, show.path, json.loads(json.dumps(show.kept())))
             except OSError as error:
-                print(f"music: not kept: {type(error).__name__}: {error}", flush=True)
+                print(f"{show.name}: not kept: {type(error).__name__}: {error}", flush=True)
 
     # --- one connection ---
 
@@ -4199,6 +4332,7 @@ class Village:
                          "houses": self.houses.told() if self.houses.parcels else None,
                          "paint": self.paint.told() if self.paint.on else None,
                          "music": self.music.told() if self.music.map else None,
+                         "film": self.film.told() if self.film.map else None,
                          "items": {"lying": self.items.lying(), "soil": self.items.soil(), "buried": self.buried(user), **self.items.of(user)}
                          if self.items.on else None,
                          "body": self.body.of(user) if self.body.on else None,
@@ -4221,6 +4355,7 @@ class Village:
         lost its network. They stay where they were for a while, for the
         others, and are told nothing."""
         connection.away = asyncio.get_running_loop().call_later(self.away_seconds, self.out, connection)
+        self.recount(connection.map)
         print(f"away {connection.user}", flush=True)
 
     def arrive(self, connection, message, allowed=True):
@@ -4287,7 +4422,9 @@ class Village:
             elif kind == "video":
                 self.about_video(connection, message)
             elif kind == "music":
-                self.about_music(connection, message)
+                self.about_show(self.music, connection, message)
+            elif kind == "film":
+                self.about_show(self.film, connection, message)
             elif kind == "item":
                 self.about_items(connection, message)
             elif kind == "animal":
@@ -4369,9 +4506,10 @@ class Village:
                                                "houses": self.houses.told(), "paint": self.paint.told(), "lying": self.items.lying(),
                                                "soil": self.items.soil(), "animals": self.animals.told() if self.animals.on else None},
                                               separators=(",", ":")).encode(), "application/json")
-        # What plays in the club, for a guest who walks in there
-        if query == "music" and self.music.map and "upgrade" not in headers:
-            return plain("200 OK", json.dumps(self.music.told(names=False), separators=(",", ":")).encode(), "application/json")
+        # What plays in the club and in the cinema, for a guest who walks in there
+        for show in (self.music, self.film):
+            if query == show.name and show.map and "upgrade" not in headers:
+                return plain("200 OK", json.dumps(show.told(names=False), separators=(",", ":")).encode(), "application/json")
         key = headers.get("sec-websocket-key", "")
         if (headers.get("upgrade", "").lower() != "websocket" or headers.get("sec-websocket-version") != "13"
                 or not re.fullmatch(r"[A-Za-z0-9+/]{22}==", key)):
@@ -4392,7 +4530,7 @@ class Village:
                 "rooms": len(self.rooms), "speech": bool(self.speech),
                 "sounds": len(self.kept), "videos": len(self.videos.kept), "changed": sum(len(changes) for changes in self.furniture.changes.values()),
                 "parcels": len(self.parcels.known), "owned": len(self.parcels.whose), "houses": len(self.houses.built),
-                "music": len(self.music.next) + bool(self.music.now),
+                "music": len(self.music.next) + bool(self.music.now), "film": len(self.film.next) + bool(self.film.now),
                 "painted": self.paint.count, "lying": len(self.items.heaps), "bags": len(self.items.bags),
                 "planted": len(self.items.plants), "holes": len(self.items.holes), "buried": len(self.items.buried), "bodies": len(self.body.them),
                 "animals": len(self.animals.all), **self.counts}
@@ -4435,6 +4573,7 @@ async def main():
           f"parcels {len(village.parcels.known)} ({len(village.parcels.whose)} claimed), houses {len(village.houses.built)}, "
           f"paint {'on' if village.paint.on else 'off'} ({village.paint.count} tiles), "
           f"music {'on map ' + village.music.map if village.music.map else 'off'}, "
+          f"film {'on map ' + village.film.map if village.film.map else 'off'}, "
           f"items {'on' if village.items.on else 'off'} ({len(village.items.heaps)} lying about, {len(village.items.bags)} bags), "
           f"for {sorted(village.origins)}, on {host}:{port}", flush=True)
     if village.space.on:

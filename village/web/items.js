@@ -62,6 +62,7 @@ let buried = [];            // [map id, x, y]: only for whoever has the hat that
 let flights = [];           // { map, id, key, from, to, since, ms, high }: what was thrown, laid down or picked up, until it lies still
 const small = new Map();    // user id -> { since, until }
 let far = false;            // whether the player looks through binoculars
+let wide = false;           // or sits in the cinema
 let hint = null;            // what the player is told of the thing at hand: { key }, or null
 let gained = null;          // { words, over, since }
 const better = [];          // those drawn who just got better at something, and where: until drawRisen
@@ -227,9 +228,14 @@ export function lookFar(on) {
     far = on;
 }
 
+/** Whether the player sits in the cinema, whose screen is to be seen whole on a phone too (film.js). */
+export function lookWide(on) {
+    wide = on;
+}
+
 /** The engine: how small it may draw the map. */
 export function leastZoom() {
-    return far ? FAR : NEAR;
+    return far || wide ? FAR : NEAR;
 }
 
 // --- what one does with a thing ---

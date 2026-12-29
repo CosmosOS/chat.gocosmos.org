@@ -14,6 +14,7 @@
  *   clipboard.js the picture in what is pasted on the page, to send there
  *   video.js     the YouTube video a line links to, played for whoever asks
  *   music.js     what plays in the club, its panel, and the lights (club.js)
+ *   film.js      what plays in the cinema, on its screen, and the dark (cinema.js)
  *   arcade.js    the cabinet one plays at, before the whole page
  *   links.js     the addresses in what is said there, to click
  *   speech.js    the lines of the room, said aloud
@@ -60,6 +61,7 @@ import { makeObjects } from "./objects.js";
 import { makeParcels } from "./parcels.js";
 import { makeHouses } from "./houses.js";
 import { makeMusic } from "./music.js";
+import { makeFilm } from "./film.js";
 import { makeArcade } from "./arcade.js";
 import { makePaint, paintAreas } from "./paint.js";
 import * as seats from "./seats.js";
@@ -81,6 +83,8 @@ const $ = (id) => document.getElementById(id);
 
 // How long the village waits for the homeserver before it starts without it
 const ACCOUNT_WAIT_MS = 1500;
+// The map inside the cinema (cinema.py). The live server says what plays there, and on which (VILLAGE_FILM)
+const HALL = "6";
 // Lines of a room kept on the page
 const LOG_LINES = 60;
 // The most a picture takes in the log, in pixels, and what is kept for one
@@ -93,7 +97,7 @@ const view = {
     live: null, people: 0, room: null, manager: false,
     speech: { offered: false, on: false, ready: false, saying: false },
     build: { offered: false, open: false, tool: null, item: null },
-    object: null, parcels: null, houses: 0, painted: 0, music: null, bag: null, body: null, arcade: null,
+    object: null, parcels: null, houses: 0, painted: 0, music: null, film: null, bag: null, body: null, arcade: null,
     minimap: null,
 };
 
@@ -276,6 +280,23 @@ async function start() {
         back: () => canvas.focus({ preventScroll: true }),
         change() {
             view.music = music?.state ?? null;
+        },
+    });
+    const film = makeFilm({
+        hall: HALL,
+        where: () => view.mapId,
+        me: () => member?.userId ?? null,
+        manager: () => view.manager,
+        may: () => view.live === "live",
+        ask: (change) => live?.film(change) ?? Promise.resolve({ error: "unreachable" }),
+        lasts: (k, seconds) => live?.filmLasts(k, seconds),
+        look: () => fetch(new URL("live?film", import.meta.url), { cache: "no-store" }).then((answer) => (answer.ok ? answer.json() : null)).catch(() => null),
+        called: (id) => live?.called(id),
+        back: () => canvas.focus({ preventScroll: true }),
+        zoom: (to) => (to === undefined ? engine.targetZoom() : engine.zoomTo(to)),
+        scale: () => maps.get(HALL).tileSize * tileRules.getVillageRenderScale(canvas.getBoundingClientRect().width, "Interior"),
+        change() {
+            view.film = film?.state ?? null;
         },
     });
 
@@ -1072,7 +1093,8 @@ async function start() {
                         }
                         // Said aloud, the member's own too
                         if (view.speech.offered) {
-                            for (const said of last) speech?.say(said.sender, said.text);
+                            // Nobody talks during the film: what is said is only read
+                            if (!film.hush) for (const said of last) speech?.say(said.sender, said.text);
                         }
                         drawChat();
                     },
@@ -1508,6 +1530,7 @@ async function start() {
                     tellHouses(info.houses);
                     tellPaint(info.paint);
                     music.tell(info.music);
+                    film.tell(info.film);
                     if (info.items) {
                         items.lieAll(info.items.lying);
                         items.growAll(info.items.soil);
@@ -1532,6 +1555,7 @@ async function start() {
                     if (mapId) layPaint([mapId]);
                 },
                 music: music.tell,
+                film: film.tell,
                 lying: tellLying,
                 bag: tellBag,
                 body: (mine) => body.tell(mine),
@@ -1567,10 +1591,11 @@ async function start() {
                     });
                     engine.pushBubble(speaker, text, "says-" + ++uses);
                     // The old tree is heard as whoever writes in the room is
-                    if (who && view.speech.offered) speech?.say(who, text);
+                    if (who && view.speech.offered && !film.hush) speech?.say(who, text);
                 },
                 manager() {
                     view.manager = true;
+                    film.draw();
                     offerPaint();
                     drawPlace();
                 },
@@ -1603,6 +1628,7 @@ async function start() {
                     // dropped comes back, and the music goes on meanwhile
                     if (name === "elsewhere" || name === "refused") {
                         music.leave();
+                        film.leave();
                         stay?.end();
                     }
                     if (name !== "live") view.manager = false;
@@ -1611,6 +1637,7 @@ async function start() {
                     drawPlace();
                     offerPalette();
                     music.draw();
+                    film.draw();
                     openRoom();
                     drawMap();
                 },
@@ -1646,6 +1673,7 @@ async function start() {
             live?.at(mapId, x, y, view.facing);
             openRoom();
             music.moved();
+            film.moved();
             meeting?.close();
             return true;
         },
@@ -1725,7 +1753,7 @@ async function start() {
     Object.assign(view, { mapId: scene.startingMapId, x: me?.x ?? null, y: me?.y ?? null });
     drawMap();
     // What a test reads; the engine joins it once it runs
-    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts, music, stay, items, acts, animals };
+    const cosmosVillage = globalThis.cosmosVillage = { engine: null, scene, view, ghosts, music, film, stay, items, acts, animals };
 
     // The scene as built has a guest for player. A member takes their own
     // id, name and picture: the engine reads all three from `me` each time
@@ -1736,7 +1764,10 @@ async function start() {
         // Over for good: the page to sign in would say one still is
         if (who.state === "refused" && session.own) forgetSession();
         drawChat();
-        if (who.state !== "member" || !me) return music.begin();
+        if (who.state !== "member" || !me) {
+            film.begin();
+            return music.begin();
+        }
         Object.assign(me, { userId: who.userId, name: who.name });
         scene.localMemberId = who.userId;
         who.avatar.then((address) => {

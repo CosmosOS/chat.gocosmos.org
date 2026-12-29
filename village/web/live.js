@@ -44,7 +44,7 @@ const whole = (value) => Number.isInteger(value);
  *   address   the server's, ws: or wss:
  *   start     { map, x, y, f }: where the player stands now
  *   on        what the page is told, each optional:
- *               welcome({ you, rooms, speech, furniture, parcels, houses, paint, music, items })   the server knows the member
+ *               welcome({ you, rooms, speech, furniture, parcels, houses, paint, music, film, items })   the server knows the member
  *               people([{ userId, name, avatarUrl, x, y, facing, seat, worn, small, ghost }], [{ userId, name, avatarUrl, map }])
  *                                  who else is on the map, and from outdoors who is in the buildings, by the map
  *                                  of the inside of each, at each change. seat: [piece, place] for one who sits, else null. worn: { slot: thing }.
@@ -61,6 +61,7 @@ const whole = (value) => Number.isInteger(value);
  *               used(userId, piece)   someone on the map does something with that piece of furniture
  *               says(map, piece, text, who)   what that piece answers, to everyone there, and in whose voice: null when it is only read
  *               music(music)       what plays in the club changed: { map, now, next }
+ *               film(film)         what plays in the cinema did: the same, and asked: [how many who sit there ask for the next one, how many it takes], or none
  *               lying(change)      something was picked up or laid down: { map, put, gone, by }
  *               soil(change)       something was planted or watered, or grew, or a hole was dug: { map, put, gone }
  *               buried(places)     what the player's hat shows them: [[map, x, y]]
@@ -76,7 +77,7 @@ const whole = (value) => Number.isInteger(value);
  *               state(name)        connecting, live, offline, elsewhere (another tab took over), refused
  *
  * Returns { at(map, x, y, f), said(), speak(who, text), choices(), link(map, room), furnish(question),
- * claim(parcel), free(parcel), build(house), raze(parcel), paint(stroke), sit(map, piece, place), use(map, piece), video(id), music(change), lasts(k, seconds), item(change), stop(), has(id), face(id), called(id),
+ * claim(parcel), free(parcel), build(house), raze(parcel), paint(stroke), sit(map, piece, place), use(map, piece), video(id), music(change), lasts(k, seconds), film(change), filmLasts(k, seconds), item(change), stop(), has(id), face(id), called(id),
  * name(id), rest(), wake(), state, info }.
  */
 export function goLive(session, { address, start, on = {} }) {
@@ -293,6 +294,8 @@ export function goLive(session, { address, start, on = {} }) {
                 paint: message.paint && typeof message.paint === "object" ? message.paint : null,
                 // What plays in the club, and since when. Null where there is none
                 music: message.music && typeof message.music === "object" ? message.music : null,
+                // The same of the cinema
+                film: message.film && typeof message.film === "object" ? message.film : null,
                 // What lies about, what the member carries and has on. Null where nobody carries anything
                 items: message.items && typeof message.items === "object" ? message.items : null,
                 // What the member has in their stomach, their hearts and what they are good at. Null where nobody is hungry
@@ -377,10 +380,13 @@ export function goLive(session, { address, start, on = {} }) {
             on.painted?.(message);
             break;
         case "music":
+        case "film": {
             // The answer to a change asked for, or what everyone is told
+            const told = message[message.t];
             if (whole(message.n)) answered(message.n, message);
-            else if (info && message.music && typeof message.music === "object") on.music?.(info.music = message.music);
+            else if (info && told && typeof told === "object") on[message.t]?.(info[message.t] = told);
             break;
+        }
         case "lying":
             on.lying?.(message);
             break;
@@ -606,6 +612,9 @@ export function goLive(session, { address, start, on = {} }) {
         music: (change) => question({ t: "music", ...change }),
         /** How long what plays there is, in whole seconds, 0 for a live one: the server cannot know. */
         lasts: (k, seconds) => send({ t: "music", do: "length", k, seconds }),
+        /** The same two for the film of the cinema. */
+        film: (change) => question({ t: "film", ...change }),
+        filmLasts: (k, seconds) => send({ t: "film", do: "length", k, seconds }),
         /** Picks something up, lays it down, puts it on or away, makes or uses it: { map, do, ... } as live.py takes it, a promise of { got } or of { error }. */
         item: (change) => question({ t: "item", ...change }),
         /** Does something with an animal: { map, id, do }, a promise of { got } or of { error }. */

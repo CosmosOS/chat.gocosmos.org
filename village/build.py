@@ -34,8 +34,8 @@ named below, with three changes:
 
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py) with a quarter of parcels beside it
-(quarter.py), the houses members may put there (houses.py) and the forest
-around it all (forest.py), the tileset's definitions, and the
+(quarter.py), the houses members may put there (houses.py), the forest
+around it all (forest.py) and the cinema (cinema.py), the tileset's definitions, and the
 tiles the live server lets a member stand on (walk.json, for live.py).
 
 The artwork is not in Valour's repository and is not Valour's to give: it
@@ -55,7 +55,9 @@ An art dir holds the atlas packed from packs bought for this site:
                            put their frames in the atlas: for each, where
                            the first is, how many, how far apart (in
                            tiles) and how long each is shown (ms),
-                           "forest": where each picture of the forest is}
+                           "forest": where each picture of the forest is,
+                           "cinema": and each of the cinema's, where there
+                           was room left}
     gui/                  the frames, buttons and icons of the page, cut by
                           gui.py, and gui.json, which says what they are
 
@@ -81,7 +83,7 @@ import tempfile
 COMMIT = "fe3d137dc421d69f2f718712e92340b6c0f0cbf5"   # 11 December 2026
 HERE = pathlib.Path(__file__).resolve().parent
 
-# scene.py, quarter.py, houses.py, sayings.py, items.py, body.py, the forest's and gui.py, by their path: run with `python3 -I`, this directory is not searched
+# scene.py, quarter.py, houses.py, sayings.py, items.py, body.py, the forest's, cinema.py and gui.py, by their path: run with `python3 -I`, this directory is not searched
 def _beside(name):
     spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -92,6 +94,7 @@ def _beside(name):
 scene, quarter, houses = _beside("scene"), _beside("quarter"), _beside("houses")
 forest, forest_pictures = _beside("forest"), _beside("forest_pictures")
 sayings, gui, items, sky, animals, body = _beside("sayings"), _beside("gui"), _beside("items"), _beside("sky"), _beside("animals"), _beside("body")
+cinema = _beside("cinema")
 
 ENGINE = "Valour/Client/Components/Windows/Villages/VillageWindowComponent.razor.js"
 MODULES = "Valour/Client/wwwroot/ts"
@@ -281,6 +284,41 @@ RULES = {
         r"    drawClubLights(ctx, map, px, state.renderCameraX, state.renderCameraY,\n"
         r"        state.viewportWidth, state.viewportHeight,\n"
         r"        [ensureLocalPlayerPosition(state, state.currentMapId), ...state.remotes.values()].filter(Boolean), performance.now());\n", 1),
+    # So is the cinema (web/cinema.js)
+    "the engine asks the page's script for the cinema": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { drawCanopy, drawCurtain, drawHall, frameHall } from "../cinema.js";\n', 1),
+    # drawBuilding: one that has frames is drawn from the one of the moment, as
+    # an object is, and the canopy of the cinema says what plays
+    "a building that has frames is drawn from the one of the moment": (
+        r"(?P<house>        drawSpriteAtBase\(ctx, state, px, sprite, building\.x, building\.y, building\.height\);\n)",
+        "        const frames = state.tilesets.get(map.tilesetKey)?.frames?.[building.spriteKey];\n"
+        "        if (frames) sprite.sx = (frames.x + Math.floor(performance.now() / frames.ms) % frames.count * frames.step) * sprite.sw / sprite.tilesWide;\n"
+        r"\g<house>", 1),
+    "the canopy of the cinema says what plays": (
+        r"(?P<panes>            x, \(building\.y \+ building\.height - sprite\.tilesHigh\) \* px - state\.renderCameraY, px, state\.renderCameraX, state\.renderCameraY\);\n)",
+        r"\g<panes>"
+        "        if (state.currentMapId === map.id) drawCanopy(ctx, building.spriteKey, x, (building.y + building.height - sprite.tilesHigh) * px - state.renderCameraY, px, performance.now());\n", 1),
+    # drawDecoration: the curtain hangs right before the screen, behind the
+    # drapes and the boards, which are pictures of their own
+    "the curtain of the cinema hangs before its screen": (
+        r"(?P<panes>            bounds\.x \* px - state\.renderCameraX, bounds\.y \* px - state\.renderCameraY, px, state\.renderCameraX, state\.renderCameraY\);\n)",
+        r"\g<panes>"
+        "        if (state.currentMapId === map.id) drawCurtain(ctx, item.definitionKey, bounds.x * px - state.renderCameraX, bounds.y * px - state.renderCameraY, px, performance.now());\n", 1),
+    # draw: the dark of the hall and the light of the film go over all that
+    # stands, under what is said. On any other map drawHall draws nothing
+    "the cinema is dark while a film plays": (
+        r"(?P<club>    drawClubLights\(ctx, map, px, state\.renderCameraX, state\.renderCameraY,\n"
+        r"        state\.viewportWidth, state\.viewportHeight,\n.+?, performance\.now\(\)\);\n)",
+        r"\g<club>"
+        "    drawHall(ctx, map, px, state.renderCameraX, state.renderCameraY, state.viewportWidth, state.viewportHeight,\n"
+        "        [{ ...ensureLocalPlayerPosition(state, state.currentMapId), userId: state.localAppearance.userId }, ...state.remotes.values()], performance.now());\n", 1),
+    # updateCamera: whoever sits in the cinema sees its screen whole
+    "who sits in the cinema sees its screen": (
+        r"(?P<camera>    state\.cameraX = camera\.x \+ \(state\.build\.enabled)",
+        "    if (!state.build.enabled) frameHall(map, px, camera, state.viewportWidth, state.viewportHeight,\n"
+        "        seatedAt(state.localAppearance.userId, map.id, player.renderX, player.renderY), player);\n"
+        r"\g<camera>", 1),
     # The pictures in the bubbles are the page's too (web/bubbles.js)
     "the engine asks the page's script for the pictures in bubbles": (
         r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
@@ -1047,7 +1085,7 @@ def main():
         check(not called, f"the engine has what the {whose} rule calls", ", ".join(called))
     files["engine/village.js"] = text
     # The names the rules above make the engine ask of the page's scripts
-    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("weather.js", {"drawPanes", "drawSky", "drawWet"}), ("club.js", {"drawClubFloor", "drawClubLights"}), ("ghosts.js", {"drawGhosts", "drawHaunted", "ghostAt"}),
+    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("weather.js", {"drawPanes", "drawSky", "drawWet"}), ("club.js", {"drawClubFloor", "drawClubLights"}), ("cinema.js", {"drawCanopy", "drawCurtain", "drawHall", "frameHall"}), ("ghosts.js", {"drawGhosts", "drawHaunted", "ghostAt"}),
                           ("bubbles.js", {"drawPictured"}), ("voices.js", {"drawSaid", "voiceAt"}), ("seats.js", {"drawSeated", "seatedAt"}),
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
                           ("paint.js", {"paintAreas", "paintFits"}), ("forest.js", {"drawFloor", "inThicket", "standing"}),
@@ -1099,6 +1137,17 @@ def main():
     check(not wrong, "what members carry has its pictures, where nothing else is drawn from", "; ".join(wrong[:4]) or len(items.KINDS))
     things = note.get("items") if art and not wrong else None
     manifest["definitions"] += forest_pictures.definitions(note.get("forest") or {})
+    # The cinema's, where an art dir found room for them, and its walls
+    if art:
+        tile, living = manifest["tileSize"], note.get("animals") or {}
+        others = valours | forest_cells(note.get("forest") or {}) | {tuple(at) for at in (things or {}).values()}
+        others |= {cell for name, one in living.items() if name in animals.SHEETS for cell in animals.cells(name, one["at"])}
+        reason = cinema.art_refused(note.get("cinema"), others, manifest["atlas"]["width"] // tile, manifest["atlas"]["height"] // tile)
+        check(not reason, "the pictures of the cinema are in the atlas, where nothing else is drawn from", reason or len(cinema.SIZES))
+        if reason:
+            note.pop("cinema", None)
+    manifest["definitions"] += cinema.definitions(note.get("cinema") or {})
+    manifest["wallSets"].append(cinema.wall_set(manifest["wallSets"][0], note.get("cinema") or {}))
     # Pieces that stand on less ground: before anything reads the manifest, so
     # that the engine, the page and the live server are all told the same
     given_up = {}   # picture -> how many rows
@@ -1168,6 +1217,7 @@ def main():
         check(isinstance(given, dict), "what its note says of pictures that move is a table",
               "" if isinstance(given, dict) else type(given).__name__)
         taken, moving = drawn_from(manifest), forest_frames(note["forest"]) if note.get("forest") else {}
+        moving.update(cinema.frames(note["cinema"]) if note.get("cinema") else {})
         for key, frames in sorted(given.items()) if isinstance(given, dict) else []:
             reason = frames_refused(manifest, key, frames, taken)
             check(not reason, f"the frames of {key} are in the atlas, where nothing else is drawn from",
@@ -1220,6 +1270,13 @@ def main():
         lost = [f"{type(error).__name__}: {error}"]
     check(not wrong, "the quarter fits beside Valour's world, a house on each parcel", "; ".join(wrong[:4]) or f"{len(parcels)} parcels")
     check(not lost, "the forest fits around the village, and nobody walks to its edge", "; ".join(lost[:4]) or f"{plan['width']} by {plan['height']}")
+    before = world
+    try:
+        world = cinema.extend(world, scene.Tileset(manifest), houses.frame)
+        wrong = cinema.refused(before, world, scene, scene.Tileset(manifest))
+    except (ValueError, KeyError, TypeError, StopIteration) as error:
+        wrong = [f"{type(error).__name__}: {error}"]
+    check(not wrong, "the cinema stands where nothing did, and one walks to each of its seats", "; ".join(wrong[:4]) or f"{len(cinema.seats())} seats")
     try:
         wrong = houses.refused(scene, scene.Tileset(manifest), world)
     except (ValueError, KeyError, TypeError, StopIteration) as error:

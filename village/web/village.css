@@ -926,6 +926,28 @@ button.village-bag-place[aria-pressed="true"] {
     align-self: flex-start;
 }
 
+/* The film, on the screen of the hall: film.js says where that is. Over the
+   canvas and under everything else. In the panel there is none */
+.village-film-screen {
+    position: absolute;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+}
+
+.village-film-player {
+    position: absolute;
+    inset: 0;
+}
+
+.village-film-player iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #000;
+}
+
 /* What one can do with a piece, where it was clicked: objects.js places it */
 .village-object {
     position: absolute;

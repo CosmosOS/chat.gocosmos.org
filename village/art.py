@@ -58,11 +58,14 @@ HERE = pathlib.Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("build", HERE / "build.py")
 build = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(build)
-forest_pictures, items, animals = build.forest_pictures, build.items, build.animals
+forest_pictures, items, animals, cinema = build.forest_pictures, build.items, build.animals, build.cinema
 # Those of them drawn here: only the packing needs that file, so build.py does not read it
 _spec = importlib.util.spec_from_file_location("drawings", HERE / "drawings.py")
 drawings = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(drawings)
+_spec = importlib.util.spec_from_file_location("cinema_pictures", HERE / "cinema_pictures.py")
+cinema_pictures = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cinema_pictures)
 
 TOOLS = "Tools/Villages"
 TOOL_FILES = ("pack-library.py", "library_art.py", "curation.json", "curation.lock.json")
@@ -406,6 +409,55 @@ def add_animals(manifest, png, places, things, interiors, exteriors):
     return put, out.getvalue()
 
 
+def add_cinema(manifest, png, places, things, living, interiors, exteriors):
+    """The atlas with the cinema where there is room left, beside the animals
+    and under them. Returns where each of its pictures is, in tiles, and the
+    picture."""
+    from PIL import Image
+    before = Image.open(io.BytesIO(png)).convert("RGBA")
+    whole, tile = before.copy(), cinema.TILE
+    across, down = whole.width // tile, whole.height // tile
+    packs, opened = {"interiors": interiors, "exteriors": exteriors}, {}
+
+    def open_picture(pack, file):
+        if (pack, file) not in opened:
+            if not (packs[pack] / file).is_file():
+                raise Refused(f"the pack of the {pack} has no {file}, which the cinema is made of")
+            opened[pack, file] = Image.open(packs[pack] / file).convert("RGBA")
+        return opened[pack, file]
+
+    # Whatever is drawn from, and whatever is drawn on: the edge repeated around each picture too
+    taken = build.drawn_from(manifest) | build.forest_cells(places) | {tuple(at) for at in things.values()}
+    taken |= {cell for name, one in living.items() for cell in animals.cells(name, one["at"])}
+    drawn = whole.getchannel("A")
+    busy = taken | {(x, y) for y in range(down) for x in range(across)
+                    if drawn.crop((x * tile, y * tile, (x + 1) * tile, (y + 1) * tile)).getbbox()}
+    put = cinema.laid(busy, across, down, manifest["atlas"]["height"] // tile + 1)      # on the second half, as the forest
+    if put is None:
+        raise Refused("the atlas has no place left for the cinema")
+    made = cinema_pictures.pictures(open_picture, lambda width, height: Image.new("RGBA", (width, height), (0, 0, 0, 0)))
+    if set(made) != set(cinema.SIZES):
+        raise Refused(f"the cinema is not drawn as it is said: {', '.join(sorted(set(made) ^ set(cinema.SIZES)))}")
+    for key, frames in made.items():
+        wide, high = cinema.SIZES[key]
+        count = cinema.PICTURES[key]["count"] if key in cinema.PICTURES else 1
+        if len(frames) != count or any(frame.size != (wide * tile, high * tile) for frame in frames):
+            raise Refused(f"{key} is {len(frames)} of {frames[0].size} pixels, not {count} of {wide * tile} x {high * tile}")
+        for n, frame in enumerate(frames):
+            paste(whole, frame, (put[key][0] + n * (wide + 1)) * tile, put[key][1] * tile)
+    wrong = cinema.art_refused(put, taken, across, down)
+    if wrong:
+        raise Refused(wrong)
+    for x, y in taken:
+        box = (x * tile, y * tile, (x + 1) * tile, (y + 1) * tile)
+        if whole.crop(box).tobytes() != before.crop(box).tobytes():
+            raise Refused("adding the cinema changed the atlas around it")
+    print(f"  ok  {len(put)} pictures of the cinema where there was room, down to row {max(y for _, y in cinema.cells(put)) + 1} of {down}")
+    out = io.BytesIO()
+    whole.save(out, "PNG", optimize=True)
+    return put, out.getvalue()
+
+
 def without_pictures(manifest, hashes=True):
     """A manifest without what names or fingerprints its pictures. With
     hashes=False, also without the fingerprints of the sheets it was packed
@@ -495,6 +547,9 @@ def main():
 
         print("animals")
         living, village = add_animals(packed, village, places, things, interiors, exteriors)
+
+        print("cinema")
+        hall, village = add_cinema(packed, village, places, things, living, interiors, exteriors)
     except Refused as refused:
         print(f"\nNO art: {refused}", file=sys.stderr)
         sys.exit(1)
@@ -513,7 +568,7 @@ def main():
     (art / "library-atlas.json").write_text(json.dumps(note, indent=2) + "\n", encoding="utf-8")
     (art / "village-atlas.png").write_bytes(village)
     (art / "village-atlas.json").write_text(json.dumps(
-        {**note, "sha256": hashlib.sha256(village).hexdigest(), "forest": places, "items": things, "animals": living}, indent=1) + "\n", encoding="utf-8")
+        {**note, "sha256": hashlib.sha256(village).hexdigest(), "forest": places, "items": things, "animals": living, "cinema": hall}, indent=1) + "\n", encoding="utf-8")
     print(f"atlas of {len(village):,} bytes in {art}, {len(png):,} without the forest"
           + ("" if exact else ": packed from other sheets than Valour's, look at the village before serving it"))
 

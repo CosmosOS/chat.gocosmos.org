@@ -14,13 +14,15 @@
  * one from elsewhere. The page cannot hear the sound: the lights keep a beat
  * of their own.
  *
+ * The cinema has the same panel and the same player (film.js): what differs
+ * between the two is said by CLUB here, and by its own there.
+ *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { light, unlight } from "./club.js";
 import { videoOf } from "./video.js";
 
 const SITE = "https://www.youtube-nocookie.com";
-const VOLUME_KEY = "village.music.volume", LIGHTS_KEY = "village.music.lights";
 /** Further than that from the others (s), the player is sent to where they are. */
 export const APART = 1.5;
 /** And not again before (ms): it takes a moment to load, and an advertisement goes on whatever it is told. */
@@ -89,7 +91,8 @@ function keep(key, value) {
 }
 
 /**
- * YouTube's player in `holder`, there only while something is played.
+ * YouTube's player in `holder`, there only while something is played. It is
+ * given what plays as the live server says it: { k, id, seconds }.
  *
  *   on.lasts(k, seconds)   how long that one is, once, 0 for a live one
  *   on.change()            it plays, stops, or cannot: `trouble` says what
@@ -102,10 +105,13 @@ export function makePlayer({ holder, volume, on, make = () => document.createEle
     const post = (message) => frame?.contentWindow?.postMessage(JSON.stringify({ id: 1, channel: "village", ...message }), SITE);
     const tell = (func, ...args) => post({ event: "command", func, args });
 
+    /** How far it is by now (ms). One known to be live is joined where it is: it is nowhere else. */
+    const into = () => (track.seconds === 0 ? 0 : Math.max(0, now() - began));
+
     /** Has the frame there is play the track, from where it is by now. */
     function load() {
         sent = now();
-        tell("loadVideoById", track.id, Math.floor(Math.max(0, now() - began) / 1000));
+        tell("loadVideoById", track.id, Math.floor(into() / 1000));
     }
 
     function wrong(what) {
@@ -155,7 +161,7 @@ export function makePlayer({ holder, volume, on, make = () => document.createEle
             // As for the videos of the chat (host.js)
             frame.referrerPolicy = "strict-origin-when-cross-origin";
             frame.sandbox = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation";
-            frame.src = playerFor(track.id, Math.max(0, now() - began), origin);
+            frame.src = playerFor(track.id, into(), origin);
             holder.append(frame);
             // It answers once its own script runs: called until it does
             clearInterval(calling);
@@ -262,15 +268,35 @@ export function makePlayer({ holder, volume, on, make = () => document.createEle
     };
 }
 
-// Why the music was not changed
-const NOT_CHANGED = {
-    refused: "You may not change the music in this village.",
+/** Why a list was not changed, wherever it is of. */
+export const NOT_CHANGED = {
     unknown: "YouTube has no such video, or it may not be played on other sites.",
     full: "The list is full: take one off, or wait for the next.",
-    lost: "Only from inside the Studio.",
     "slow down": "Too fast: wait a moment.",
-    off: "There is no music in this village.",
     unreachable: "No answer: try again in a moment.",
+};
+/**
+ * The club of the Studio, as makePanel takes it:
+ *
+ *   box                the id of the panel, and how those of its parts begin
+ *   volumeKey, volume  where the browser keeps how loud, and how loud at first
+ *   lightsKey          where it keeps whether the lights are on, for a panel with a button for them
+ *   begins(map, when), ends()   something plays there, or nothing
+ *   listen, stop       each the button and what it says on hover
+ *   guest              what is said to a guest
+ *   notChanged         why the list was not changed
+ *   outside            how often a guest elsewhere asks what plays (ms), if they do
+ *   takes(entry)       whether the member may take that one off
+ *   skips(now)         { text, title } of the button that goes on to the next
+ *   drawn(state)       once it is drawn
+ */
+const CLUB = {
+    box: "village-music", volumeKey: "village.music.volume", volume: 50, lightsKey: "village.music.lights",
+    begins: light, ends: () => unlight(),
+    listen: ["Listen", "Hear what plays, from YouTube"],
+    stop: ["Stop", "Stop the sound here. The others go on listening"],
+    guest: "Sign in to the chat to choose the music.",
+    notChanged: { ...NOT_CHANGED, refused: "You may not change the music in this village.", lost: "Only from inside the Studio.", off: "There is no music in this village." },
 };
 const TROUBLE = {
     refused: "YouTube does not play this one here. Skip goes on to the next, for everyone.",
@@ -293,8 +319,11 @@ const TROUBLE = {
  *   back()         gives the keys back to the map
  *   change()       something of it changed
  */
-export function makeMusic({ where, me, may, ask, lasts, look, called, back, change }) {
-    const $ = (id) => document.getElementById("village-music" + id);
+export const makeMusic = (page) => makePanel(CLUB, page);
+
+/** The same for the place `as` says, a table like CLUB. */
+export function makePanel(as, { where, me, may, ask, lasts, look, called, back, change }) {
+    const $ = (id) => document.getElementById(as.box + id);
     const box = $(""), fold = $("-fold"), brief = $("-brief"), holder = $("-player"), body = $("-body"), title = $("-title"), who = $("-who");
     const listen = $("-listen"), skip = $("-skip"), volume = $("-volume"), waiting = $("-next"), form = $("-form"), link = $("-link"), add = $("-add");
     const note = $("-note"), lights = $("-lights");
@@ -307,9 +336,9 @@ export function makeMusic({ where, me, may, ask, lasts, look, called, back, chan
     let asking = false, words = "", polling = null, drawn = "";
     const names = new Map();    // a member's id -> their name, once known
     // Unless they chose, nothing moves for who asked their system for less movement
-    let lit = kept(LIGHTS_KEY) !== null ? kept(LIGHTS_KEY) === "on" : !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const first = Number(kept(VOLUME_KEY) ?? 50);
-    volume.value = Number.isFinite(first) ? Math.min(100, Math.max(0, Math.round(first))) : 50;
+    let lit = !as.lightsKey || (kept(as.lightsKey) !== null ? kept(as.lightsKey) === "on" : !matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const first = Number(kept(as.volumeKey) ?? as.volume);
+    volume.value = Number.isFinite(first) ? Math.min(100, Math.max(0, Math.round(first))) : as.volume;
 
     const player = makePlayer({
         holder, volume: Number(volume.value),
@@ -328,6 +357,7 @@ export function makeMusic({ where, me, may, ask, lasts, look, called, back, chan
 
     const here = () => !!state && where() === state.map;
     const nameOf = (entry) => entry.title || "YouTube video";
+    const takes = (entry) => !!me() && (as.takes?.(entry) ?? true);
 
     function by(entry) {
         if (!entry.by) return "";
@@ -349,7 +379,7 @@ export function makeMusic({ where, me, may, ask, lasts, look, called, back, chan
         added.textContent = by(entry);
         name.append(added);
         item.append(name);
-        if (me()) {
+        if (takes(entry)) {
             const off = document.createElement("button");
             off.type = "button";
             off.title = "Take it off the list";
@@ -371,8 +401,8 @@ export function makeMusic({ where, me, may, ask, lasts, look, called, back, chan
         box.hidden = !shown;
         if (shown && now && listening) player.play(now, began);
         else player.stop();
-        if (now && lit) light(state.map, began);
-        else unlight();
+        if (now && lit) as.begins(state.map, began);
+        else as.ends();
         holder.hidden = !player.frame;
         fold.setAttribute("aria-expanded", String(open));
         body.hidden = !open;
@@ -380,24 +410,25 @@ export function makeMusic({ where, me, may, ask, lasts, look, called, back, chan
         title.textContent = title.title = now ? nameOf(now) : "Nothing plays";
         who.textContent = now ? by(now) : me() ? "Paste a YouTube link to start." : "";
         who.hidden = !who.textContent;
-        listen.textContent = listening ? "Stop" : "Listen";
-        listen.title = listening ? "Stop the sound here. The others go on listening" : "Hear what plays, from YouTube";
+        [listen.textContent, listen.title] = listening ? as.stop : as.listen;
         listen.hidden = !now;
         skip.hidden = !me() || !now;
         skip.disabled = add.disabled = asking || !may();
+        if (now && as.skips) ({ text: skip.textContent, title: skip.title } = as.skips(now));
         form.hidden = !me();
-        lights.setAttribute("aria-pressed", String(lit));
+        lights?.setAttribute("aria-pressed", String(lit));
         const trouble = listening && player.trouble ? TROUBLE[player.trouble] : "";
-        note.textContent = words || trouble || (me() ? "" : "Sign in to the chat to choose the music.");
+        note.textContent = words || trouble || (me() ? "" : as.guest);
         note.hidden = !note.textContent;
         note.toggleAttribute("data-wrong", !!words);
         // The list is made again only when it changed: a cross keeps the keys while others add
-        const list = JSON.stringify([state?.next, me(), asking, may(), [...names]]);
+        const list = JSON.stringify([state?.next, state?.next.map(takes), asking, may(), [...names]]);
         if (list !== drawn) {
             drawn = list;
             waiting.replaceChildren(...(state?.next ?? []).map(row));
         }
         waiting.hidden = !waiting.childElementCount;
+        as.drawn?.(state);
         change();
     }
 
@@ -409,14 +440,15 @@ export function makeMusic({ where, me, may, ask, lasts, look, called, back, chan
         const answer = await ask(what);
         asking = false;
         // Somebody else did it first: what one wanted is done
-        if (answer.error && answer.error !== "gone") words = NOT_CHANGED[answer.error] ?? NOT_CHANGED.unreachable;
+        if (answer.error && answer.error !== "gone") words = as.notChanged[answer.error] ?? as.notChanged.unreachable;
         draw();
         return answer;
     }
 
     function tell(next) {
         const before = state?.now?.k;
-        state = next && typeof next === "object" && typeof next.map === "string" ? { map: next.map, now: next.now ?? null, next: Array.isArray(next.next) ? next.next : [] } : null;
+        state = next && typeof next === "object" && typeof next.map === "string"
+            ? { map: next.map, now: next.now ?? null, next: Array.isArray(next.next) ? next.next : [], asked: Array.isArray(next.asked) ? next.asked : null } : null;
         const start = performance.now() - (state?.now?.into ?? 0);
         // The same one again: told a moment sooner or later, it did not move
         if (state?.now && (state.now.k !== before || Math.abs(start - began) > 1000)) began = start;
@@ -430,26 +462,27 @@ export function makeMusic({ where, me, may, ask, lasts, look, called, back, chan
         // No answer: what one heard goes on
         if (read) tell(read);
         clearTimeout(polling);
-        polling = here() ? setTimeout(poll, GUEST_MS) : null;
+        polling = here() || as.outside ? setTimeout(poll, here() ? GUEST_MS : as.outside) : null;
     }
 
     fold.addEventListener("click", () => {
         open = !open;
         draw();
     });
-    listen.addEventListener("click", () => {
+    function turn() {
         listening = !listening;
         draw();
-    });
+    }
+    listen.addEventListener("click", turn);
     skip.addEventListener("click", () => state?.now && request({ do: "skip", k: state.now.k }));
     volume.addEventListener("input", () => {
         player.volume = Number(volume.value);
-        keep(VOLUME_KEY, volume.value);
+        keep(as.volumeKey, volume.value);
     });
     volume.addEventListener("change", back);
-    lights.addEventListener("click", () => {
+    lights?.addEventListener("click", () => {
         lit = !lit;
-        keep(LIGHTS_KEY, lit ? "on" : "off");
+        keep(as.lightsKey, lit ? "on" : "off");
         draw();
     });
     form.addEventListener("submit", async (event) => {
@@ -484,7 +517,7 @@ export function makeMusic({ where, me, may, ask, lasts, look, called, back, chan
         moved() {
             words = "";
             draw();
-            if (!me() && here() && !polling) poll();
+            if (!me() && here()) poll();
         },
         /** Who the player is is known: a guest asks by themselves, a member is told. */
         begin() {
@@ -497,9 +530,11 @@ export function makeMusic({ where, me, may, ask, lasts, look, called, back, chan
             draw();
         },
         draw,
+        /** Starts or stops it here, as its button does. */
+        turn,
         get state() {
             return {
-                map: state?.map ?? null, now: state?.now?.k ?? null, id: state?.now?.id ?? null, next: state?.next.map((entry) => entry.k) ?? [], shown: !box.hidden,
+                map: state?.map ?? null, now: state?.now?.k ?? null, id: state?.now?.id ?? null, next: state?.next.map((entry) => entry.k) ?? [], asked: state?.asked ?? null, shown: !box.hidden,
                 listening: !!listening, playing: player.playing, apart: player.apart, trouble: player.trouble, lit,
             };
         },
