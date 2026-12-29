@@ -864,8 +864,8 @@ their place: what an animal has no picture for is not seen.
 |---|---|---|
 | Cat | 2 | Turns up beside who holds a fish, even out of its sleep. Purrs, and brings something now and then |
 | Butterfly | 14 | Settles on who holds a flower |
-| Crow | 5 | Flies off early. Fed three times, it pays its meals back |
-| Pigeon | 7 | Come around who holds bread |
+| Crow | 19 | Flies off early. Fed three times, it pays its meals back |
+| Pigeon | 18 | Come around who holds bread |
 | Frog | 7 | Dives. Up at night and in the rain. Kissed, it makes one quick for a minute |
 | Gull | 3 | A thief: out of the hand, or a fish just caught. Walking up to it sends it away |
 | Worm | 10 | Out in the rain. With one in the bag no fish gets away |
@@ -1518,6 +1518,9 @@ from before it was taken out.
   - Not tried: a member signed in on the site, a real phone, two members side by
     side in browsers, a whole day of the village.
   - The four crabs of the pond were taken out the same day: 59 animals since.
+  - Then fourteen crows more, five of them at the ruins, and eleven pigeons in
+    the streets of the parcels: 84. Each place was looked at with what members
+    had built by then. As many pictures a second at the ruins as before.
 - **The sky**, on 28 December 2026, on a build served on this machine, then in
   the local copy of the stack.
   - Under Node: 14 checks of `web/sky.js`, 23 of `web/wind.js`, 30 of
