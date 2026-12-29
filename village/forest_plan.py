@@ -83,7 +83,7 @@ LANDMARKS = [
     ("menhir.leaning", 151, 33), ("menhir.tall", 141, 33), ("menhir.broad", 146, 22), ("boulder", 154, 24), ("lantern.stump", 142, 21),
     ("statue.angel", 147, 8), ("pillar.ivy", 143, 9), ("pillar.ivy", 154, 9), ("pillar.broken", 142, 13), ("pillar.leaning", 155, 13), ("fountain.dry", 146, 11),
     ("pillar.broken", 152, 15), ("menhir.split", 144, 16),
-    ("dead.small", 39, 72), ("dead.small", 47, 71), ("crow", 46, 76), ("rock.flat", 40, 76),
+    ("dead.small", 39, 72), ("dead.small", 47, 71), ("rock.flat", 40, 76),
     ("lantern.stump", 22, 45), ("lantern.stump", 95, 44), ("lantern.stump", 133, 18), ("lantern.stump", 52, 57),
     ("tree.birdhouse", 6, 47), ("rock", 7, 52), ("log.mossy", 149, 45), ("lantern.stump", 142, 47), ("fern", 142, 54),
     # past the edge, where the roads of the village end: what fell there

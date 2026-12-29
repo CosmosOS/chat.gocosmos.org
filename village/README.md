@@ -875,7 +875,7 @@ their place: what an animal has no picture for is not seen.
 ## Furniture
 
 A member presses **Build**, under the name of the place. The panel has the
-192 pieces Valour's tileset has beside its houses, two fish tanks and 83 of the forest, under
+192 pieces Valour's tileset has beside its houses, two fish tanks and 82 of the forest, under
 a kind of their own, to find by kind or by name, and
 three tools: look around, move, remove. The engine shows the piece under the
 pointer, green where it fits and red where it does not. While one builds one

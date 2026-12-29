@@ -144,7 +144,6 @@ PICTURES = [
     picture("campfire", "Campfire", 1, 2, "#", layer("moving:Campfire_16x16", frame=16), ms=100, count=6),
     picture("campfire.pot", "Pot on the fire", 3, 2, "###", layer("moving:Campfire_2_16x16", frame=48), ms=100, count=6),
     picture("waterfall", "Waterfall", 3, 4, "###/###/###/###", layer("moving:Waterfall_3_Tiles_Height_16x16", frame=48), ms=100, count=6, scenery=True),
-    picture("crow", "Crow", 2, 1, "..", layer("moving:Crow_idle_Left_16x16", frame=32), ms=160, count=6),
     # Fish in a tank, for the rooms: the only ones that are not of the forest
     picture("fishtank.orange", "Fish tank, goldfish", 2, 2, "##", layer("inner:fishtank_orange", frame=32), ms=180, count=8, of="decor."),
     picture("fishtank.red", "Fish tank, red fish", 2, 2, "##", layer("inner:fishtank_red", frame=32), ms=180, count=8, of="decor."),
