@@ -6,7 +6,8 @@ later, or beside whoever holds a fish (web/fauna-cat.js has it come into sight).
 
 It is up from the afternoon to dawn, and sleeps the rest at home, where rain
 sends it too: before the counter of the market stall, or on the rug of the
-Lounge. One does not wake it, but one may pet it there, once it knows them.
+Lounge. One may pet it there, once it knows them. Only a fish gets it up, at
+any hour and in any weather.
 
 The picture is nearly two tiles wide, and its shadow is that of a floor: the
 places are on stone and on wood, with room on both sides, and none behind a
@@ -26,9 +27,10 @@ KIND = {
     "trust": 2,
     "likes": ("fish.raw", "fish.grilled"),
     "comes": 12,
+    "tempted": True,
     "deeds": {
         # What it brings is for a meal: petting costs nothing, and would never run dry
-        "feed": {"label": "Feed", "brings": {"": 30, "stick": 8, "rope": 6, "key": 1}, "known": 5, "after": (25, 70)},
+        "feed": {"label": "Feed", "asleep": True, "brings": {"": 30, "stick": 8, "rope": 6, "key": 1}, "known": 5, "after": (25, 70)},
         "pet": {"label": "Pet", "every": 5, "asleep": True, "says": ("Purr.", "Purrrr.", "Mrrp.")},
     },
     "words": {

@@ -3330,10 +3330,11 @@ class Village:
             for one in animals.of_map.get(map_id, ()) if members else ():
                 kind = animals.kind(one)
                 place, doing = animals.state(one, at)
-                if doing in ("sleep", "shelter", "flee", "fled", "fed") or not animals.seen(one, doing) or one["id"] in animals.taking:
+                quiet = doing in ("sleep", "shelter")
+                if quiet and not kind["tempted"] or doing in ("flee", "fled", "fed") or not animals.seen(one, doing) or one["id"] in animals.taking:
                     continue
                 far = lambda member: math.hypot(member.x - place[0], member.y - place[1])
-                if kind["comes"] and animals.hungry(one, at) and not animals.need(kind, at):
+                if kind["comes"] and animals.hungry(one, at) and (kind["tempted"] or not animals.need(kind, at)):
                     holds = [member for member in members if self.shows(member, kind) and far(member) <= kind["comes"]]
                     if holds:
                         member = min(holds, key=far)
@@ -3347,6 +3348,8 @@ class Village:
                             animals.act(one, "called", to, at, 10)
                             changed = True
                         continue
+                if quiet:
+                    continue
                 if doing == "called" and kind["lands"]:
                     # What it sat on is gone
                     animals.acts[one["id"]][4], changed = at, True
@@ -3481,7 +3484,8 @@ class Village:
         await asyncio.sleep(seconds)
         items, animals, map_id = self.items, self.animals, one["map"]
         gone = lambda: member.closed or member.map != map_id
-        if gone() or animals.need(animals.kind(one), time.time()):
+        kind = animals.kind(one)
+        if gone() or animals.need(kind, time.time()) and not kind["tempted"]:
             return
         to = self.beside_them(one, member)
         animals.act(one, "called", to, time.time(), 6)

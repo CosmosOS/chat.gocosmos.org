@@ -60,12 +60,17 @@ export function makeMeeting({ canvas, where, may, has, held, hold, named, ask, w
 
     /** What is read of it: what its file says, or what every animal does. */
     function words(one, seen) {
-        const kind = kindOf(one), hungry = isHungry(one) && !["sleep", "shelter", "flee", "fled"].includes(seen.doing);
-        const line = (hungry ? kind.words.hungry ?? DOES.hungry : null) ?? kind.words[seen.doing] ?? DOES[seen.doing] ?? kind.words.rest ?? "";
+        const kind = kindOf(one), quiet = ["sleep", "shelter"].includes(seen.doing);
+        const hungry = isHungry(one) && !["flee", "fled"].includes(seen.doing) && (!quiet || kind.tempted);
+        const does = kind.words[seen.doing] ?? DOES[seen.doing] ?? kind.words.rest ?? "", wants = hungry ? kind.words.hungry ?? DOES.hungry : "";
+        // Asleep, and what would get it up
+        const line = quiet ? [does, wants].filter(Boolean).join(" ") : wants || does;
         if (!may()) return [line, "Sign in to the chat to get to know it."].filter(Boolean).join(" ");
         const wary = isWary(one) && kind.deeds.feed ? "It does not know you yet." : "";
         const likes = hungry && kind.deeds.feed && !kind.likes.some(has) ? "It likes: " + kind.likes.map(named).join(", ").toLowerCase() + "." : "";
-        return [line, wary, likes].filter(Boolean).join(" ");
+        // Or whoever holds its food out to it wonders why it does not come
+        const full = kind.likes.includes(held()) && !isHungry(one) ? NOT_DONE.fed : "";
+        return [line, wary, likes, full].filter(Boolean).join(" ");
     }
 
     /** Until it is beside them, when it comes for what they hold: one does not walk into it. Whether they stayed for it. */

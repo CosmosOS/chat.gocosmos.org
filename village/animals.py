@@ -106,6 +106,7 @@ KIND = {
     "likes": (),            # what it eats, of items.py
     "hungry": 4.0,          # hours of the village after a meal before it takes another: one is 250 seconds
     "comes": 0.0,           # from how far it comes to who holds what it likes, in tiles
+    "tempted": False,       # what it likes gets it up: asleep, or out of the rain, it comes all the same
     "lands": False,         # it comes on them, and not beside them
     "steals": 0.0,          # from how near it takes it out of their hand by itself
     "reach": 1.75,          # from how far one feeds it, and all the rest, in tiles

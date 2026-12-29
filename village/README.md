@@ -846,7 +846,8 @@ is sent. Whoever changes these rules changes them in both files.
 **What it needs decides what it does**: food, rest at its own hours, shelter
 from the rain or the rain itself, and safety. Hungry, it comes to whoever holds
 what it likes. It leaves when a stranger walks up to it, and no longer minds
-who fed it often enough.
+who fed it often enough. Asleep or sheltering it comes to nobody, but for the
+cat, which a fish gets up at any hour.
 
 **What one does with it.** A click opens a small box (`web/meet.js`) whose
 buttons walk the member up to it. The live server decides, as for all one
@@ -861,7 +862,7 @@ their place: what an animal has no picture for is not seen.
 
 | | How many | What it is good for |
 |---|---|---|
-| Cat | 2 | Turns up beside who holds a fish. Purrs, and brings something now and then |
+| Cat | 2 | Turns up beside who holds a fish, even out of its sleep. Purrs, and brings something now and then |
 | Butterfly | 14 | Settles on who holds a flower |
 | Crow | 5 | Flies off early. Fed three times, it pays its meals back |
 | Pigeon | 7 | Come around who holds bread |
@@ -1496,7 +1497,7 @@ from before it was taken out.
 
 - **The animals**, on 29 December 2026, on a build served on this machine with
   a stand-in homeserver:
-  - `live.py` against made-up pages and made-up animals: 36 checks (who may do
+  - `live.py` against made-up pages and made-up animals: 39 checks (who may do
     what, what is used up, a theft, a present, what is kept). The page and
     `live.py` have each of the 63 at the same place, 6,000 times. `animals.js`
     under Node: 7 checks.
