@@ -1667,7 +1667,7 @@ map had a call, on LiveKit: what the entries say of a call, or of voice on, is
 from before it was taken out.
 
 - **The cinema**, on 29 December 2026, on a copy of the stack with a real
-  Synapse and YouTube's real player. Not on the site yet.
+  Synapse and YouTube's real player, then on the site on the 30th.
   - The live server alone: 53 checks (who ends a film, half of those who sit,
     one who gets up or whose page went silent, a length one page alone says,
     the server made again meanwhile). `film.js` and `cinema.js` under Node: 76,
@@ -1687,8 +1687,14 @@ from before it was taken out.
     test's browsers off, which have no window (see [Music](#music)).
   - One live of the two tried was off that day: YouTube says so on the screen,
     and the panel says to skip it.
-  - Not tried: a real phone, an advertisement, a film heard whole in a browser
-    with a window, more than two members at once.
+  - The walk through the whole village in LibreWolf, the cinema among it: 10,596
+    actions as expected.
+  - On the site: the files served are those built here, and what members had is
+    all there (247 changes of furniture, six houses, 490 painted tiles). As a
+    guest: in by each of the four doors and out again, the hall lit, its curtain
+    shut, and nothing asked of YouTube.
+  - Not tried: a member on the site, a real phone, an advertisement, a film
+    heard whole in a browser with a window, more than two members at once.
 - **The small map opened before the whole page**, on 29 December 2026, on this
   commit's own page and live server, with a stand-in homeserver, made-up
   members and what members have on the site:
