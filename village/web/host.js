@@ -32,7 +32,8 @@
  *   body.js      their hearts, what they ate, and what they are good at
  *   animals.js   the animals: where each is, what it does (fauna-*.js: what is drawn of each besides)
  *   meet.js      what a click on one opens
- *   minimap.js   the map made small in the corner, and who is on it
+ *   minimap.js   the map made small in the corner, and who is on it; before
+ *                the whole page after a click on it
  *
  * A guest walks alone: all but the first need a member. They see the village
  * as it is furnished and painted when they come.
@@ -1654,7 +1655,7 @@ async function start() {
     // on a desktop. A real touch turns the joystick on in any case
     engine = cosmosVillage.engine = init("village-canvas", host, scene, finger);
     minimap = makeMinimap({
-        engine,
+        engine, village: canvas,
         where: () => ({ map: maps.get(view.mapId) ?? null, name: placeName() }),
         player: () => ({ x: view.x, y: view.y, avatarUrl: me?.avatarUrl }),
         on: {

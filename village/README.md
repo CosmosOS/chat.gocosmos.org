@@ -101,7 +101,7 @@ the only part replaced here.
 | `drawings.py` | Those of them drawn for this village, a letter a pixel. Read by `art.py` alone |
 | `games.py` | Lists the games of wasm4.org a cabinet may start, in `web/games.json`. Run by hand, never by a build: see [Arcade cabinets](#arcade-cabinets) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, `music.js` what plays in the club and its panel, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up, `body.js` the hearts, the food and the skills. `sky.js` is the hour of the village and its weather. And fourteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `weather.js`, the night, the rain and the lightning, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, and before the whole page, `music.js` what plays in the club and its panel, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up, `body.js` the hearts, the food and the skills. `sky.js` is the hour of the village and its weather. And fourteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `weather.js`, the night, the rain and the lightning, `ghosts.js`, who speaks without being there, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club, what members carry, how they are and what lies about. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -605,7 +605,18 @@ and again a moment after any of that changes. What lies about is left out.
 - The cross puts it away and **Map** brings it back; the browser remembers
   which. The cross is on a tab above the frame: in any corner of the map it hid
   whoever walked there. While one builds, neither is there.
-- A finger steers through it.
+- **A click on it opens it before the whole page**, as large as fits, under
+  the name of the place. It goes on with the village: whoever walks, goes in
+  or furnishes shows there too. Close, Escape or a click beside it closes it.
+  Nobody walks meanwhile.
+- There a member is a disc of 24 pixels, and in a building at least as wide as
+  in the village. The map is drawn for that size, not the small one stretched.
+  Each pixel of the artwork is a whole number of the screen's where that costs
+  a tenth of the size at most.
+- An upright phone is 390 pixels wide and the outdoors twice as wide as high:
+  it is 360 by 178 there. Lying down it takes the whole height.
+- A finger opens it by a tap, and still steers from the small map by a drag:
+  past 18 pixels, as the engine counts, the touch is handed to the village.
 
 ## Rooms and bubbles
 
@@ -1544,6 +1555,24 @@ With the commit `build.py` names, in the browser of the test harness
 map had a call, on LiveKit: what the entries say of a call, or of voice on, is
 from before it was taken out.
 
+- **The small map opened before the whole page**, on 29 December 2026, on this
+  commit's own page and live server, with a stand-in homeserver, made-up
+  members and what members have on the site:
+  - In Chromium, thirteen windows from 320 to 2,560 pixels, phones upright and
+    lying down, a tablet, dense screens, outdoors and in a building: it is within
+    the window, and takes nine tenths of it at least, across or down. It opens in
+    a tenth of a second at most.
+  - Close, Escape and a click beside it close it, and the keys are the
+    village's again; a click on it, or one that began on it, does not. No key
+    walks meanwhile. A member who goes in shows on it at once, and it follows the
+    player through a door.
+  - A finger: a tap opens it, a drag of 40 pixels from the small map walked
+    five tiles, and two fingers, one of them on it, still zoom.
+  - The same in LibreWolf, by mouse, key and finger, with nothing refused by the
+    page's policy. The recorded walk there: 10,189 actions of 10,189.
+  - `minimap.js`, and what `live.js` hands it, under Node: 103 checks. Copies
+    with one rule taken out, 93, all fail.
+  - Not tried: a real phone.
 - **How one is**, on 29 December 2026, in the local copy of the stack, with its
   own Synapse:
   - `live.py` against made-up pages: 85 checks (what tires, what feeds, the

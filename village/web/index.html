@@ -185,9 +185,11 @@
             <!-- The map made small, and who is on it: minimap.js draws it. In
                  the corner of the window on the right. In a narrow one it
                  rests on the room, whatever its height: that is why it is in
-                 here -->
+                 here. A click on it opens the large one, below -->
             <div id="village-minimap" class="village-minimap" hidden>
-                <canvas id="village-minimap-picture" role="img"></canvas>
+                <button type="button" id="village-minimap-wider" class="village-minimap-wider" title="Open the map" aria-haspopup="dialog">
+                    <canvas id="village-minimap-picture" role="img"></canvas>
+                </button>
                 <button type="button" id="village-minimap-close" class="village-bare" aria-label="Hide the map" title="Hide the map">
                     <i class="gui-icon" data-icon="close" aria-hidden="true"></i>
                 </button>
@@ -242,6 +244,19 @@
             <button type="button" class="village-picture-close" aria-label="Close" title="Close">
                 <i class="gui-icon" data-icon="close" aria-hidden="true"></i>
             </button>
+        </dialog>
+
+        <!-- The map of the corner before the whole page: minimap.js draws it -->
+        <dialog id="village-atlas" class="village-atlas" aria-labelledby="village-atlas-name">
+            <div id="village-atlas-room" class="village-atlas-room">
+                <div id="village-atlas-frame" class="village-atlas-frame">
+                    <header id="village-atlas-head">
+                        <strong id="village-atlas-name"></strong>
+                        <button type="button" id="village-atlas-close" class="village-quiet">Close</button>
+                    </header>
+                    <canvas id="village-atlas-picture" role="img"></canvas>
+                </div>
+            </div>
         </dialog>
 
         <!-- The arcade cabinet one plays at, before all the rest: arcade.js

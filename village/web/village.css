@@ -1154,9 +1154,20 @@ button.village-bag-place[aria-pressed="true"] {
     display: block;
 }
 
+/* The picture is the button. A finger drags on it to steer: the browser is
+   not to take that for a scroll */
+.village-minimap-wider {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
+    touch-action: none;
+}
+
 /* A tab on the frame, not on the map: in any of its corners the cross would
    hide whoever walks there */
-.village-minimap button {
+.village-minimap .village-bare {
     position: absolute;
     right: -6px;
     bottom: 100%;
@@ -1582,6 +1593,52 @@ button.village-bag-place[aria-pressed="true"] {
     width: 36px;
     padding-right: 0;
     padding-left: 0;
+}
+
+/* The map of the corner before the whole page, on the same paper. minimap.js
+   makes it as large as fits under its head */
+.village-atlas {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: transparent;
+}
+
+.village-atlas::backdrop {
+    background: rgba(12, 14, 17, 0.72);
+}
+
+/* Clear of the notch of a phone lying down */
+.village-atlas-room {
+    position: absolute;
+    inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.village-atlas-frame {
+    border: 6px solid var(--wood);
+    border-image: url("gui/card.png") 8 fill / 8px;
+    background: var(--paper) padding-box;
+    color: var(--ink);
+}
+
+.village-atlas-frame header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 0 4px 6px;
+}
+
+.village-atlas-frame canvas {
+    display: block;
 }
 
 /* An arcade cabinet, before the whole page. arcade.js draws it on a canvas and
