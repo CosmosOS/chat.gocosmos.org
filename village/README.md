@@ -1759,8 +1759,15 @@ from before it was taken out.
   - `update.js` under Node and the name of the build: 21 checks. An error of the
     proxy, the chat's page in its place or no network say nothing. Copies with
     one rule taken out all fail: 12.
-  - Not tried: a real phone, and the site itself, where the pages opened before
-    this was deployed cannot say it.
+  - On chat.gocosmos.org, after the deploy: the 86 files served are byte for
+    byte those of a build here, and what members had built is as it was. The
+    chat site answered 502 to 4 of 126 requests, Matrix to none. As a guest in
+    Chromium, the page asks for `build.txt` once a minute and says nothing while
+    it is its own; given another name in that browser alone, it says so within
+    the minute, and the button brings a new page. The village opens in LibreWolf
+    and one walks.
+  - Not tried: a real phone, and a real deploy under a page open on the site:
+    those opened before this one cannot say it.
 - **The castle**, on 30 December 2026, on a build with the artwork, with what
   members have on the site, then on the site the same day, behind its barrier.
   - The place and the live server: 167 checks, two members who meet in the
