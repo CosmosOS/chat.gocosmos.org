@@ -1736,7 +1736,7 @@ map had a call, on LiveKit: what the entries say of a call, or of voice on, is
 from before it was taken out.
 
 - **The castle**, on 30 December 2026, on a build with the artwork, with what
-  members have on the site. Not on the site yet.
+  members have on the site, then on the site the same day, behind its barrier.
   - The place and the live server: 167 checks, two members who meet in the
     dungeon among them: a step off the stones of a pit is not taken, and nobody
     furnishes nor paints there, a manager neither. The door, the mist, the moon
@@ -1756,8 +1756,16 @@ from before it was taken out.
     card: 17.9 ms in the yard, 17.3 at the camp, 15.1 on the place of the
     village. With none, and the processor made four times slower: 53, 37 and 32,
     and 44 in the yard once its mist is gone.
+  - On chat.gocosmos.org: the 84 files served are those of the build. As a guest
+    in Chromium, by the keys, nobody gets past the barrier from five places before
+    it, with the chat's service worker in charge too. In LibreWolf, without a
+    window, the village loads and one walks. What members have is all there, and
+    those who were in the village came back by themselves.
+  - The way back: the version from before the castle builds on the new art dir and
+    starts on what members keep, but leaves out the pieces and the walls of the
+    castle they placed since.
   - Not tried: a real phone, more than two members in the dungeon, the way there
-    in LibreWolf.
+    in LibreWolf, and on the site itself what a member does.
 - **The cinema**, on 29 December 2026, on a copy of the stack with a real
   Synapse and YouTube's real player, then on the site on the 30th.
   - The live server alone: 53 checks (who ends a film, half of those who sit,
