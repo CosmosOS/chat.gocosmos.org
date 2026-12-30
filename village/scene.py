@@ -691,8 +691,8 @@ class CollisionMap:
 
 def shut_by_forest(world_map):
     """Where nobody walks in the forest of a map, as [x, y, how many tiles].
-    Or in another that says so itself: around the rooms of the castle, and in
-    its holes."""
+    Or in one that says so itself: around the rooms of the castle, in its
+    holes, and outside past its barrier."""
     return (world_map.get("Forest") or {}).get("shut", []) + world_map.get("Shut", [])
 
 
@@ -729,8 +729,9 @@ def return_tile(tileset, world_map, collision, entrance, buildings):
 def unreachable(world, tileset):
     """What a member could not walk to, map by map, from the tile where the
     map is entered: the door of each building, and for a map whose entry is
-    walled in, anything at all. Empty for a world that holds together."""
-    shut = []
+    walled in, anything at all. Empty for a world that holds together. The
+    door of a barred map is not to be walked to: castle.py looks at it."""
+    shut, barred = [], {m["Id"] for m in world["Maps"] if m.get("Barred")}
     for m in world["Maps"]:
         objects = [o for o in world["Objects"] if o["MapId"] == m["Id"]]
         buildings = [b for b in world["Buildings"] if b["MapId"] == m["Id"]]
@@ -746,7 +747,7 @@ def unreachable(world, tileset):
         if not collision.walkable(*spawn) or len(seen) < 2:
             shut.append(f"{m['Name']}: nowhere to go from where it is entered")
         for building in buildings:
-            if entrances(tileset, m.get("TilesetKey"), building)[1] not in seen:
+            if building.get("InteriorMapId") not in barred and entrances(tileset, m.get("TilesetKey"), building)[1] not in seen:
                 shut.append(f"{m['Name']}: the door of {building['Name']}")
     return shut
 
@@ -826,6 +827,10 @@ def walk(world, tileset):
                   forest, the cinema and the castle were made with
         closed    whether nobody furnishes nor paints it at all: the dungeon
                   of the castle. Not there for any other
+        past      those of the rooted that are past the barrier of the castle.
+                  Not there when there is none
+        barred    whether nobody goes there at all: the same, while there is a
+                  barrier on the way to it
 
     with the catalog: key -> its ground (w, h), its depth (z), whether a
     surface piece may stand on it (holds), what it stands on (base, in
@@ -837,6 +842,7 @@ def walk(world, tileset):
     buildings = {m["Id"]: [b for b in world["Buildings"] if b["MapId"] == m["Id"]] for m in world["Maps"]}
     collisions = {m["Id"]: CollisionMap(tileset, m, objects[m["Id"]], buildings[m["Id"]]) for m in world["Maps"]}
     exits = [out for out in (way_out(world, tileset, m, collisions) for m in world["Maps"]) if out]
+    barred = {m["Id"] for m in world["Maps"] if m.get("Barred")}
     maps = {}
     for m in world["Maps"]:
         here = buildings[m["Id"]]
@@ -845,7 +851,10 @@ def walk(world, tileset):
         fixed = [o for o in objects[m["Id"]] if not is_furniture(o, pieces) and not wall_style(o["DefinitionKey"])]
         rows = lambda collision: ["".join("." if collision.walkable(x, y) else "#" for x in range(m["Width"]))
                                   for y in range(m["Height"])]
-        doors = [entrances(tileset, m.get("TilesetKey"), b) for b in here]
+        beyond = {(x + dx, y) for x, y, many in m.get("Shut", []) for dx in range(many)}
+        past = [ident(o["Id"]) for o in moved if o.get("Rooted") and (int(o["X"]), int(o["Y"])) in beyond]
+        # The door of a map nobody goes to is a wall like the others
+        doors = [entrances(tileset, m.get("TilesetKey"), b) for b in here if b.get("InteriorMapId") not in barred]
         clear = ([(m["SpawnX"], m["SpawnY"])] + [back for parent, back in exits if parent["MapId"] == m["Id"]]
                  + [door for every, _ in doors for door in every])
         maps[ident(m["Id"])] = {
@@ -864,7 +873,7 @@ def walk(world, tileset):
             "parcels": {ident(p["Id"]): [p["X"], p["Y"], p["Width"], p["Height"]]
                         for p in world["Plots"] if p["MapId"] == m["Id"] and p.get("ForSale")},
             "rooted": [ident(o["Id"]) for o in moved if o.get("Rooted")],
-            **({"closed": True} if m.get("Closed") else {}),
+            **({"past": past} if past else {}), **({"closed": True} if m.get("Closed") else {}), **({"barred": True} if m.get("Barred") else {}),
         }
     return {"maps": maps, "paint": {"grounds": [ground["key"] for ground in paint(tileset)["grounds"]],
                                     "walls": [wall["key"] for wall in tileset.wall_sets]}, "catalog": {key: {
@@ -960,8 +969,8 @@ def build_scene(world, tileset, member, title="Village", rooms=None):
             + [{"x": x, "y": y, "width": many, "height": 1} for x, y, many in shut_by_forest(m)],
             "portals": [],
             # Not Valour's either: the forest around it (web/forest.js), with
-            # the ground each of its trees takes
-            "forest": {**m["Forest"], "sizes": {key: list(tileset.footprint(key)) for key in sorted(
+            # the ground each of its trees takes, and all that is shut there
+            "forest": {**m["Forest"], "shut": shut_by_forest(m), "sizes": {key: list(tileset.footprint(key)) for key in sorted(
                 {key for key, _, _ in m["Forest"]["standing"] + m["Forest"]["beyond"]["trees"]})}} if m.get("Forest") else None,
             # Nor these, of the castle alone: nobody furnishes nor paints its
             # dungeon (live.py), where one sees by its lamps (web/weather.js)

@@ -54,7 +54,8 @@ in to, and members meet there.
 - At the end of the way north of the fountain, a cinema: forty-two seats, and
   a big screen where everyone watches the same film or the same live, in the
   dark (see [The cinema](#the-cinema)).
-- Past the ruins, an abandoned castle, and a dungeon behind its door, where
+- Past the ruins, a barrier nobody passes yet, and behind it an abandoned
+  castle, with a dungeon behind its door, where
   five creatures wait and do nothing yet (see [The castle](#the-castle)).
 - Playing at an arcade cabinet puts it before the whole page. One chooses on
   its screen among wasm4.org's games, and goes from one to another there (see
@@ -1527,7 +1528,16 @@ map of its own: a hall, a way of traps, and five rooms where somebody waits.
 | Room of mirrors | the possessed |
 | Last room | the dragon |
 
-**Nobody fights there yet.** They breathe and block their tiles; the blades and
+**Nobody goes there yet.** Railings stand across the way at its start, between
+two stone lanterns, where one sees the castle over the trees. Nobody takes them
+away, and there is no way around. All that is past them is shut, for the page
+and for the live server: a page that says its member is in the yard is not
+believed, nor one that says they are in the dungeon (`barred`, in `walk.json`).
+`OPEN = True` in `castle.py` takes all of it away, and nothing else has to
+change. The build walks from where one comes into the village and refuses a
+barrier one can pass.
+
+**Nobody fights there either.** They breathe and block their tiles; the blades and
 the floors that turn only move, and hurt nobody. A pit is crossed on the stones
 that float over it.
 
@@ -1537,7 +1547,8 @@ that float over it.
 - **Nobody furnishes nor paints the dungeon**, a manager neither (`closed`, in
   the scene and in `walk.json`): it stays as it is for whoever will fight there.
   Nothing lies about in it by itself. The yard is furnished as the clearings
-  of the forest are, around the pieces it was made with, which stay.
+  of the forest are, once one goes there, around the pieces it was made with,
+  which stay.
 - **Its pieces are in the panel**, 90 of them, and its three walls: members may
   put a tomb or a haunted mirror in their house. Who waits, the traps and the
   gold the dragon sleeps on are not.
@@ -1726,10 +1737,15 @@ from before it was taken out.
 
 - **The castle**, on 30 December 2026, on a build with the artwork, with what
   members have on the site. Not on the site yet.
-  - The place and the live server: 120 checks, two members who meet in the
+  - The place and the live server: 167 checks, two members who meet in the
     dungeon among them: a step off the stones of a pit is not taken, and nobody
     furnishes nor paints there, a manager neither. The door, the mist, the moon
-    and the light under Node. Copies with one rule taken out all fail: 38.
+    and the light under Node. Copies with one rule taken out all fail: 51.
+  - The barrier: each of its five pieces taken out is refused by the build, and
+    so is a gap in the thicket beside it. On a live server, a page that says it
+    is past it, in seven places, is refused each time, a manager's too. By the
+    keys, from each place before it, straight and aslant: nobody gets past. With
+    `OPEN = True` the build gives, file for file, the castle checked below.
   - What members have is all there on the new map: 247 changes of furniture, six
     houses, 490 painted tiles, and nothing is shut in.
   - By the keys, in Chromium: through the gate, in by the door, over the pits up

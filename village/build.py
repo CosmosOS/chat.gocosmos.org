@@ -1310,7 +1310,8 @@ def main():
         wrong = castle.refused(before, world, scene, scene.Tileset(manifest))
     except (ValueError, KeyError, TypeError, StopIteration) as error:
         wrong = [f"{type(error).__name__}: {error}"]
-    check(not wrong, "one walks to the door of the castle, and in it to whoever waits", "; ".join(wrong[:4]) or f"{len(castle.WHO)} of them")
+    check(not wrong, "the castle stands past the ruins, " + ("and one walks to whoever waits in it" if castle.OPEN else "and nobody passes the barrier before it"),
+          "; ".join(wrong[:4]) or f"{len(castle.WHO)} wait in it")
     try:
         wrong = houses.refused(scene, scene.Tileset(manifest), world)
     except (ValueError, KeyError, TypeError, StopIteration) as error:
@@ -1362,15 +1363,17 @@ def main():
 
         # What the live server holds members to (live.py). Where the engine
         # puts a member by itself must be a tile that server takes: where a
-        # map is entered, where a door leads back to, and the doors
+        # map is entered, where a door leads back to, and the doors, but for
+        # that of a map nobody goes to
         print("live")
         walk = scene.walk(world, scene.Tileset(manifest))
         walk["sayings"] = sayings.walk(scene, scene.Tileset(manifest))
         stand = lambda map_id, tile: (0 <= tile["y"] < len(walk["maps"][map_id]["rows"])
                                       and walk["maps"][map_id]["rows"][tile["y"]][tile["x"]:tile["x"] + 1] == ".")
+        barred = {map_id for map_id, m in walk["maps"].items() if m.get("barred")}
         put = ([(m["id"], m["spawnTile"]) for m in built["maps"]]
                + [(p["targetMapId"], {"x": p["targetX"], "y": p["targetY"]}) for m in built["maps"] for p in m["portals"]]
-               + [(m["id"], door) for m in built["maps"] for b in m["buildings"] for door in b["entranceTiles"]])
+               + [(m["id"], door) for m in built["maps"] for b in m["buildings"] if b["interiorMapId"] not in barred for door in b["entranceTiles"]])
         shut = [f"{map_id} ({tile['x']}, {tile['y']})" for map_id, tile in put if not stand(map_id, tile)]
         check(not shut, "the server takes every tile the engine puts a member on", ", ".join(shut) or len(put))
         # The same furniture on both sides, by the same ids: a piece only one

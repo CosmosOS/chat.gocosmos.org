@@ -538,7 +538,8 @@ def setting(name):
 
 
 def load_world(path):
-    """walk.json: map id -> (width, height, the quarters of tiles that block)."""
+    """walk.json: map id -> (width, height, the quarters of tiles that block):
+    all of them on a barred one, where nobody goes."""
     with open(path, encoding="utf-8") as f:
         walk = json.load(f)
     world = {}
@@ -546,7 +547,7 @@ def load_world(path):
         rows = m["rows"]
         if len(rows) != m["height"] or any(len(row) != m["width"] for row in rows):
             raise ValueError(f"map {map_id}: its rows are not {m['width']} by {m['height']}")
-        blocked = Blocked.tiles(rows)
+        blocked = Blocked.tiles(["#" * m["width"]] * m["height"] if m.get("barred") is True else rows)
         world[str(map_id)] = (m["width"], m["height"], blocked)
     if not world:
         raise ValueError("no map")
@@ -626,6 +627,8 @@ class Ground:
         self.pieces = {piece_id: Piece(*piece) for piece_id, piece in m["pieces"].items()}
         self.rooted = frozenset(m.get("rooted", []))    # those nobody moves: the forest's
         self.closed = m.get("closed") is True            # nobody furnishes nor paints it: the dungeon of the castle
+        self.barred = m.get("barred") is True            # nor goes there, while there is a barrier on the way to it
+        self.past = frozenset(m.get("past", []))        # those of the rooted that are past that barrier: shut in by nobody
 
 
 def overlap(ax, ay, aw, ah, bx, by, bw, bh):
@@ -1142,7 +1145,7 @@ class Furniture:
         return {door for door in doors if not seen.near(*door, 1, 1)} | {
             parcel_id for parcel_id, (x, y, w, h) in ground.parcels.items()
             if not seen.near(x, y + h, w, 1)} | {
-            piece_id for piece_id in ground.rooted if not self.beside(seen, ground.pieces[piece_id])} | (
+            piece_id for piece_id in ground.rooted - ground.past if not self.beside(seen, ground.pieces[piece_id])} | (
             {"entry"} if 2 * len(seen) < len(free) else set())
 
     def built_on(self, map_id):
@@ -2967,11 +2970,14 @@ class Village:
 
     def lay(self, map_id):
         """The tiles of a map, as its furniture and the houses leave them. The
-        room of a house that does not stand is no map one can be on."""
+        room of a house that does not stand is no map one can be on, and a
+        barred one is left as load_world has it: shut."""
         if self.houses.shut(map_id):
             self.world.pop(map_id, None)
             return
         ground = self.furniture.grounds[map_id]
+        if ground.barred:
+            return
         self.world[map_id] = (ground.width, ground.height, self.furniture.blocked(map_id, self.furniture.pieces[map_id]))
 
     def about_furniture(self, connection, message):

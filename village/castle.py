@@ -9,6 +9,7 @@ around are of the plan of the forest (castle_plan.py). The door that opens,
 the mist and the moon are the page's (web/castle.js). Here is the place:
 
     extend(world, tileset, frame)   the world with the castle, the one given untouched
+    barrier()                       what stands across the way while it is not OPEN
     refused(world, wider, scene, tileset)
                                     why a world so made cannot be used, line by line
     definitions(places)             its pictures as the tileset's manifest says them
@@ -42,6 +43,14 @@ GROUND = (170, 20, 42, 7)
 DOOR, DOOR_ROW = 191, 24
 LEFT, RIGHT, FENCE = 171, 210, 40
 YARD = (LEFT + 1, GROUND[1] + GROUND[3], RIGHT, FENCE)     # left, top, right, bottom
+
+# While OPEN is False nobody goes there. Railings stand across the way, on that
+# row, from that column to that one; all that is past them is shut, and the live
+# server lets nobody into the dungeon, whatever a page tells it. True takes all
+# of it away, and nothing else has to change
+OPEN = False
+BARRIER = (22, 162, 166)
+PAST = 160                              # past them from this column on: nothing else one walks on is there
 
 # Depths. FLAT is for what moves and lies on the ground: drawn with what
 # stands, and under all of it (web/bases.js)
@@ -138,6 +147,17 @@ def fence():
     rails = {(x, FENCE): "rail" for x in range(LEFT, RIGHT + 1) if not DOOR - 2 <= x <= DOOR + 1}
     rails |= {(x, y): "rail.side" for x in (LEFT, RIGHT) for y in range(YARD[1], FENCE)} | dict.fromkeys(POSTS, "post")
     return [(f"castle.{key}", x, y) for (x, y), key in sorted(rails.items(), key=lambda item: (item[0][1], item[0][0]))]
+
+
+def barrier():
+    """The railings across the way, a stone lantern at both ends."""
+    row, first, last = BARRIER
+    return [("post" if x in (first, last) else "rail", x, row) for x in range(first, last + 1)]
+
+
+def past(commons):
+    """All that is past them, as [x, y, how many]."""
+    return [[PAST, y, commons["Width"] - PAST] for y in range(BARRIER[0] + 1, commons["Height"])]
 
 
 # --- the dungeon ---
@@ -315,8 +335,10 @@ def art_refused(places, taken, across, down):
 
 # --- the world ---
 
-def extend(world, tileset, frame):
-    """frame(walls, x, y): the picture of a wall among others (houses.py)."""
+def extend(world, tileset, frame, is_open=None):
+    """frame(walls, x, y): the picture of a wall among others (houses.py).
+    is_open: whether one goes there, what OPEN says when it is None."""
+    is_open = OPEN if is_open is None else is_open
     world, chance = copy.deepcopy(world), random.Random(20261229)
     ids = iter(range(FIRST_ID, FIRST_ID + 100000))
 
@@ -334,10 +356,14 @@ def extend(world, tileset, frame):
                                "Description": "Nobody has lived here for a long time.", "X": x, "Y": y, "Width": width, "Height": height,
                                "DoorX": DOOR - 1, "DoorY": DOOR_ROW, "SpriteKey": "buildings.castle", "VoiceMode": 0, "ForSale": False, "Price": 0})
     place(COMMONS, YARD_PIECES)
+    if not is_open:
+        place(COMMONS, barrier())
+        commons = next(m for m in world["Maps"] if m["Id"] == COMMONS)
+        commons["Shut"] = past(commons)
 
     studio = next(m for m in world["Maps"] if m["Id"] == 5)
     world["Maps"].append({**studio, "Id": DUNGEON, "Name": "Abandoned castle", "ParentBuildingId": BUILDING, "Width": WIDTH, "Height": HEIGHT, "SpawnX": MAT[0], "SpawnY": MAT[1],
-                          "Closed": True, "Shut": shut(), "Base": "castle.void", "Light": LIGHT})
+                          "Closed": True, "Shut": shut(), "Base": "castle.void", "Light": LIGHT, **({} if is_open else {"Barred": True})})
     rooms, around = floor(), walls()
     for (x, y), room in sorted(rooms.items(), key=lambda item: (item[0][1], item[0][0])):
         put(DUNGEON, f"castle.floor.{room}{'.worn' if room == 'crypt' and chance.random() < 0.33 else ''}", x, y, -100)
@@ -373,7 +399,9 @@ def refused(world, wider, scene, tileset):
         after = {item["Id"]: item for item in wider[name]}
         if len(after) != len(wider[name]):
             wrong.append(f"two of its {name} have the same id")
-        wrong += [f"{name} {item['Id']} of the village is not as it was" for item in world[name] if after.get(item["Id"]) != item]
+        # But for what is shut past the barrier, looked at below
+        as_it_was = lambda item: {key: value for key, value in (item or {}).items() if key != "Shut"}
+        wrong += [f"{name} {item['Id']} of the village is not as it was" for item in world[name] if as_it_was(after.get(item["Id"])) != as_it_was(item)]
     if wrong:
         return wrong
 
@@ -395,15 +423,17 @@ def refused(world, wider, scene, tileset):
     standing = {tuple(item) for item in (commons.get("Forest") or {}).get("standing", [])}
     if not standing.issuperset(fence()):
         wrong.append("the plan of the forest is not the one that has its railings (castle_plan.py)")
-    closed = {(column + n, row) for column, row, many in scene.shut_by_forest(commons) for n in range(many)}
+    closed = {(column + n, row) for column, row, many in (commons.get("Forest") or {}).get("shut", []) for n in range(many)}
     if closed & {(column, row) for column in (DOOR - 1, DOOR) for row in range(DOOR_ROW, FENCE + 1)}:
         wrong.append("the forest shuts the way to its door")
     if wrong:
         return wrong
 
     def walked(map_id, start, within):
-        """The places one walks to from there, by quarters of a tile, on those tiles."""
+        """The places one walks to from there, by quarters of a tile, on those
+        tiles. Outside, past the barrier too: it alone has to stop who comes."""
         m = next(m for m in wider["Maps"] if m["Id"] == map_id)
+        m = {key: value for key, value in m.items() if key != "Shut" or map_id != COMMONS}
         objects, buildings = ([item for item in wider[name] if item["MapId"] == map_id] for name in ("Objects", "Buildings"))
         collision, step = scene.CollisionMap(tileset, m, objects, buildings), 1 / scene.QUARTERS
         seen, left = {start}, [start] if collision.walkable(*start) else []
@@ -422,9 +452,20 @@ def refused(world, wider, scene, tileset):
     outside, objects = walked(COMMONS, (DOOR - 0.5, FENCE + 4), lambda px, _: px > LEFT - 14)
     if (DOOR - 1, DOOR_ROW) not in outside or (DOOR, DOOR_ROW) not in outside:
         wrong.append("one cannot walk to its door")
+    # Or from where one comes into the village, up to the barrier and not past it
+    come = set()
+    if next(m for m in wider["Maps"] if m["Id"] == DUNGEON).get("Barred"):
+        row, first, last = BARRIER
+        come, _ = walked(COMMONS, (commons["SpawnX"], commons["SpawnY"]), lambda *_: True)
+        if not any(first <= px <= last and row - 2 <= py < row for px, py in come):
+            wrong.append("one cannot walk up to the barrier")
+        if gone := [(px, py) for px, py in come if px >= PAST and py >= row]:
+            wrong.append(f"one walks past the barrier, at {min(gone)}")
+        if commons.get("Shut") != past(commons):
+            wrong.append("what is past the barrier is not shut")
     ours = lambda item: item["Id"] >= FIRST_ID and item.get("Rooted")
     for item in filter(ours, objects):
-        if away(outside, item["X"], item["Y"], *tileset.footprint(item["DefinitionKey"])) > 1:
+        if away(outside | come, item["X"], item["Y"], *tileset.footprint(item["DefinitionKey"])) > 1:
             wrong.append(f"one cannot walk to {item['DefinitionKey']} at ({item['X']}, {item['Y']})")
     # And inside, from the mat to each of its rooms and to who waits there, never off their floor
     inside, _ = walked(DUNGEON, MAT, lambda *_: True)
