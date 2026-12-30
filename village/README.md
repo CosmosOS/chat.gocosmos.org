@@ -17,7 +17,7 @@ in to, and members meet there.
 - The world Valour bundles: a commons of 52 by 40 tiles with four buildings
   (Town Hall, Voice Lounge, Maker House, Studio), a room inside each, and
   five parcels. East of it, a quarter of our own: twelve empty parcels along
-  the same road. Around it all, a forest to walk in, which makes the map 166
+  the same road. Around it all, a forest to walk in, which makes the map 220
   by 82 and leaves no edge to see (see [The forest](#the-forest)).
 - A member claims a parcel there, one each, and is then the only one to
   furnish it (see [Parcels](#parcels)). They build a house on it, of six, with
@@ -54,6 +54,8 @@ in to, and members meet there.
 - At the end of the way north of the fountain, a cinema: forty-two seats, and
   a big screen where everyone watches the same film or the same live, in the
   dark (see [The cinema](#the-cinema)).
+- Past the ruins, an abandoned castle, and a dungeon behind its door, where
+  five creatures wait and do nothing yet (see [The castle](#the-castle)).
 - Playing at an arcade cabinet puts it before the whole page. One chooses on
   its screen among wasm4.org's games, and goes from one to another there (see
   [Arcade cabinets](#arcade-cabinets)).
@@ -97,7 +99,9 @@ the only part replaced here.
 | `forest_pictures.py` | What the pictures of the forest are made of, and the ground each takes |
 | `cinema.py` | Puts the cinema on the commons and its hall behind it, and says why a world so made could not be used: see [The cinema](#the-cinema) |
 | `cinema_pictures.py` | Its pictures: which pieces of LimeZu's, and what is drawn here. Read by `art.py` alone |
-| `forest_plan.py` | Draws the plan. Run by hand, never by a build |
+| `castle.py` | Puts the abandoned castle in the forest and its dungeon behind it, and says why a world so made could not be used: see [The castle](#the-castle) |
+| `castle_pictures.py` | Its pictures: which pieces of LimeZu's, and what is drawn here. Read by `art.py` alone |
+| `forest_plan.py`, `castle_plan.py` | Draw the plan of the forest, then make it wider for the castle. Run by hand, never by a build |
 | `sayings.py` | What the old tree, the mushroom and the backpacks answer, each fact with the page it was checked on: see [What one does with a piece](#what-one-does-with-a-piece) |
 | `items.py` | The things members pick up, carry, hold and wear, a line each, what one does with them, and where they lie about by themselves: see [What one carries](#what-one-carries) |
 | `body.py` | What makes a member hungry, what each food is worth, and what they get better at: see [How one is](#how-one-is) |
@@ -200,7 +204,7 @@ trunk with moss and mushrooms, standing stones made of the rocks of its
 seaside without the foam. They go under the atlas, on a second half as large
 as the first, which stays pixel for pixel what it was.
 
-Last, the twenty-four pictures of the cinema (`cinema_pictures.py`), in what
+Then the twenty-four pictures of the cinema (`cinema_pictures.py`), in what
 that second half has left. No pack has a cinema. Its storeys, its roof, its
 glass doors, the walls of the hall, the gold ropes and the camera that stands
 for the projector are LimeZu's; the sign, the reel, the canopy, the posters,
@@ -208,10 +212,17 @@ the stage, the curtains, the seats, the carpets and the popcorn cart are drawn
 in that file, in his colours. `build.py` refuses an art dir packed without
 them.
 
-It writes an art dir of two pictures, each with a note. `village-atlas.png`
-and `village-atlas.json` are what the village is built from.
-`library-atlas.png` and `library-atlas.json` are the atlas without the
-forest: a deploy of a commit from before it asks for them, and finds them.
+Last, the 157 pictures of the castle (`castle_pictures.py`), which do not fit
+there: they are on another picture, that one with 68 rows more. The house, its door, the graves, the cells, the traps
+and the creatures are LimeZu's. No pack has a rampart, a tower or a large
+beast: the walls, the towers, the wall behind the last room, the gold and the
+carpet are drawn in that file, in the inks of the stone of his chapel. The
+dragon is a skeleton of his museum, given wings, horns, an eye and an ember.
+
+It writes an art dir of three pictures, each with a note. `castle-atlas.png`
+and `castle-atlas.json` are what the village is built from. `village-atlas` is
+the same without the castle, `library-atlas` without the forest either: a
+deploy of a commit from before one of them asks for its own, and finds it.
 A note has the commit it was packed for, the sha256 of the picture, the
 sheets it came from, where the frames are, and where each picture of the
 forest is. `build.py` refuses a picture that is not
@@ -331,6 +342,9 @@ at again with each newer commit: once Valour changes them, ours go.
   its canopy says, for the curtain before its screen, for the dark over the
   hall and for the view of whoever sits there, and draws a building that has
   frames from the one of the moment. See [The cinema](#the-cinema).
+- **There is a castle.** Three rules: the engine asks `web/castle.js` for its
+  door, once the castle is drawn, then for the mist of its yard and the moon in
+  its last room, once the light is on. See [The castle](#the-castle).
 - **A parcel says whose it is.** Valour's engine draws a parcel as a dashed
   line and names nobody. Four rules: the engine asks `web/parcels.js` for the
   sign before each, and takes no piece on the parcel of another, nor on one
@@ -619,10 +633,10 @@ and again a moment after any of that changes. What lies about is left out.
   show it.
 - In a building it is the room, and who is there.
 - A guest sees the map and themselves.
-- It takes 332 by 164 pixels in a window 1,600 wide, 249 by 123 under that,
-  and 166 by 82 under 761. In a window of 600 or less it rests on the room of
+- It takes 440 by 164 pixels in a window 1,600 wide, 330 by 123 under that,
+  and 220 by 82 under 761. In a window of 600 or less it rests on the room of
   the map, in place of the corner, and gives way to a video played there.
-  From 890 to 1,180 it stands a line higher, over the end of the row of the
+  From 890 to 1,240 it stands a line higher, over the end of the row of the
   hearts.
 - The cross puts it away and **Map** brings it back; the browser remembers
   which. The cross is on a tab above the frame: in any corner of the map it hid
@@ -635,8 +649,8 @@ and again a moment after any of that changes. What lies about is left out.
   in the village. The map is drawn for that size, not the small one stretched.
   Each pixel of the artwork is a whole number of the screen's where that costs
   a tenth of the size at most.
-- An upright phone is 390 pixels wide and the outdoors twice as wide as high:
-  it is 360 by 178 there. Lying down it takes the whole height.
+- An upright phone is 390 pixels wide and the outdoors nearly three times as
+  wide as high: it is 367 by 137 there. Lying down it takes the whole height.
 - A finger opens it by a tap, and still steers from the small map by a drag:
   past 18 pixels, as the engine counts, the touch is handed to the village.
 
@@ -644,7 +658,8 @@ and again a moment after any of that changes. What lies about is left out.
 
 `rooms.json` names the Matrix room of each map: the commons, and the inside
 of each building. Two maps may have the same one: whoever writes in the
-cinema is read in the Voice Lounge too, and shows there as a ghost. The live server hands the list to the page of a member,
+cinema is read in the Voice Lounge too, and shows there as a ghost. So do the
+dungeon of the castle and the commons. The live server hands the list to the page of a member,
 and the build refuses a room for a map the world does not have.
 
 | Map | Room |
@@ -655,6 +670,7 @@ and the build refuses a room for a map the world does not have.
 | Maker House | `#dev-general` |
 | Studio | `#music` |
 | Cinema | `#voice-text`, as the Voice Lounge |
+| Abandoned castle | `#off-topic`, as the commons |
 
 Standing on a map, a member sees the last lines of its room, then the new
 ones as they come, and writes there with Enter. Enter, from the map, puts
@@ -829,11 +845,14 @@ member's piece is known by its place: with a tree moved from one plan to the
 next, somebody's bench would stand in it. So before drawing another
 
 ```bash
-python3 -I forest_plan.py <Modern Exteriors> forest.json <picture.png>
+python3 -I forest_plan.py <Modern Exteriors> forest-166.json <picture.png>
+python3 -I castle_plan.py <Modern Exteriors> forest-166.json forest.json
 ```
 
 know that the wood is planted again whole, whatever was changed, in
-`forest_plan.py` or in a picture. Look at the result, then try the furniture
+`forest_plan.py` or in a picture. The second makes the map wider for the
+castle: left of column 156 it only cuts the trees its way goes through, and it
+writes nothing when a tile one walked on would be shut. Look at the result, then try the furniture
 the server holds on the new build. New pictures also mean a new art dir, on
 the server before the push.
 
@@ -859,10 +878,13 @@ goes by the server's clock, which it reads on the first answer it gets.
 the artwork's own pixels, that multiplies what is drawn, as the lights of the
 club: what a lamp lights keeps its colours. Fires, lanterns, lamps, arcade
 cabinets and the windows of the houses give light, members' houses included.
-Most windows are lit in the evening and few late at night. The ground around
+Most windows are lit in the evening and few late at night; those of the castle
+all night, in green. The ground around
 each member, their name and their token stay readable in the dark. It rains on
 the ground, puddles stay on what is paved, and nothing of all this is drawn in
-a room, on the small map, nor while one builds: one sees what one builds.
+a room, on the small map, nor while one builds: one sees what one builds. One
+map is dark at any hour, the dungeon of the castle (`Light` in `castle.py`): its
+lamps light it, and each member carries a light there.
 
 There is one flash of lightning at a time, seconds apart, since several in a
 second can harm someone with epilepsy, and none for whoever asked their system
@@ -1491,6 +1513,42 @@ What the hall was made with stays there, and so do the ropes outside: members
 furnish the rest as any room. Nothing may shut the way to a seat, nor stand on
 the red carpet.
 
+## The castle
+
+Not Valour's. A way leaves the ruins and ends before a gate; behind it are a
+yard with graves and a chapel, then the castle (`castle.py`). Its dungeon is a
+map of its own: a hall, a way of traps, and five rooms where somebody waits.
+
+| Room | Who waits |
+| --- | --- |
+| Library | the witch |
+| Cells | the zombie |
+| Crypt | the bride |
+| Room of mirrors | the possessed |
+| Last room | the dragon |
+
+**Nobody fights there yet.** They breathe and block their tiles; the blades and
+the floors that turn only move, and hurt nobody. A pit is crossed on the stones
+that float over it.
+
+- **The map grew to the right only**, from 166 columns to 220, so that what
+  members put in the village and in the forest keeps its place. One pine was
+  cut for the way, and the wood along the old right edge was planted again.
+- **Nobody furnishes nor paints the dungeon**, a manager neither (`closed`, in
+  the scene and in `walk.json`): it stays as it is for whoever will fight there.
+  Nothing lies about in it by itself. The yard is furnished as the clearings
+  of the forest are, around the pieces it was made with, which stay.
+- **Its pieces are in the panel**, 90 of them, and its three walls: members may
+  put a tomb or a haunted mirror in their house. Who waits, the traps and the
+  gold the dragon sleeps on are not.
+- **The door** is drawn over the castle by `web/castle.js`: a hand opens it to
+  whoever comes within five tiles, on their own page alone.
+- **The mist** of the yard moves by whole pixels, eleven times a second. It is
+  not drawn while one builds, and goes away by itself on a machine that draws
+  most pictures in more than 34 ms: it covers the window, which costs most
+  where there is no graphics card. Mist, door and dust are still for whoever
+  asked their system for less movement.
+
 ## Lines said aloud
 
 What is written in the room of a map is read aloud to whoever stands there,
@@ -1666,6 +1724,24 @@ With the commit `build.py` names, in the browser of the test harness
 map had a call, on LiveKit: what the entries say of a call, or of voice on, is
 from before it was taken out.
 
+- **The castle**, on 30 December 2026, on a build with the artwork, with what
+  members have on the site. Not on the site yet.
+  - The place and the live server: 120 checks, two members who meet in the
+    dungeon among them: a step off the stones of a pit is not taken, and nobody
+    furnishes nor paints there, a manager neither. The door, the mist, the moon
+    and the light under Node. Copies with one rule taken out all fail: 38.
+  - What members have is all there on the new map: 247 changes of furniture, six
+    houses, 490 painted tiles, and nothing is shut in.
+  - By the keys, in Chromium: through the gate, in by the door, over the pits up
+    to the dragon, and out again. As a member on a live server, two others in
+    the hall: each has a light, and Build is not offered there. In LibreWolf,
+    without a window: the village loads and its log is empty.
+  - What a picture costs in a window of 1,920 by 1,000, at night, with a graphics
+    card: 17.9 ms in the yard, 17.3 at the camp, 15.1 on the place of the
+    village. With none, and the processor made four times slower: 53, 37 and 32,
+    and 44 in the yard once its mist is gone.
+  - Not tried: a real phone, more than two members in the dungeon, the way there
+    in LibreWolf.
 - **The cinema**, on 29 December 2026, on a copy of the stack with a real
   Synapse and YouTube's real player, then on the site on the 30th.
   - The live server alone: 53 checks (who ends a film, half of those who sit,

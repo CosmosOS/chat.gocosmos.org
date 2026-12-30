@@ -26,9 +26,9 @@ export const CHOICE_KEY = "village.minimap";
 // The artwork's own pixels to a tile: the map is drawn so, then made smaller
 const TILE = 16;
 // The most room it takes, in pixels of the page: in a window that has some
-// to spare, in another, and in one as narrow as a phone. The outdoors, 166
+// to spare, in another, and in one as narrow as a phone. The outdoors, 220
 // tiles by 82, fills each
-const ROOMS = [[1600, 332, 164], [761, 249, 123], [0, 166, 82]];
+const ROOMS = [[1600, 440, 164], [761, 330, 123], [0, 220, 82]];
 // A member, in pixels of the page: half of what they take across. On the large
 // map there is room to see who it is, and in a room, whose tiles are large
 // there, they are at least as wide as in the village: so much of a tile

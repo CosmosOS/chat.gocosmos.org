@@ -14,7 +14,9 @@
  * put on the screen at once.
  *
  * Nothing of it is drawn inside the houses, nor while one builds: one sees
- * what one builds. Nothing here touches the page but the canvases it draws on.
+ * what one builds. But for a room the scene says is dark, the dungeon of the
+ * castle: it is lit by its lamps alone, and by what each one carries there.
+ * Nothing here touches the page but the canvases it draws on.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -46,7 +48,13 @@ const GUST_LINES = 9;
 
 const LIGHTS = {
     amber: [255, 186, 92], warm: [255, 206, 138], fire: [255, 150, 66], screen: [130, 200, 255], pane: [255, 196, 112],
+    // Those of the castle: an orb, what haunts it, a spell, and the moon on its walls
+    orb: [255, 62, 104], ghost: [96, 236, 160], spell: [178, 112, 255], moon: [74, 80, 104],
 };
+// The glass of a window that is lit in another colour than a lamp's
+const GLASS = { ghost: [126, 206, 160] };
+// What whoever walks in the dark of a room carries: how far, and how bright
+const CARRIED_LIGHT = { colour: "warm", reach: 66, much: 0.62 };
 // What one sees of the members at night, whatever the dark: the ground about them, their name, their token
 const OWN = { width: 39, height: 39, x: 19, y: 8 };
 const OWN_RINGS = [[0.5, 19, 14, [97, 110, 178]], [0.58, 14, 10, [118, 130, 194]], [0.35, 6, 6, [240, 240, 255]]];
@@ -241,17 +249,18 @@ const lived = new Map();        // the windows lit in the last picture: the id o
  */
 export function drawPanes(ctx, windows, id, sprite, x, y, px, cameraX, cameraY) {
     if (!windows || !open) return;
-    const { hour, dark } = sky(), lit = windows.map((_, n) => n).filter((n) => awake(id, n, windows.length, hour, dark));
+    // One lit in a colour of its own is nobody's: it goes out at dawn alone
+    const { hour, dark } = sky(), lit = windows.map((_, n) => n).filter((n) => (windows[n][0][4] ? dark >= 0.22 : awake(id, n, windows.length, hour, dark)));
     if (!lit.length) return;
     const width = sprite.tilesWide * px, height = sprite.tilesHigh * px;
     const canvas = once(["panes", sprite.sx, sprite.sy, ...lit].join(), sprite.sw, sprite.sh, (paint) => {
         for (const n of lit) {
-            for (const [left, top, wide, high] of windows[n]) {
+            for (const [left, top, wide, high, colour = "pane"] of windows[n]) {
                 // The glass as LimeZu drew it, its shine and its flowers kept, in the colour of a lamp
                 paint.globalCompositeOperation = "source-over";
                 paint.drawImage(sprite.image, sprite.sx + left, sprite.sy + top, wide, high, left, top, wide, high);
                 paint.globalCompositeOperation = "color";
-                paint.fillStyle = rgb(LIGHTS.pane);
+                paint.fillStyle = rgb(GLASS[colour] ?? LIGHTS[colour]);
                 paint.fillRect(left, top, wide, high);
                 paint.globalCompositeOperation = "soft-light";
                 paint.fillStyle = "#fff2c8";
@@ -289,8 +298,12 @@ function drawLight(ctx, map, window, lamps, people, { light, dark, flash }, now)
         }
         for (const { windows, lit: on, left: x, top: y } of lived.values()) {
             for (const n of on) {
-                for (const [dx, dy, w, h] of windows[n]) shine("pane", 30, x + dx + w / 2 - left, y + dy + h / 2 + 4 - top, 0.62);
+                for (const [dx, dy, w, h, colour = "pane"] of windows[n]) shine(colour, 30, x + dx + w / 2 - left, y + dy + h / 2 + 4 - top, 0.62);
             }
+        }
+        if (map.light) {
+            const { colour, reach, much } = CARRIED_LIGHT;
+            for (const { renderX, renderY } of people) shine(colour, reach, (renderX + 0.5) * GRID - left, (renderY + 0.5) * GRID - top, much);
         }
         // The glass itself is as bright as by day
         paint.globalCompositeOperation = "lighten";
@@ -419,6 +432,8 @@ export function drawSky(ctx, map, px, cameraX, cameraY, width, height, people, l
             ctx.fillRect(0, 0, width, height);
             ctx.restore();
         }
+    } else if (map.light) {
+        drawLight(ctx, map, view(px, cameraX, cameraY, width, height), lamps ?? {}, people, { light: map.light, dark: 1, flash: 0 }, now);
     }
     lived.clear();
 }

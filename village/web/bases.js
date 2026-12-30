@@ -20,6 +20,10 @@ const FEET = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 };
 // How far under their feet the place of a member ends: they are drawn at that depth
 const UNDER = 1 - FEET.y - FEET.height;
 
+// The depth, in the scene, of what moves and lies on the ground: the floating
+// stones of the castle (castle.py, FLAT). Under whoever walks there
+const FLAT = 2;
+
 const pieces = new Map();   // key -> what the catalog says of it
 
 /** To be called with the catalog of the scene, before the engine starts. */
@@ -64,6 +68,7 @@ export function blockedBy(item) {
 
 /** The depth a piece that stands is drawn at: a member whose feet are under its base is in front of it. */
 export function depthOf(item) {
+    if (item.zIndex === FLAT) return item.y - 1;
     if (!pieces.get(item.definitionKey)?.base) return item.y + item.height;
     return Math.max(...basesOf(item).map((box) => box.y + box.height)) + UNDER;
 }

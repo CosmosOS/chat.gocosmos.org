@@ -15,6 +15,7 @@
  *   video.js     the YouTube video a line links to, played for whoever asks
  *   music.js     what plays in the club, its panel, and the lights (club.js)
  *   film.js      what plays in the cinema, on its screen, and the dark (cinema.js)
+ *   castle.js    the door of the castle, its mist and its moon
  *   arcade.js    the cabinet one plays at, before the whole page
  *   links.js     the addresses in what is said there, to click
  *   speech.js    the lines of the room, said aloud
@@ -443,7 +444,7 @@ async function start() {
         if (palette.opened && !live?.info) return;
         for (const map of maps.values()) {
             const plot = houses.plotOfRoom(map.id);
-            map.paintable = !!live?.info?.paint && (plot ? parcels.state(plot) === "mine" : view.manager);
+            map.paintable = !!live?.info?.paint && !map.closed && (plot ? parcels.state(plot) === "mine" : view.manager);
         }
         palette.refresh();
     }
@@ -1276,6 +1277,7 @@ async function start() {
             where: () => ({ map: view.mapId, x: view.x, y: view.y }),
             kept(map, piece) {
                 if (piece.rooted) return "rooted";
+                if (maps.get(map)?.closed) return "closed";
                 const plot = houses.plotOfRoom(map);
                 if (plot) return { mine: null, theirs: "home", free: "empty" }[parcels.state(plot)] ?? null;
                 return parcels.kept(map, piece) ? "parcel" : null;
@@ -1485,12 +1487,12 @@ async function start() {
         }
     }
 
-    /** Whether the member may furnish: anyone the live server knows, where it can keep what they do. In a house, whoever lives there. */
+    /** Whether the member may furnish: anyone the live server knows, where it can keep what they do. In a house, whoever lives there; in the dungeon of the castle, nobody. */
     function offerPalette() {
         view.build.offered = view.live === "live" && !!live?.info?.furniture;
         const theirs = (mapId) => {
             const plot = houses.plotOfRoom(mapId);
-            return !plot || parcels.state(plot) === "mine";
+            return !maps.get(mapId)?.closed && (!plot || parcels.state(plot) === "mine");
         };
         // The engine lets a piece be put anywhere on a map one may edit
         for (const map of maps.values()) map.canEdit = (view.build.offered || palette.opened) && theirs(map.id);

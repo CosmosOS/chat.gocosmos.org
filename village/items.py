@@ -329,6 +329,9 @@ def spots(built, tileset, village, shut):
             outside[m["id"]] = in_rows(clear)
         commons = {(x, y) for x, y in free if x < village[0] and y < village[1]}
         there = {"village": commons, "forest": free - commons, "buried": free & soft[m["id"]]} if outdoors else {"rooms": free}
+        # What lies in a room was left there by whoever lives in the village: nobody does in the dungeon of the castle
+        if m.get("closed"):
+            there = {}
         for place, tiles in there.items():
             if tiles:
                 found[place][m["id"]] = in_rows(tiles)

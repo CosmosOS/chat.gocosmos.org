@@ -1279,7 +1279,7 @@ button.village-bag-place[aria-pressed="true"] {
 }
 
 /* There, but with no room left for what stands on the right: that stays above */
-@media (min-width: 890px) and (max-width: 1180px) and (min-height: 481px) {
+@media (min-width: 890px) and (max-width: 1240px) and (min-height: 481px) {
     .village-minimap, .village-minimap-open, .village-build {
         bottom: 58px;
     }

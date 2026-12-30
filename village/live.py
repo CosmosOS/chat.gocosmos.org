@@ -625,6 +625,7 @@ class Ground:
         self.parcels = {parcel_id: tuple(rect) for parcel_id, rect in m.get("parcels", {}).items()}
         self.pieces = {piece_id: Piece(*piece) for piece_id, piece in m["pieces"].items()}
         self.rooted = frozenset(m.get("rooted", []))    # those nobody moves: the forest's
+        self.closed = m.get("closed") is True            # nobody furnishes nor paints it: the dungeon of the castle
 
 
 def overlap(ax, ay, aw, ah, bx, by, bw, bh):
@@ -1205,6 +1206,8 @@ class Furniture:
     def ask(self, map_id, message, people, user=None):
         """What a member asks for: (why not, None, None), or (None, the id of
         the piece, the piece as it would stand, None for one removed)."""
+        if self.grounds[map_id].closed:
+            return "closed", None, None
         # In a house, whoever has its parcel, and nobody where nobody does:
         # who claims it next finds it as it was left
         home = self.houses.rooms.get(map_id)
@@ -1323,6 +1326,8 @@ class Furniture:
     def not_theirs(self, map_id, tiles, user, manages):
         """Why that member may not paint those tiles, or None. `manages`:
         whether they are a manager, who paints what is on no parcel."""
+        if self.grounds[map_id].closed:
+            return "closed"
         home = self.houses.rooms.get(map_id)
         if home is not None:
             whose = self.whose(home)

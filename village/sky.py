@@ -77,6 +77,8 @@ LIGHT = ("office.chair", "living.chair", "living.armchair", "kitchen.barstool", 
 # What gives light at night: how its key begins -> [(x, y, reach, colour,
 # flickers)], where the lamp is, and how far it is seen
 AMBER, WARM, FIRE, SCREEN = "amber", "warm", "fire", "screen"
+# Those of the castle: an orb, what haunts it, a spell, and the moon on its walls
+ORB, GHOST, SPELL, MOON = "orb", "ghost", "spell", "moon"
 LAMPS = {
     "forest.campfire": [(8, 24, 84, FIRE, True)],
     "forest.campfire.pot": [(24, 24, 84, FIRE, True)],
@@ -91,10 +93,32 @@ LAMPS = {
     "buildings.cinema": [(x, y, reach, WARM, False) for x, y, reach in (
         (40, 42, 40), (64, 46, 40), (90, 46, 40), (116, 46, 40), (142, 46, 40), (60, 142, 48), (96, 150, 60), (132, 142, 48),
         (28, 152, 30), (164, 152, 30))],
+    # No lamp: the moon, or its walls would not be seen at night
+    "buildings.castle": [(x, y, reach, MOON, False) for x, y, reach in (
+        (48, 344, 90), (138, 364, 100), (238, 294, 128), (248, 154, 120), (338, 184, 128), (428, 114, 120), (438, 284, 128), (528, 364, 100),
+        (618, 324, 120), (328, 354, 110))],
+    "castle.gate": [(32, 12, 46, ORB, True)],
+    "castle.candles": [(8, 8, 54, FIRE, True)],
+    "castle.candle": [(8, 18, 38, FIRE, True)],
+    "castle.candle.wall": [(8, 12, 48, FIRE, True)],
+    "castle.fire": [(16, 34, 70, FIRE, True)],
+    "castle.altar": [(24, 10, 44, ORB, True)],
+    "castle.book": [(16, 14, 26, SPELL, False)],
+    "castle.cauldron": [(16, 10, 40, GHOST, True)],
+    "castle.gold": [(32, 10, 26, WARM, False)],
+    "castle.gold.small": [(15, 10, 14, WARM, False)],
+    "castle.gold.wide": [(88, 14, 70, WARM, False)],
+    "castle.wisp": [(16, 40, 22, GHOST, True)],
+    "castle.ghost": [(8, 30, 24, GHOST, True)],
+    "castle.boss.witch": [(8, 20, 30, SPELL, True)],
+    "castle.boss.bride": [(8, 30, 34, GHOST, True)],
+    "castle.boss.possessed": [(24, 28, 40, GHOST, True)],
+    "castle.boss.dragon": [(94, 96, 60, ORB, True)],
 }
 
 # The windows of what one lives in: picture -> (tiles wide, tiles high,
-# [window]), a window being the boxes of its glass: [(x, y, wide, high)]
+# [window]), a window being the boxes of its glass: [(x, y, wide, high)], and
+# last the colour one lights it in when that is not a lamp's
 _HOUSE = (8, 13, [
     [(19, 101, 10, 11)], [(52, 101, 24, 11)], [(98, 96, 13, 19)], [(60, 77, 7, 11), (58, 79, 11, 7)],
     [(36, 151, 8, 12)], [(67, 151, 10, 9), (82, 151, 10, 9)],
@@ -126,8 +150,14 @@ PANES = {
         (9, 87, 14, 28), (169, 87, 14, 28), (64, 92, 66, 15), (70, 87, 54, 5), (80, 82, 34, 5),
         (67, 150, 9, 17), (80, 150, 9, 17), (104, 150, 9, 17), (117, 150, 9, 17), (39, 120, 114, 14),
     ]]),
+    # Nobody lives there, and nobody of this world lights them. The house
+    # begins at (192, 79) of the picture; the last two are loopholes
+    "buildings.castle": (42, 27, [[(*box, GHOST) for box in window] for window in (
+        [(308, 245, 14, 34), (310, 242, 10, 3)], [(351, 245, 14, 34), (353, 242, 10, 3)], [(319, 217, 34, 8), (322, 210, 28, 7), (328, 205, 16, 5)],
+        [(440, 257, 14, 24), (442, 253, 10, 4)], [(257, 381, 15, 28), (259, 378, 11, 3)], [(400, 381, 15, 28), (402, 378, 11, 3)],
+        [(240, 163, 23, 15), (244, 157, 15, 6), (244, 178, 15, 6)], [(610, 270, 5, 18)], [(235, 94, 5, 19)])]),
 }
-COLOURS = (AMBER, WARM, FIRE, SCREEN)
+COLOURS = (AMBER, WARM, FIRE, SCREEN, ORB, GHOST, SPELL, MOON)
 
 
 def moved(definitions):
@@ -148,7 +178,7 @@ def lamps(definitions):
     out = {}
     for item in definitions:
         starts = [start for start in LAMPS if (item.get("Key") or "") == start or (item.get("Key") or "").startswith(start + ".")]
-        if item.get("Kind") == "Sprite" and starts:
+        if starts:
             out[item["Key"]] = {"size": [item["Width"], item["Height"]],
                                 "at": [[x, y, reach, colour, int(flickers)] for x, y, reach, colour, flickers in LAMPS[max(starts, key=len)]]}
     return out
@@ -161,7 +191,8 @@ def panes():
 
 def refused(definitions):
     """Why these tables are not of those pictures, as a list of reasons."""
-    by_key = {item.get("Key"): item for item in definitions if item.get("Kind") == "Sprite"}
+    every = {item.get("Key"): item for item in definitions}
+    by_key = {key: item for key, item in every.items() if item.get("Kind") == "Sprite"}
     wrong = []
     for table, name in ((OBJECTS, "moves"), (PANES, "has windows")):
         for key, (wide, high, *_) in table.items():
@@ -174,14 +205,16 @@ def refused(definitions):
         if not (0 <= top <= rows <= high * 16 and 0 <= reach <= 3 and 0 <= slide <= 2 and least > 0):
             wrong.append(f"{key} moves outside its picture, or on a fine day")
     for key, (wide, high, windows) in PANES.items():
-        for x, y, w, h in (box for window in windows for box in window):
+        for x, y, w, h, *colour in (box for window in windows for box in window):
+            if not set(colour) <= set(COLOURS):
+                wrong.append(f"{key} has a window of no colour, at ({x}, {y})")
             if x < 0 or y < 0 or w < 1 or h < 1 or x + w > wide * 16 or y + h > high * 16:
                 wrong.append(f"{key} has a window outside its picture, at ({x}, {y})")
     for start in LIGHT + tuple(LAMPS):
-        if not any(re.match(re.escape(start) + r"(\.|-|$)", key) for key in by_key):
+        if not any(re.match(re.escape(start) + r"(\.|-|$)", key) for key in every):
             wrong.append(f"nothing is called {start}")
     for key, lit in lamps(definitions).items():
-        item = by_key[key]
+        item = every[key]
         for x, y, reach, colour, _ in lit["at"]:
             if not (0 <= x <= item["Width"] * 16 and 0 <= y <= item["Height"] * 16 and 0 < reach <= 128 and colour in COLOURS):
                 wrong.append(f"{key} has a lamp outside its picture, at ({x}, {y})")

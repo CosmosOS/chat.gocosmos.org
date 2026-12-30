@@ -175,6 +175,40 @@ BASES = {
     "cinema.projector": ((1, 2, 2, 2),),
     "cinema.popcorn": ((0, 1, 8, 3),),
     "cinema.ropes": ((0, 2, 12, 1),),
+    # Those of the castle (castle_pictures.py)
+    **dict.fromkeys(("castle.rail", "castle.post", "castle.tomb.1", "castle.tomb.2", "castle.tomb.3", "castle.tomb.4", "castle.tomb.5",
+                     "castle.tomb.6", "castle.grave.heap"), ((0, 2, 4, 2),)),
+    **dict.fromkeys(("castle.tomb.cross.2", "castle.tomb.cross.3", "castle.tomb.cross.4", "castle.tomb.marble.1", "castle.pillar.fallen"), ((2, 2, 4, 2),)),
+    **dict.fromkeys(("castle.tomb.marble.2", "castle.pillar", "castle.cauldron", "castle.cage", "castle.cage.doll"), ((1, 2, 6, 2),)),
+    **dict.fromkeys(("castle.coffin.stone", "castle.coffin.skeleton", "castle.coffin.bones", "castle.coffin.marble.1",
+                     "castle.coffin.marble.2"), ((1, 2, 6, 6),)),
+    **dict.fromkeys(("castle.rail.side", "castle.sign.danger", "castle.incense"), ((1, 2, 2, 2),)),
+    **dict.fromkeys(("castle.fountain", "castle.coffin.empty.1", "castle.coffin.empty.2"), ((1, 2, 10, 6),)),
+    **dict.fromkeys(("castle.deadtree.1", "castle.deadtree.2", "castle.deadtree.3"), ((2, 2, 3, 2),)),
+    **dict.fromkeys(("castle.shelf.narrow", "castle.book", "castle.drawers.broken"), ((1, 1, 6, 2),)),
+    **dict.fromkeys(("castle.cross.wood.large", "castle.sign.stop"), ((2, 2, 1, 2),)),
+    **dict.fromkeys(("castle.shelf.broken", "castle.bars"), ((0, 2, 12, 2),)),
+    **dict.fromkeys(("castle.coffin.open", "castle.coffin.shut"), ((2, 1, 5, 6),)),
+    "castle.gate": ((0, 1, 3, 3), (13, 1, 3, 3)),
+    "castle.chapel": ((0, 4, 20, 8),),
+    "castle.candles": ((0, 2, 3, 2),),
+    "castle.deadtree.big": ((5, 2, 7, 2),),
+    "castle.tomb.cross.1": ((3, 2, 2, 2),),
+    "castle.cross.wood": ((2, 1, 1, 2),),
+    "castle.sign.out": ((3, 2, 2, 2), (12, 2, 2, 2)),
+    "castle.pillar.broken": ((1, 2, 5, 2),),
+    "castle.fire": ((1, -1, 7, 3),),
+    "castle.shelf": ((0, 1, 12, 2),),
+    "castle.shelf.haunted": ((1, 1, 18, 2),),
+    "castle.table": ((0, 1, 9, 5),),
+    "castle.clock": ((0, 0, 4, 2),),
+    "castle.wreck.1": ((0, 0, 14, 2), (6, 2, 6, 6)),
+    "castle.wreck.2": ((0, -1, 13, 3), (0, 2, 9, 4), (9, 2, 5, 2), (2, 6, 5, 2)),
+    "castle.bars.broken": ((0, 2, 8, 2),),
+    "castle.jail-bed": ((0, 0, 4, 7),),
+    "castle.altar": ((1, 1, 11, 9),),
+    "castle.coffin.ajar": ((2, 1, 7, 6),),
+    "castle.gold": ((0, 2, 16, 2),),
 }
 
 # What one can sit on: key -> (lift, behind, places). Valour's manifest has
@@ -397,7 +431,7 @@ def bases_refused(tileset):
 # GetCatalogCategory, by how a key begins. Bushes are Valour's "Decor"
 CATEGORIES = (("office.", "Office"), ("living.", "Living room"), ("bedroom.", "Bedroom"), ("kitchen.", "Kitchen"),
               ("bathroom.", "Bathroom"), ("studio.", "Studio"), ("music.", "Music"), ("recreation.", "Recreation"),
-              ("furniture.", "Furniture"), ("forest.", "Forest"), ("garden.", "Nature"), ("bushes.", "Nature"), ("commerce.", "Activities"))
+              ("furniture.", "Furniture"), ("forest.", "Forest"), ("castle.", "Castle"), ("garden.", "Nature"), ("bushes.", "Nature"), ("commerce.", "Activities"))
 
 
 def category(key):
@@ -656,8 +690,10 @@ class CollisionMap:
 
 
 def shut_by_forest(world_map):
-    """Where nobody walks in the forest of a map, as [x, y, how many tiles]."""
-    return (world_map.get("Forest") or {}).get("shut", [])
+    """Where nobody walks in the forest of a map, as [x, y, how many tiles].
+    Or in another that says so itself: around the rooms of the castle, and in
+    its holes."""
+    return (world_map.get("Forest") or {}).get("shut", []) + world_map.get("Shut", [])
 
 
 def entrances(tileset, tileset_key, building):
@@ -787,7 +823,9 @@ def walk(world, tileset):
                   first of `clear`
         parcels   the parcels a member may claim: id -> [x, y, width, height]
         rooted    the pieces nobody moves nor removes, by their ids: those the
-                  forest and the cinema were made with
+                  forest, the cinema and the castle were made with
+        closed    whether nobody furnishes nor paints it at all: the dungeon
+                  of the castle. Not there for any other
 
     with the catalog: key -> its ground (w, h), its depth (z), whether a
     surface piece may stand on it (holds), what it stands on (base, in
@@ -826,6 +864,7 @@ def walk(world, tileset):
             "parcels": {ident(p["Id"]): [p["X"], p["Y"], p["Width"], p["Height"]]
                         for p in world["Plots"] if p["MapId"] == m["Id"] and p.get("ForSale")},
             "rooted": [ident(o["Id"]) for o in moved if o.get("Rooted")],
+            **({"closed": True} if m.get("Closed") else {}),
         }
     return {"maps": maps, "paint": {"grounds": [ground["key"] for ground in paint(tileset)["grounds"]],
                                     "walls": [wall["key"] for wall in tileset.wall_sets]}, "catalog": {key: {
@@ -905,7 +944,7 @@ def build_scene(world, tileset, member, title="Village", rooms=None):
             "backgroundColor": "#479757" if m.get("Forest") else "#9fcf81" if is_outdoor else "#d8c9a8",
             "accentColor": "#5d8f4c",
             "baseTileTextureUrl": None,
-            "baseTileDefinitionKey": "grass.short-grass" if is_outdoor else "floor.oak",
+            "baseTileDefinitionKey": m.get("Base") or ("grass.short-grass" if is_outdoor else "floor.oak"),
             "tilesetKey": m.get("TilesetKey"),
             "canEdit": False,
             "parentBuildingId": ident(m.get("ParentBuildingId")),
@@ -924,6 +963,9 @@ def build_scene(world, tileset, member, title="Village", rooms=None):
             # the ground each of its trees takes
             "forest": {**m["Forest"], "sizes": {key: list(tileset.footprint(key)) for key in sorted(
                 {key for key, _, _ in m["Forest"]["standing"] + m["Forest"]["beyond"]["trees"]})}} if m.get("Forest") else None,
+            # Nor these, of the castle alone: nobody furnishes nor paints its
+            # dungeon (live.py), where one sees by its lamps (web/weather.js)
+            **({"closed": True} if m.get("Closed") else {}), **({"light": m["Light"]} if m.get("Light") else {}),
         }
         for plot in by_map(world["Plots"], m):
             out["plots"].append({

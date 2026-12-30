@@ -35,7 +35,8 @@ named below, with three changes:
 and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py) with a quarter of parcels beside it
 (quarter.py), the houses members may put there (houses.py), the forest
-around it all (forest.py) and the cinema (cinema.py), the tileset's definitions, and the
+around it all (forest.py), the cinema (cinema.py) and the abandoned castle
+(castle.py), the tileset's definitions, and the
 tiles the live server lets a member stand on (walk.json, for live.py).
 
 The artwork is not in Valour's repository and is not Valour's to give: it
@@ -47,9 +48,9 @@ a plain shape, as it does while a picture loads; the page has plain borders.
 
 An art dir holds the atlas packed from packs bought for this site:
 
-    village-atlas.png     the atlas, laid out as this commit's manifest says,
+    castle-atlas.png      the atlas, laid out as this commit's manifest says,
                           and under it the pictures of the forest
-    village-atlas.json    {"commit": the Valour commit it was packed for,
+    castle-atlas.json     {"commit": the Valour commit it was packed for,
                            "sha256": that of the png,
                            "frames": the pictures that move, when art.py
                            put their frames in the atlas: for each, where
@@ -57,7 +58,9 @@ An art dir holds the atlas packed from packs bought for this site:
                            tiles) and how long each is shown (ms),
                            "forest": where each picture of the forest is,
                            "cinema": and each of the cinema's, where there
-                           was room left}
+                           was room left,
+                           "castle": and of the castle's, in the rows added
+                           under all that and wherever there was room}
     gui/                  the frames, buttons and icons of the page, cut by
                           gui.py, and gui.json, which says what they are
 
@@ -83,7 +86,7 @@ import tempfile
 COMMIT = "fe3d137dc421d69f2f718712e92340b6c0f0cbf5"   # 11 December 2026
 HERE = pathlib.Path(__file__).resolve().parent
 
-# scene.py, quarter.py, houses.py, sayings.py, items.py, body.py, the forest's, cinema.py and gui.py, by their path: run with `python3 -I`, this directory is not searched
+# scene.py, quarter.py, houses.py, sayings.py, items.py, body.py, the forest's, cinema.py, castle.py and gui.py, by their path: run with `python3 -I`, this directory is not searched
 def _beside(name):
     spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -94,7 +97,7 @@ def _beside(name):
 scene, quarter, houses = _beside("scene"), _beside("quarter"), _beside("houses")
 forest, forest_pictures = _beside("forest"), _beside("forest_pictures")
 sayings, gui, items, sky, animals, body = _beside("sayings"), _beside("gui"), _beside("items"), _beside("sky"), _beside("animals"), _beside("body")
-cinema = _beside("cinema")
+cinema, castle = _beside("cinema"), _beside("castle")
 
 ENGINE = "Valour/Client/Components/Windows/Villages/VillageWindowComponent.razor.js"
 MODULES = "Valour/Client/wwwroot/ts"
@@ -313,6 +316,22 @@ RULES = {
         r"\g<club>"
         "    drawHall(ctx, map, px, state.renderCameraX, state.renderCameraY, state.viewportWidth, state.viewportHeight,\n"
         "        [{ ...ensureLocalPlayerPosition(state, state.currentMapId), userId: state.localAppearance.userId }, ...state.remotes.values()], performance.now());\n", 1),
+    # The castle is the page's too (web/castle.js). drawBuilding: its door is
+    # drawn over it, open to whoever comes near
+    "the engine asks the page's script for the castle": (
+        r'(?P<last>import \{ isCanonicalTilesetManifest \} from "\./VillageTilesetPacking\.js";\n)',
+        r'\g<last>import { drawDoor, drawMist, drawMoonlight } from "../castle.js";\n', 1),
+    "the door of the castle opens to whoever comes": (
+        r"(?P<canopy>        if \(state\.currentMapId === map\.id\) drawCanopy\(ctx, building\.spriteKey, .+\n)",
+        r"\g<canopy>"
+        "        if (state.currentMapId === map.id) drawDoor(ctx, building, state.tilesets.get(map.tilesetKey)?.frames, sprite, x,\n"
+        "            (building.y + building.height - sprite.tilesHigh) * px - state.renderCameraY, px, ensureLocalPlayerPosition(state, state.currentMapId), performance.now());\n", 1),
+    # draw: its mist and its moon go over the light, under what is said
+    "there is mist around the castle, and the moon in it": (
+        r"(?P<risen>    drawRisen\(ctx\);\n)",
+        "    drawMist(ctx, map, px, state.renderCameraX, state.renderCameraY, state.viewportWidth, state.viewportHeight, state.build.enabled, performance.now());\n"
+        "    drawMoonlight(ctx, map, px, state.renderCameraX, state.renderCameraY, state.viewportWidth, state.viewportHeight, performance.now());\n"
+        r"\g<risen>", 1),
     # updateCamera: whoever sits in the cinema sees its screen whole
     "who sits in the cinema sees its screen": (
         r"(?P<camera>    state\.cameraX = camera\.x \+ \(state\.build\.enabled)",
@@ -1054,7 +1073,7 @@ def main():
     if head.stdout.strip() != COMMIT:
         sys.exit(f"{upstream} is at {head.stdout.strip() or 'no commit'}, the rules are for {COMMIT}")
     if art:
-        for name in ("village-atlas.png", "village-atlas.json"):
+        for name in ("castle-atlas.png", "castle-atlas.json"):
             if not (art / name).is_file():
                 sys.exit(f"{art} is not an art dir with the forest, it has no {name}: pack it with art.py")
 
@@ -1085,7 +1104,8 @@ def main():
         check(not called, f"the engine has what the {whose} rule calls", ", ".join(called))
     files["engine/village.js"] = text
     # The names the rules above make the engine ask of the page's scripts
-    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("weather.js", {"drawPanes", "drawSky", "drawWet"}), ("club.js", {"drawClubFloor", "drawClubLights"}), ("cinema.js", {"drawCanopy", "drawCurtain", "drawHall", "frameHall"}), ("ghosts.js", {"drawGhosts", "drawHaunted", "ghostAt"}),
+    for script, asked in (("wind.js", {"drawSwaying", "wind"}), ("weather.js", {"drawPanes", "drawSky", "drawWet"}), ("club.js", {"drawClubFloor", "drawClubLights"}), ("cinema.js", {"drawCanopy", "drawCurtain", "drawHall", "frameHall"}),
+                          ("castle.js", {"drawDoor", "drawMist", "drawMoonlight"}), ("ghosts.js", {"drawGhosts", "drawHaunted", "ghostAt"}),
                           ("bubbles.js", {"drawPictured"}), ("voices.js", {"drawSaid", "voiceAt"}), ("seats.js", {"drawSeated", "seatedAt"}),
                           ("parcels.js", {"drawParcels"}), ("houses.js", {"houseFits", "housePlace"}),
                           ("paint.js", {"paintAreas", "paintFits"}), ("forest.js", {"drawFloor", "inThicket", "standing"}),
@@ -1118,11 +1138,11 @@ def main():
     note = {}
     if art:
         try:
-            note = json.loads((art / "village-atlas.json").read_text(encoding="utf-8"))
+            note = json.loads((art / "castle-atlas.json").read_text(encoding="utf-8"))
         except ValueError:
             pass
         note = note if isinstance(note, dict) else {}
-        manifest["atlas"]["height"] *= 2
+        manifest["atlas"]["height"] = 2 * manifest["atlas"]["height"] + castle.ROWS * manifest["tileSize"]
         reason = forest_refused(manifest, note.get("forest"), valours)
         check(not reason, "the pictures of the forest are in the atlas, where nothing else is drawn from", reason or len(forest_pictures.SIZE))
         if reason:
@@ -1146,8 +1166,14 @@ def main():
         check(not reason, "the pictures of the cinema are in the atlas, where nothing else is drawn from", reason or len(cinema.SIZES))
         if reason:
             note.pop("cinema", None)
-    manifest["definitions"] += cinema.definitions(note.get("cinema") or {})
-    manifest["wallSets"].append(cinema.wall_set(manifest["wallSets"][0], note.get("cinema") or {}))
+        others |= cinema.cells(note.get("cinema") or {})
+        reason = castle.art_refused(note.get("castle"), others, manifest["atlas"]["width"] // tile, manifest["atlas"]["height"] // tile)
+        check(not reason, "so are those of the castle", reason or len(castle.SIZES))
+        if reason:
+            note.pop("castle", None)
+    manifest["definitions"] += cinema.definitions(note.get("cinema") or {}) + castle.definitions(note.get("castle") or {})
+    walls = manifest["wallSets"][0]
+    manifest["wallSets"] += [cinema.wall_set(walls, note.get("cinema") or {}), *castle.wall_sets(walls, note.get("castle") or {})]
     # Pieces that stand on less ground: before anything reads the manifest, so
     # that the engine, the page and the live server are all told the same
     given_up = {}   # picture -> how many rows
@@ -1195,7 +1221,7 @@ def main():
     picture = None   # the address of the atlas in the build, when there is art
     if art:
         print("art")
-        png = (art / "village-atlas.png").read_bytes()
+        png = (art / "castle-atlas.png").read_bytes()
         check(note.get("commit") == COMMIT, "the atlas was packed for this commit", note.get("commit"))
         sha = hashlib.sha256(png).hexdigest()
         check(note.get("sha256") == sha, "the atlas is the file its note describes", sha[:16])
@@ -1218,6 +1244,7 @@ def main():
               "" if isinstance(given, dict) else type(given).__name__)
         taken, moving = drawn_from(manifest), forest_frames(note["forest"]) if note.get("forest") else {}
         moving.update(cinema.frames(note["cinema"]) if note.get("cinema") else {})
+        moving.update(castle.frames(note["castle"]) if note.get("castle") else {})
         for key, frames in sorted(given.items()) if isinstance(given, dict) else []:
             reason = frames_refused(manifest, key, frames, taken)
             check(not reason, f"the frames of {key} are in the atlas, where nothing else is drawn from",
@@ -1277,6 +1304,13 @@ def main():
     except (ValueError, KeyError, TypeError, StopIteration) as error:
         wrong = [f"{type(error).__name__}: {error}"]
     check(not wrong, "the cinema stands where nothing did, and one walks to each of its seats", "; ".join(wrong[:4]) or f"{len(cinema.seats())} seats")
+    before = world
+    try:
+        world = castle.extend(world, scene.Tileset(manifest), houses.frame)
+        wrong = castle.refused(before, world, scene, scene.Tileset(manifest))
+    except (ValueError, KeyError, TypeError, StopIteration) as error:
+        wrong = [f"{type(error).__name__}: {error}"]
+    check(not wrong, "one walks to the door of the castle, and in it to whoever waits", "; ".join(wrong[:4]) or f"{len(castle.WHO)} of them")
     try:
         wrong = houses.refused(scene, scene.Tileset(manifest), world)
     except (ValueError, KeyError, TypeError, StopIteration) as error:
