@@ -127,7 +127,7 @@ strong, b {
 }
 
 /* Paper with an edge of wood: what is small */
-.village-account, .village-status, .village-object, .village-hand, .village-chat-head, .village-chat-held,
+.village-account, .village-status, .village-object, .village-update, .village-hand, .village-chat-head, .village-chat-held,
 .village-chat-form, .village-build-item {
     border: 6px solid var(--wood);
     border-image: url("gui/card.png") 8 fill / 8px;
@@ -989,7 +989,7 @@ button.village-bag-place[aria-pressed="true"] {
 }
 
 /* Under the bar of the window, in its middle */
-.village-hand {
+.village-update, .village-hand {
     position: absolute;
     z-index: 6;
     top: 76px;
@@ -1002,6 +1002,18 @@ button.village-bag-place[aria-pressed="true"] {
     width: max-content;
     max-width: calc(100% - 24px);
     padding: 2px 6px;
+}
+
+/* It stays until one answers it: under all that opens there */
+.village-update {
+    z-index: 5;
+}
+
+/* Under the hearts and the ways, on a phone held upright */
+@media (max-width: 600px) and (min-height: 481px) {
+    .village-update {
+        top: 210px;
+    }
 }
 
 .village-hand [data-wrong] {

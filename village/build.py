@@ -36,8 +36,9 @@ and adds what replaces Valour around it: the page and its scripts (web/), the
 scene of the bundled world (scene.py) with a quarter of parcels beside it
 (quarter.py), the houses members may put there (houses.py), the forest
 around it all (forest.py), the cinema (cinema.py) and the abandoned castle
-(castle.py), the tileset's definitions, and the
-tiles the live server lets a member stand on (walk.json, for live.py).
+(castle.py), the tileset's definitions, the
+tiles the live server lets a member stand on (walk.json, for live.py), and
+the name of the build (build.txt, for the pages left open: web/update.js).
 
 The artwork is not in Valour's repository and is not Valour's to give: it
 draws with two packs bought from LimeZu (Modern Interiors and Modern
@@ -111,6 +112,8 @@ ATLAS = re.compile(r"/_content/Valour\.Client/media/villages/library-atlas\.vtex
 # The atlas in the build, named from the build's root (see the third rule)
 PICTURE = "media/library-atlas.vtex.bin"
 PNG = bytes([137, 80, 78, 71, 13, 10, 26, 10])
+# Where the page says which build it is of
+BUILD_SLOT = b'data-build=""'
 
 # name -> (pattern, replacement, places), each on the engine's script
 RULES = {
@@ -1115,6 +1118,8 @@ def main():
         page = HERE / "web" / script
         has = set(re.findall(r"^export function (\w+)\(", page.read_text(encoding="utf-8"), re.M)) if page.is_file() else set()
         check(asked <= has, f"web/{script} has what the engine asks of it", ", ".join(sorted(has)))
+    slots = (HERE / "web" / "index.html").read_bytes().count(BUILD_SLOT)
+    check(slots == 1, "the page has a place for the name of its build", slots)
     with tempfile.TemporaryDirectory() as work:
         for name in MODULE_NAMES:
             module, error = strip_types(upstream / MODULES / f"Village{name}.ts", pathlib.Path(work))
@@ -1473,10 +1478,22 @@ def main():
         "changed by village/build.py of https://github.com/CosmosOS/chat.gocosmos.org.\n", encoding="utf-8")
     for page in sorted((HERE / "web").iterdir()):
         shutil.copyfile(page, out / page.name)
+    # What this build is called, by all that a page loads of it: a page left
+    # open asks whether the site still has the one it is of (web/update.js).
+    # walk.json is the live server's, and changes nothing for a page
+    told = hashlib.sha256()
+    for path in sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()):
+        if path != "walk.json":
+            data = (out / path).read_bytes()
+            told.update(f"{path}\0{len(data)}\0".encode() + data)
+    build = told.hexdigest()[:12]
+    page = out / "index.html"
+    page.write_bytes(page.read_bytes().replace(BUILD_SLOT, b'data-build="%s"' % build.encode()))
+    (out / "build.txt").write_text(build + "\n", encoding="utf-8")
     alive = ([f"{len(manifest['frames'])} picture{'s' if len(manifest['frames']) > 1 else ''} that "
               f"move{'' if len(manifest['frames']) > 1 else 's'}"] if manifest.get("frames") else []) \
         + ([f"{len(manifest['sway'])} that sway"] if manifest.get("sway") else [])
-    print(f"{len(files) + len(binaries) + 2} files made and {len(list((HERE / 'web').iterdir()))} of web/ in {out}, "
+    print(f"{len(files) + len(binaries) + 3} files made and {len(list((HERE / 'web').iterdir()))} of web/ in {out}, "
           + ("with the atlas of " + str(art) if art else "without artwork")
           + (f" ({', '.join(alive)})" if alive else ""))
 

@@ -36,6 +36,7 @@
  *   meet.js      what a click on one opens
  *   minimap.js   the map made small in the corner, and who is on it; before
  *                the whole page after a click on it
+ *   update.js    whether the site has a newer village than this page
  *
  * A guest walks alone: all but the first need a member. They see the village
  * as it is furnished and painted when they come.
@@ -75,6 +76,7 @@ import { knowBody, makeBody, skillName } from "./body.js";
 import { makeMinimap } from "./minimap.js";
 import { hasten, starve } from "./stride.js";
 import { setClock } from "./sky.js";
+import { watchBuild } from "./update.js";
 import { resolveVillagePreviewImages } from "./engine/VillageAtlasProtection.js";
 import * as voices from "./voices.js";
 import * as tileRules from "./engine/VillageTileRendering.js";
@@ -1838,6 +1840,16 @@ async function start() {
     }
     canvas.focus({ preventScroll: true });
 }
+
+// Apart from the village itself: one that did not start may be what a newer
+// one repairs
+watchBuild(document.documentElement.dataset.build, (newer) => {
+    $("village-update").hidden = !newer;
+});
+$("village-update-reload").addEventListener("click", () => location.reload());
+$("village-update-later").addEventListener("click", () => {
+    $("village-update").hidden = true;
+});
 
 start().catch((error) => {
     console.error("village:", error);

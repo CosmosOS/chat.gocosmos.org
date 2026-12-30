@@ -111,7 +111,7 @@ the only part replaced here.
 | `drawings.py` | Those of them drawn for this village, a letter a pixel. Read by `art.py` alone |
 | `games.py` | Lists the games of wasm4.org a cabinet may start, in `web/games.json`. Run by hand, never by a build: see [Arcade cabinets](#arcade-cabinets) |
 | `houses.py` | The houses members may put there and the room inside, worked out for the page and for the live server: see [Houses](#houses) |
-| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, and before the whole page, `music.js` what plays in the club and its panel, `film.js` what plays in the cinema, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up, `body.js` the hearts, the food and the skills. `sky.js` is the hour of the village and its weather. And fifteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `cinema.js`, the curtain, the dark and the view of the cinema, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `weather.js`, the night, the rain and the lightning, `ghosts.js`, who speaks without being there, and who has no heart left, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
+| `web/` | The page, `host.js`, the object the engine calls back, and what it talks to Matrix with: `account.js` (who the player is; `login.html`, `login.css` and `login.js` are the page one signs in from on a phone), `live.js` (the others), `rooms.js` (the room of a map), `links.js` (the addresses in its lines), `clipboard.js` (the picture in what is pasted), `video.js` (the YouTube video a line links to), `speech.js` (its lines, said aloud), `stay.js` (the page kept awake on a phone), and `manifest.webmanifest`, what it is installed from. `furniture.js` and `palette.js` are the furniture and the panel one furnishes from, `objects.js` the box a click on a piece opens, `minimap.js` the map made small in the corner, and before the whole page, `music.js` what plays in the club and its panel, `film.js` what plays in the cinema, `arcade.js` the arcade cabinet one plays at and `games.json` what it plays, `bag.js` the bag and picking up, `body.js` the hearts, the food and the skills. `sky.js` is the hour of the village and its weather, and `update.js` whether the site has a newer village. And fifteen the engine asks: `stride.js`, how one walks, `bases.js`, what the pieces stand on, `forest.js`, the trees near the window, `club.js`, the lights of the club, `cinema.js`, the curtain, the dark and the view of the cinema, `parcels.js`, whose the parcels are, `houses.js`, the houses on them, `paint.js`, the ground and the walls members painted, `seats.js`, who sits, `items.js`, what lies about and what members hold and wear, `wind.js`, the wind in the plants, `weather.js`, the night, the rain and the lightning, `ghosts.js`, who speaks without being there, and who has no heart left, `voices.js`, what a piece says and where from, and `bubbles.js`, the pictures in what is said |
 | `live.py` | The live server: tells each member's page where the others stand, has the lines a page shows said aloud, asks YouTube the title of a video, and keeps the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club and in the cinema, what members carry, how they are and what lies about. Valour's `VillagePresenceService` and the furnishing of its `VillageWorldService`, for Matrix accounts: see [The others](#the-others) |
 | `rooms.json` | The Matrix room of each map, until a manager chooses another: see [Links](#links) |
 | `speech.py` | The speech server: says a line aloud, with voxpopuli: see [Lines said aloud](#lines-said-aloud) |
@@ -1682,6 +1682,16 @@ The page is asked again at each load (`Cache-Control: no-cache`), so a
 deploy reaches everyone at their next one. The atlas is kept: its address
 carries the hash of its picture.
 
+A page left open goes on with what it was loaded with, and says when that is
+no longer what the site has: "The village was updated", with a button that
+loads it again and a cross that puts it off until the deploy after
+(`web/update.js`). It never loads itself again: somebody may be writing, or
+watching a film. `build.py` names each build by all that a page loads, in the
+page and in `build.txt`, which the page asks for once a minute while it is
+shown, and when one comes back to it. A deploy that changes the live server
+alone, or another service, says nothing. That name is not the one of `id.sh`,
+which counts the servers and not the artwork.
+
 WizardChat's service worker covers the whole site. On a click on a
 notification it handed the room to the first window it found, the village's
 included: `/village` is among the paths it now leaves alone
@@ -1735,6 +1745,22 @@ With the commit `build.py` names, in the browser of the test harness
 map had a call, on LiveKit: what the entries say of a call, or of voice on, is
 from before it was taken out.
 
+- **A page left open across a deploy**, on 30 December 2026, in the local copy
+  of the stack.
+  - A member at a desk and a guest on a phone of 390 pixels, in Chromium, while
+    the three containers were made again from another version: both were told
+    within a minute, the member's button brought the new page, and the guest's
+    cross kept it quiet for the two minutes watched. In LibreWolf, without a
+    window, one build put in the place of the other: told after 55 seconds, and
+    the button brings the new one.
+  - Eight sizes of window, from 320 pixels to 1280: it covers neither the
+    hearts, Build, Bag, the room nor the account, and what one opens comes over
+    it.
+  - `update.js` under Node and the name of the build: 21 checks. An error of the
+    proxy, the chat's page in its place or no network say nothing. Copies with
+    one rule taken out all fail: 12.
+  - Not tried: a real phone, and the site itself, where the pages opened before
+    this was deployed cannot say it.
 - **The castle**, on 30 December 2026, on a build with the artwork, with what
   members have on the site, then on the site the same day, behind its barrier.
   - The place and the live server: 167 checks, two members who meet in the

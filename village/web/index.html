@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="en">
+<!-- build.py writes the name of the build there: update.js -->
+<html lang="en" data-build="">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -39,6 +40,16 @@
                 <button type="button" id="village-zoom-in" aria-label="Zoom in"><i class="gui-icon" data-icon="plus" aria-hidden="true"></i></button>
             </div>
         </header>
+
+        <!-- The site has a newer village than this page: update.js. Before
+             the rest: what one opens comes over it, and it waits under that -->
+        <div id="village-update" class="village-update" hidden>
+            <span role="status">The village was updated.</span>
+            <button type="button" id="village-update-reload" class="village-main">Reload the page</button>
+            <button type="button" id="village-update-later" class="village-bare" aria-label="Later" title="Later">
+                <i class="gui-icon" data-icon="close" aria-hidden="true"></i>
+            </button>
+        </div>
 
         <!-- Build mode, for a member: palette.js fills it. Each tool is
              named as the engine names it -->
