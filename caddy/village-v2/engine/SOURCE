@@ -1,0 +1,4 @@
+village.js is the village runtime of Valour (https://github.com/Valour-Software/Valour) and the village of
+https://github.com/CosmosOS/chat.gocosmos.org, written in C# and made JavaScript by Transpose
+(https://github.com/curiosity-ai/transpose), under the GNU Affero General Public License version 3 (LICENSE).
+Its source: https://chat.gocosmos.org/village/v2/engine/village-v2-source.tar.gz

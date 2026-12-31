@@ -103,6 +103,36 @@ chat.gocosmos.org {
 	handle /village/* {
 		reverse_proxy village:8080
 	}
+	# The same village with its page written in C# (caddy/village-v2, made by
+	# web/site.sh of its source, which engine/SOURCE there says where to
+	# find), beside the one above. The scripts, the two pages and their
+	# styles are its own. All the rest is the other's: the world, the
+	# pictures, and the live server, so the members of both walk together
+	redir /village/v2 /village/v2/ 302
+	handle /village/v2/live {
+		rewrite * /village/live
+		reverse_proxy village-live:8081
+	}
+	handle_path /village/v2/* {
+		@own path / /index.html /login.html /village.js /village.css /login.css /manifest.webmanifest /build.txt /engine/SOURCE /engine/village-v2-source.tar.gz
+		handle @own {
+			# What village/Caddyfile gives the other's pages: a change
+			# there is made here too
+			@world not path /login.html
+			header @world Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://wasm4.org/carts/; font-src 'self'; media-src blob:; manifest-src 'self'; connect-src 'self' https://matrix.gocosmos.org; frame-src https://www.youtube-nocookie.com https://wasm4.org; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+			@login path /login.html
+			header @login Content-Security-Policy "default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'sha256-pg+oQARqMq4wCazyrsMt8HY89BJkXkEFkwNWxg2iPdg='; img-src 'self'; connect-src 'self' https://matrix.gocosmos.org; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+			header Cache-Control no-cache
+			header /engine/SOURCE Content-Type "text/plain; charset=utf-8"
+			header /manifest.webmanifest Content-Type application/manifest+json
+			root * /etc/caddy/village-v2
+			file_server
+		}
+		handle {
+			rewrite * /village{uri}
+			reverse_proxy village:8080
+		}
+	}
 	# Element plugins (element/modules). Element's image lists them in its
 	# config.json as /modules/<name>/index.js, from the root of the site
 	# whatever path Element is served at. Revalidate, so a deploy reaches

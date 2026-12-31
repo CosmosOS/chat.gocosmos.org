@@ -1,0 +1,337 @@
+<!doctype html>
+<!-- build.py writes the name of the build there: update.js -->
+<html lang="en" data-build="d2ec631c1721">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Cosmos village</title>
+    <!-- What a phone or a computer installs it from, as an app -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#181b20">
+    <link rel="icon" href="/favicon.ico">
+    <link rel="apple-touch-icon" href="/branding/village-192.png">
+    <link rel="stylesheet" href="village.css">
+</head>
+<body>
+    <!-- The engine looks for the hint among the canvas's siblings, by its
+         class, to keep the player clear of it: both stay children of this
+         element -->
+    <div class="village-window">
+        <!-- Of the pictures above the heads, those that move: a canvas cannot
+             draw them. It is cut open over them (bubbles.js) -->
+        <div id="village-moving" class="village-moving" aria-hidden="true"></div>
+        <canvas id="village-canvas" class="village-canvas" tabindex="0" role="application"
+                aria-label="Interactive village map" aria-describedby="village-instructions"
+                aria-keyshortcuts="W A S D ArrowUp ArrowDown ArrowLeft ArrowRight"></canvas>
+        <span id="village-instructions" class="village-sr-only">
+            Use W A S D or the arrow keys to move, two at once to go diagonally, and hold Shift to sprint. Walk onto a door to go in, and onto the mat to come out.
+        </span>
+
+        <header class="village-topbar">
+            <div class="village-brand">
+                <strong id="village-title">Village</strong>
+                <span id="village-map"></span>
+            </div>
+            <!-- Who the player is: host.js fills it once the chat has said -->
+            <div id="village-account" class="village-account" aria-label="Account" hidden></div>
+            <div class="village-zoom" role="group" aria-label="Zoom">
+                <button type="button" id="village-zoom-out" aria-label="Zoom out"><i class="gui-icon" data-icon="minus" aria-hidden="true"></i></button>
+                <button type="button" id="village-zoom-reset" aria-label="Reset zoom">100%</button>
+                <button type="button" id="village-zoom-in" aria-label="Zoom in"><i class="gui-icon" data-icon="plus" aria-hidden="true"></i></button>
+            </div>
+        </header>
+
+        <!-- The site has a newer village than this page: update.js. Before
+             the rest: what one opens comes over it, and it waits under that -->
+        <div id="village-update" class="village-update" hidden>
+            <span role="status">The village was updated.</span>
+            <button type="button" id="village-update-reload" class="village-main">Reload the page</button>
+            <button type="button" id="village-update-later" class="village-bare" aria-label="Later" title="Later">
+                <i class="gui-icon" data-icon="close" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <!-- Build mode, for a member: palette.js fills it. Each tool is
+             named as the engine names it -->
+        <div class="village-ways">
+            <!-- Their hearts and what they ate: body.js draws them -->
+            <button type="button" id="village-you-open" class="village-you-open" aria-controls="village-you" aria-expanded="false" hidden></button>
+            <button type="button" id="village-build-open" aria-controls="village-build" aria-expanded="false" hidden>Build</button>
+            <button type="button" id="village-bag-open" aria-controls="village-bag" aria-expanded="false" aria-keyshortcuts="I" title="What you carry (I)" hidden>Bag</button>
+            <!-- What one does with what is in the hand, and what one feels: bag.js -->
+            <button type="button" id="village-deed" class="village-deed" aria-keyshortcuts="F" hidden></button>
+            <span id="village-feels" class="village-feels" hidden></span>
+        </div>
+        <aside id="village-build" class="village-build" aria-label="Build" hidden>
+            <header>
+                <strong>Build</strong>
+                <button type="button" id="village-build-close" class="village-quiet">Done</button>
+            </header>
+            <div class="village-build-tools" role="group" aria-label="Tool">
+                <button type="button" data-tool="Pan" aria-pressed="true">Look</button>
+                <button type="button" data-tool="Move" aria-pressed="false">Move</button>
+                <button type="button" data-tool="Erase" aria-pressed="false">Remove</button>
+                <button type="button" data-tool="Paint" aria-pressed="false" hidden>Ground</button>
+                <button type="button" data-tool="Walls" aria-pressed="false" hidden>Walls</button>
+            </div>
+            <p id="village-build-note" class="village-build-note" role="status"></p>
+            <!-- For a house that takes the place of some pieces -->
+            <button type="button" id="village-build-sure" class="village-build-sure village-main" hidden>Take them away and build</button>
+            <div id="village-build-find" class="village-build-find">
+                <select id="village-build-kind" aria-label="Kind of furniture"></select>
+                <input id="village-build-search" type="search" autocomplete="off" placeholder="Search" aria-label="Search the furniture">
+            </div>
+            <div id="village-build-items" class="village-build-items" role="group" aria-label="Furniture"></div>
+        </aside>
+
+        <!-- What a member carries, and has on: bag.js fills it -->
+        <aside id="village-bag" class="village-bag" aria-label="Bag" hidden>
+            <header>
+                <strong>Bag</strong>
+                <button type="button" id="village-bag-close" class="village-quiet">Close</button>
+            </header>
+            <div id="village-bag-on" class="village-bag-on" role="group" aria-label="On you"></div>
+            <div id="village-bag-things" class="village-bag-things" role="group" aria-label="In the bag"></div>
+            <div class="village-bag-about">
+                <strong id="village-bag-name" class="village-bag-name"></strong>
+                <p id="village-bag-hint"></p>
+            </div>
+            <div class="village-bag-do">
+                <button type="button" id="village-bag-use" class="village-main" hidden>Eat</button>
+                <button type="button" id="village-bag-hold" hidden>Hold</button>
+                <button type="button" id="village-bag-lay" hidden>Lay down</button>
+                <button type="button" id="village-bag-every" hidden>Lay all down</button>
+            </div>
+            <p id="village-bag-note" class="village-bag-note" role="status"></p>
+        </aside>
+
+        <!-- How the member is, and what they are good at: body.js fills it -->
+        <aside id="village-you" class="village-bag village-you" aria-label="You" hidden>
+            <header>
+                <strong id="village-you-name"></strong>
+                <button type="button" id="village-you-close" class="village-quiet">Close</button>
+            </header>
+            <div id="village-you-rows" class="village-you-rows" aria-hidden="true"></div>
+            <p id="village-you-note"></p>
+            <ul id="village-you-skills" class="village-you-skills"></ul>
+        </aside>
+
+        <!-- What one can do with the piece of furniture one clicked on, beside
+             it: objects.js fills it and places it -->
+        <div id="village-object" class="village-object" role="group" aria-labelledby="village-object-name" hidden>
+            <strong id="village-object-name"></strong>
+            <div class="village-object-do">
+                <button type="button" id="village-object-use" class="village-object-use village-main">Sit</button>
+                <button type="button" id="village-object-move">Move</button>
+                <button type="button" id="village-object-delete" class="village-object-delete">Delete</button>
+            </div>
+            <p id="village-object-note" role="status" hidden></p>
+        </div>
+        <!-- And with an animal: meet.js fills it -->
+        <div id="village-animal" class="village-object" role="group" aria-labelledby="village-animal-name" hidden>
+            <strong id="village-animal-name"></strong>
+            <p id="village-animal-note" role="status" hidden></p>
+            <div id="village-animal-do" class="village-object-do"></div>
+        </div>
+        <!-- While a piece is in hand, and what went wrong with one -->
+        <div id="village-hand" class="village-hand" hidden>
+            <span id="village-hand-note" role="status"></span>
+            <button type="button" id="village-hand-cancel" hidden>Cancel</button>
+        </div>
+
+        <!-- The music of the club, where one hears it: music.js fills it. The
+             player stands outside of what folds away: YouTube wants it seen -->
+        <aside id="village-music" class="village-music" aria-label="Music" hidden>
+            <button type="button" id="village-music-fold" class="village-music-fold" aria-controls="village-music-body" aria-expanded="true">
+                <i class="gui-icon" data-icon="note" aria-hidden="true"></i>
+                <strong>Music</strong>
+                <span id="village-music-brief"></span>
+                <i class="gui-icon village-music-arrow" data-icon="down" aria-hidden="true"></i>
+            </button>
+            <div id="village-music-player" class="village-music-player" hidden></div>
+            <div id="village-music-body" class="village-music-body">
+                <p class="village-music-now"><strong id="village-music-title"></strong><small id="village-music-who"></small></p>
+                <div class="village-music-do">
+                    <button type="button" id="village-music-listen" class="village-music-listen village-main">Listen</button>
+                    <button type="button" id="village-music-skip" title="Go on to the next one, for everyone">Skip</button>
+                    <input id="village-music-volume" type="range" min="0" max="100" step="5" aria-label="Volume, here only" title="Volume, here only">
+                </div>
+                <ol id="village-music-next" class="village-music-next" aria-label="What comes next" hidden></ol>
+                <form id="village-music-form" class="village-music-form" hidden>
+                    <input id="village-music-link" type="text" inputmode="url" maxlength="400" autocomplete="off" placeholder="YouTube link" aria-label="The link of a YouTube video to add">
+                    <button type="submit" id="village-music-add">Add</button>
+                </form>
+                <p id="village-music-note" class="village-music-note" role="status" hidden></p>
+                <button type="button" id="village-music-lights" class="village-music-lights" aria-pressed="true" title="The lights of the club, here only">Lights</button>
+            </div>
+        </aside>
+
+        <!-- The film of the cinema: the same panel, which film.js fills. The
+             player is on the screen of the hall, over the canvas -->
+        <aside id="village-film" class="village-music" aria-label="Cinema" hidden>
+            <button type="button" id="village-film-fold" class="village-music-fold" aria-controls="village-film-body" aria-expanded="true">
+                <i class="gui-icon" data-icon="note" aria-hidden="true"></i>
+                <strong>Cinema</strong>
+                <span id="village-film-brief"></span>
+                <i class="gui-icon village-music-arrow" data-icon="down" aria-hidden="true"></i>
+            </button>
+            <div id="village-film-body" class="village-music-body">
+                <p class="village-music-now"><strong id="village-film-title"></strong><small id="village-film-who"></small></p>
+                <div class="village-music-do">
+                    <button type="button" id="village-film-listen" class="village-music-listen village-main">Watch</button>
+                    <button type="button" id="village-film-skip">Skip</button>
+                    <input id="village-film-volume" type="range" min="0" max="100" step="5" aria-label="Volume, here only" title="Volume, here only">
+                </div>
+                <ol id="village-film-next" class="village-music-next" aria-label="What comes next" hidden></ol>
+                <form id="village-film-form" class="village-music-form" hidden>
+                    <input id="village-film-link" type="text" inputmode="url" maxlength="400" autocomplete="off" placeholder="YouTube link, live or not" aria-label="The link of a YouTube video or live to add">
+                    <button type="submit" id="village-film-add">Add</button>
+                </form>
+                <p id="village-film-note" class="village-music-note" role="status" hidden></p>
+                <button type="button" id="village-film-full" class="village-music-lights" title="The film over the whole screen. Escape comes back" hidden>Full screen</button>
+            </div>
+        </aside>
+        <div id="village-film-screen" class="village-film-screen" hidden>
+            <div id="village-film-player" class="village-film-player" hidden></div>
+            <button type="button" id="village-film-watch" class="village-main">Watch</button>
+        </div>
+
+        <aside id="village-place" class="village-place" hidden>
+            <strong id="village-place-name"></strong>
+            <p id="village-place-hint"></p>
+            <p id="village-place-room" hidden></p>
+            <button type="button" id="village-place-enter" class="village-main" hidden>Go in</button>
+            <!-- Of a parcel and its house, for a member. Giving one back, or
+                 taking the house down, is asked twice: the last button is
+                 there for the second time -->
+            <p id="village-place-note" class="village-place-note" role="status" hidden></p>
+            <button type="button" id="village-place-claim" class="village-main" hidden>Claim this parcel</button>
+            <button type="button" id="village-place-raze" class="village-quiet" hidden></button>
+            <button type="button" id="village-place-free" class="village-quiet" hidden></button>
+            <button type="button" id="village-place-keep" class="village-quiet" hidden>Cancel</button>
+            <!-- For a manager: which room is said inside. The button opens the
+                 form, which is filled then -->
+            <button type="button" id="village-place-link" class="village-quiet" hidden>Change room</button>
+            <form id="village-link" class="village-link" hidden>
+                <label for="village-link-room">Room inside</label>
+                <select id="village-link-room"></select>
+                <p id="village-link-note" role="status" hidden></p>
+                <button type="submit" id="village-link-save" class="village-main">Save</button>
+                <button type="button" id="village-link-cancel" class="village-quiet">Cancel</button>
+            </form>
+        </aside>
+
+        <!-- The room of the map one stands on: host.js fills it. Always
+             shown, with one line at least: the engine keeps the joystick of a
+             touch screen clear of this element, which it finds by this class
+             among the canvas's siblings, and measures -->
+        <section id="village-chat" class="village-chat-composer" aria-label="Room" data-state="alone">
+            <!-- The map made small, and who is on it: minimap.js draws it. In
+                 the corner of the window on the right. In a narrow one it
+                 rests on the room, whatever its height: that is why it is in
+                 here. A click on it opens the large one, below -->
+            <div id="village-minimap" class="village-minimap" hidden>
+                <button type="button" id="village-minimap-wider" class="village-minimap-wider" title="Open the map" aria-haspopup="dialog">
+                    <canvas id="village-minimap-picture" role="img"></canvas>
+                </button>
+                <button type="button" id="village-minimap-close" class="village-bare" aria-label="Hide the map" title="Hide the map">
+                    <i class="gui-icon" data-icon="close" aria-hidden="true"></i>
+                </button>
+            </div>
+            <button type="button" id="village-minimap-open" class="village-minimap-open" hidden>Map</button>
+            <ol id="village-chat-log" class="village-chat-log" aria-live="polite" hidden></ol>
+            <button type="button" id="village-chat-join" class="village-chat-join village-main" hidden></button>
+            <!-- A picture pasted, until it is sent with the line under it -->
+            <div id="village-chat-held" class="village-chat-held" hidden>
+                <img id="village-chat-held-image" alt="">
+                <p><span id="village-chat-held-name"></span> <span id="village-chat-held-note" class="village-chat-note" role="status"></span></p>
+                <button type="button" id="village-chat-held-drop" class="village-bare" aria-label="Take the picture off" title="Take the picture off">
+                    <i class="gui-icon" data-icon="close" aria-hidden="true"></i>
+                </button>
+            </div>
+            <form id="village-chat-form" class="village-chat-form" hidden>
+                <input id="village-chat-input" type="text" maxlength="2000" autocomplete="off"
+                       enterkeyhint="send" aria-label="Say something in this room">
+                <button type="submit" id="village-chat-send" class="village-chat-send village-main" aria-label="Send" title="Send">
+                    <i class="gui-icon" data-icon="send" aria-hidden="true"></i>
+                </button>
+            </form>
+
+            <footer class="village-movement-hint">
+                <span class="village-hint-keys"><kbd>WASD</kbd> or arrows, <kbd>Shift</kbd> to sprint</span>
+                <!-- Shown in its place while a line is being written (village.css) -->
+                <span class="village-hint-typing"><kbd>Esc</kbd> or a click on the map to walk</span>
+                <!-- Or this one, while one builds -->
+                <span class="village-hint-building"><kbd>Esc</kbd> or Done to walk again</span>
+                <span class="village-hint-touch">Drag to move, far to sprint</span>
+                <span id="village-art" class="village-art" hidden></span>
+                <a href="engine/SOURCE">Source</a>
+            </footer>
+
+            <!-- The room itself, last: under the hint, at the bottom of the window -->
+            <div class="village-chat-head">
+                <a id="village-chat-room" class="village-chat-room" hidden></a>
+                <span id="village-chat-note" class="village-chat-note" role="status"></span>
+                <!-- What is written in the room, read aloud (speech.js) -->
+                <button type="button" id="village-speech" class="village-speech" aria-pressed="true" hidden><i class="gui-icon" data-icon="sound" aria-hidden="true"></i>Read aloud</button>
+                <!-- On a phone: still there, and heard, from another app (stay.js) -->
+                <button type="button" id="village-stay" class="village-speech" aria-pressed="true" hidden><i class="village-light" aria-hidden="true"></i>Stay here</button>
+            </div>
+        </section>
+
+        <p id="village-status" class="village-status" role="status" hidden></p>
+
+        <!-- A picture of the room, as it was sent -->
+        <dialog id="village-picture" class="village-picture" aria-label="Picture">
+            <img id="village-picture-image" alt="">
+            <p><span id="village-picture-name"></span> <span id="village-picture-note" class="village-picture-note" role="status"></span></p>
+            <button type="button" class="village-picture-close" aria-label="Close" title="Close">
+                <i class="gui-icon" data-icon="close" aria-hidden="true"></i>
+            </button>
+        </dialog>
+
+        <!-- The map of the corner before the whole page: minimap.js draws it -->
+        <dialog id="village-atlas" class="village-atlas" aria-labelledby="village-atlas-name">
+            <div id="village-atlas-room" class="village-atlas-room">
+                <div id="village-atlas-frame" class="village-atlas-frame">
+                    <header id="village-atlas-head">
+                        <strong id="village-atlas-name"></strong>
+                        <button type="button" id="village-atlas-close" class="village-quiet">Close</button>
+                    </header>
+                    <canvas id="village-atlas-picture" role="img"></canvas>
+                </div>
+            </div>
+        </dialog>
+
+        <!-- The arcade cabinet one plays at, before all the rest: arcade.js
+             draws it, places what is on it, and puts in its screen the games
+             one chooses from, then the one chosen -->
+        <dialog id="village-arcade" class="village-arcade" aria-labelledby="village-arcade-name">
+            <div id="village-arcade-room" class="village-arcade-room">
+                <canvas id="village-arcade-cabinet" aria-hidden="true"></canvas>
+                <div id="village-arcade-sign" class="village-arcade-sign">
+                    <strong id="village-arcade-name"></strong>
+                    <p><span id="village-arcade-by"></span> <a id="village-arcade-page" target="_blank" rel="noopener noreferrer">wasm4.org</a></p>
+                </div>
+                <div id="village-arcade-screen" class="village-arcade-screen">
+                    <p id="village-arcade-note"></p>
+                    <div id="village-arcade-menu" class="village-arcade-menu">
+                        <input type="text" id="village-arcade-search" placeholder="Search a game or its author" aria-label="Search a game or its author"
+                               role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="village-arcade-games"
+                               maxlength="60" autocomplete="off" spellcheck="false" enterkeyhint="search">
+                        <div id="village-arcade-games" class="village-arcade-games" role="listbox" aria-label="Games" tabindex="-1"></div>
+                        <p id="village-arcade-none" role="status" hidden>No game by that name</p>
+                    </div>
+                </div>
+                <div id="village-arcade-panel" class="village-arcade-panel">
+                    <p class="village-arcade-choosing"><kbd>Arrows</kbd> to choose, <kbd>Enter</kbd> to play</p>
+                    <p class="village-arcade-playing"><kbd>Arrows</kbd> <kbd>X</kbd> <kbd>Z</kbd> or <kbd>C</kbd>, <kbd>Enter</kbd> for the menu</p>
+                    <button type="button" id="village-arcade-back">Games</button>
+                    <button type="button" id="village-arcade-quit" class="village-main">Quit</button>
+                </div>
+            </div>
+        </dialog>
+    </div>
+    <script defer src="village.js"></script>
+</body>
+</html>
