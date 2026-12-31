@@ -1737,8 +1737,9 @@ makes the page and, compiled natively, the game on consoles.
 - Everything else is this village's, through the site's Caddy: the scene, the pictures, the
   games and the live server. Members of both pages stand in the same place, and what one
   builds, paints or picks up the other sees. No picture of LimeZu's is in `caddy/village-v2/`.
-- It is a port of `web/` and `engine/` as they were at commit `b237b74`. A change of the page
-  here does not reach it. A change of `scene.json`, of the tilesets or of the live server's
+- It is a port of `web/` and `engine/` as they were at commit `b237b74`. The bag and build
+  mode do the same there, on a panel the game draws itself: the one the consoles have. A
+  change of the page here does not reach it. A change of `scene.json`, of the tilesets or of the live server's
   messages does, at once: try `/village/v2/` too before deploying one.
 - Its content security policy is in `caddy/Caddyfile`, a copy of the two in
   `village/Caddyfile`: change them together.
