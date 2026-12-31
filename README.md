@@ -35,7 +35,7 @@ OWASP Docker Top 10.
 | Draupnir | `gnuxie/draupnir` | Moderation bot for the rooms open to other servers: raid lockdown, shared ban list, bans across every room (`draupnir/README.md`) |
 | LiveKit | `livekit/livekit-server` | Media server of the voice rooms; its two media ports are the only ones open besides Caddy's (`livekit/README.md`) |
 | lk-jwt-service | `ghcr.io/element-hq/lk-jwt-service` | Gives a member of a voice room the LiveKit token of its call; an application service of Synapse (`livekit/README.md`) |
-| Village | built from `caddy:2` | A static page at `/village`: the village of [Valour](https://github.com/Valour-Software/Valour) on Matrix accounts, built from its source at a pinned commit and from artwork kept on the server (`village/README.md`) |
+| Village | built from `caddy:2` | What the page at `/village` shows: the world and the pictures of the village of [Valour](https://github.com/Valour-Software/Valour), built from its source at a pinned commit and from artwork kept on the server. The page itself, on Matrix accounts, is `caddy/village` (`village/README.md`) |
 | Village live | built from `python:3.13-slim` | Tells each member's page of the village where the others stand. It learns who a member is from Synapse, with an OpenID token, and who may link a building to a room from the space's power levels, read by the plain account `@village`. It keeps those links, what members changed of the furniture, whose the parcels are, the houses on them, what is painted, what plays in the club, what members carry and what lies about, and nothing else (`village/README.md`) |
 | Village speech | built from `python:3.13-slim` | Says the lines of a room aloud for the village's pages, with voxpopuli, espeak and MBROLA's voices. Reached by the live server alone, on a network with no way out, and holds no key (`village/README.md`) |
 
@@ -187,7 +187,7 @@ join/                     # public signup page (ALTCHA captcha + vendored widget
 forum/forum.py            # Discord forum -> Matrix index room + one room per post, forum view API
 draupnir/                 # moderation bot config + setup guide
 livekit/                  # voice rooms: LiveKit's config + setup guide
-village/                  # the village: the scripts that build its page from Valour's source, its live server, their images, guide
+village/                  # the village: the scripts that build its world from Valour's source, its live server, their images, guide
 wellknown/                # files served at gocosmos.org/.well-known/matrix/
 scripts/gen-secrets.sh    # creates .env + homeserver.yaml with random secrets
 scripts/setup-draupnir.sh # one-time Draupnir account, management room, space address
