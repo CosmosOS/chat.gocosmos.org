@@ -95,7 +95,7 @@ the only part replaced here.
 | --- | --- |
 | `upstream.sh` | Fetches the fifteen files used from Valour's repository, at the commit `build.py` names |
 | `build.py` | Makes the page from them, with or without an atlas: see the next two sections |
-| `art.py` | Packs the atlas from LimeZu's two packs, with Valour's own packer, and adds the frames of what moves and the pictures of the forest: see [Artwork](#artwork) |
+| `art.py` | Packs the atlas from LimeZu's packs, with Valour's own packer, and adds the frames of what moves and the pictures of the forest: see [Artwork](#artwork) |
 | `gui.py` | Cuts the frames, buttons and icons of the page out of a third pack of LimeZu's: see [The page around the map](#the-page-around-the-map) |
 | `scene.py` | Builds the scene from a world and its tileset, and knows where one can walk. Valour's `VillageWorldService.BuildSceneAsync` and the parts of `VillageCollisionService` it needs, in Python |
 | `quarter.py` | Adds the quarter of parcels to Valour's world, and says why a world so made could not be used: see [Parcels](#parcels) |
@@ -165,11 +165,12 @@ engine draws each object as a plain shape in its place, as it does while a
 picture loads: the world can be walked and tested, and looks like a floor
 plan.
 
-The page around the map is drawn with a third, *Modern User Interface*, under
-the same terms. With the three unzipped, each in a folder of its own:
+The cat is of a third, *Modern Farm*, bought in January 2027, and the page
+around the map is drawn with a fourth, *Modern User Interface*, both under the
+same terms. With the four unzipped, each in a folder of its own:
 
 ```bash
-python3 -I art.py upstream <Modern Interiors> <Modern Exteriors> art
+python3 -I art.py upstream <Modern Interiors> <Modern Exteriors> <Modern Farm> art
 python3 -I gui.py <Modern User Interface> art
 python3 -I build.py upstream dist art
 ```
@@ -942,10 +943,13 @@ A guest reads the box and has no button.
 **What is kept** is in `/data/animals.json`: when each last ate, and how many
 meals each member gave it. A member is told their own meals and nobody else's.
 
-What an animal has no picture for is not seen: LimeZu drew no flying gull. Nor
-a cat on its feet: that one is drawn in `fauna/cat.py` (`DRAWN`), a letter a
-pixel, with the inks of his lying cat. The page paints those by itself, and the
-atlas knows nothing of them: changing one needs no new art dir.
+What an animal has no picture for is not seen: LimeZu drew no flying gull. The
+cat is the grey one of his *Modern Farm*, which has ten others, all laid out
+alike. There it walks, eats and stands in four directions, sits in profile and
+sleeps rolled up. All its frames are cut alike (`cat`, in `animals.py`), so that
+it does not jump aside when it turns. A picture no pack has can still be drawn
+in the file of an animal (`DRAWN`), a letter a pixel: the page paints those by
+itself, and the atlas knows nothing of them.
 
 | | How many | What it is good for |
 |---|---|---|

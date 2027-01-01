@@ -2,10 +2,10 @@
 """The animals of the village: what there are, where each lives, what it needs
 and what one does with it.
 
-Valour's village has nobody but its members. LimeZu's two packs have a dozen
+Valour's village has nobody but its members. LimeZu's packs have a dozen
 animals, a picture for what each does and none for the rest: the gull stands
-and never flies. So an animal does what it has a picture for. The cat only
-lies in the packs: what it does on its feet is drawn in its own file.
+and never flies. So an animal does what it has a picture for. The cat is of
+his Modern Farm, where it walks, sits, eats and sleeps.
 
 An animal is not moved by anybody. Where it is follows from the time, as the
 weather does (web/sky.js): the page and the live server work it out alike
@@ -48,21 +48,36 @@ WAYS = ("left", "right", "up", "down")
 INTERIORS = "3_Animated_objects/16x16/spritesheets/animated_%s.png"
 EXTERIORS = "Modern_Exteriors_16x16/Animated_16x16/Animated_sheets_16x16/%s_16x16.png"
 GIFS = "Modern_Exteriors_16x16/Animated_16x16/Animated_gifs_16x16/%s_16x16.gif"
+FARM = "16x16/Animals_16x16/%s.png"
 
 
-def sheet(pack, file, wide, high, count, ms, top=0, water=False, gif=False):
+def sheet(pack, file, wide, high, count, ms, top=0, water=False, gif=False, first=0, low=0, turned=False):
     """A picture that moves: `count` frames of `wide` by `high` pixels side by
     side, `top` pixels down its file, each shown `ms`. `water`: the pack drew
     it on a square of water, which is left out. `gif`: its sheet is wrong, and
-    the GIF beside it is not."""
-    return {"pack": pack, "file": (GIFS if gif else INTERIORS if pack == "interiors" else EXTERIORS) % file, "wide": wide, "high": high,
-            "count": count, "ms": ms, "top": top, "water": water}
+    the GIF beside it is not. `first`: how many frames of something else are
+    before it on its row. `low`: the empty rows under its feet, left out.
+    `turned`: seen in a mirror, where the pack has one side alone."""
+    return {"pack": pack, "file": (GIFS if gif else {"interiors": INTERIORS, "exteriors": EXTERIORS, "farm": FARM}[pack]) % file, "wide": wide, "high": high,
+            "count": count, "ms": ms, "top": top, "water": water, "first": first, "low": low, "turned": turned}
+
+
+def cat(row, count, first=0, turned=False):
+    """A picture of the grey cat of Modern Farm, Balù. All its frames are cut
+    alike, the foot of the cat seen from the side three pixels over the last
+    row: a paw or a tail goes lower when it is seen from before or behind, and
+    the cat stays where it is when it turns."""
+    return sheet("farm", "Cats/Cat_Balù_Both_Eyes", 32, 32, count, 100, 32 * row, first=first, low=6, turned=turned)
 
 
 # Name -> its picture. A name ends with the way the animal looks where the
 # pack has several
 SHEETS = {
-    "cat.lie": sheet("interiors", "cat", 48, 16, 12, 160),
+    **{f"cat.walk.{way}": cat(4, 6, 6 * n) for n, way in enumerate(("right", "up", "left", "down"))},
+    # He drew it standing still from the sides too: it sits down there, and the atlas is nearly full
+    "cat.idle.up": cat(2, 6, 6), "cat.idle.down": cat(2, 6, 18),
+    "cat.eat.right": cat(6, 6), "cat.eat.left": cat(6, 6, 12),
+    "cat.sit.right": cat(10, 8), "cat.sit.left": cat(10, 8, turned=True), "cat.sleep": cat(8, 8),
     **{f"butterfly.{n}.fly": sheet("interiors", "butterfly" + (f"_{n}" if n > 1 else ""), 16, 16, 4, 90) for n in range(1, 7)},
     # "butterfly_idle" is a red one, and the first that flies is blue
     **{f"butterfly.{n}.sit": sheet("interiors", f"butterfly_{n}_idle", 16, 16, 4, 220) for n in range(1, 7)},
@@ -76,11 +91,6 @@ SHEETS = {
                                     # The sheets of its flapping hold those of its hovering again, but for the left one
                                     gif=pose == "flap" and way != "left")
        for pose, ms in (("flap", 80), ("hover", 130)) for way in WAYS},
-    # No crab lives in the village any more. Its pictures stay: the atlas in use has them, and is refused with others than these
-    **{f"crab.{look}.{pose}": sheet("exteriors", "Crabs", 32, 16, count, 110, 16 * row) for row, (look, pose, count) in enumerate(
-        (("red", "stand", 10), ("red", "walk", 6), ("blue", "stand", 10), ("blue", "walk", 6)))},
-    **{f"crab.{look}.bucket.{pose}": sheet("exteriors", "Crabs_Sand_Bucket", 32, 32, count, 110, 32 * row) for row, (look, pose, count) in enumerate(
-        (("red", "stand", 10), ("red", "walk", 6), ("blue", "stand", 10), ("blue", "walk", 6)))},
     **{f"worm.{n}.crawl.{way}": sheet("exteriors", f"Worm_{n}_{way}", 16, 16, 6, 150) for n in range(1, 5) for way in WAYS},
     **{f"fish.{n}.swim": sheet("exteriors", f"Fishes_{n}", 16, 16, count, 150, water=True) for n, count in ((1, 12), (2, 14), (3, 14))},
 }
@@ -323,9 +333,16 @@ def frames(name, open_picture):
     """The frames of a picture, as Pillow's. `open_picture(pack, file)`."""
     one = SHEETS[name]
     whole = open_picture(one["pack"], one["file"])
-    if whole.width < one["count"] * one["wide"] or whole.height < one["top"] + one["high"]:
-        raise ValueError(f"{one['file']} is {whole.width} by {whole.height}: not {one['count']} frames of {one['wide']} by {one['high']}")
-    out = [whole.crop((n * one["wide"], one["top"], (n + 1) * one["wide"], one["top"] + one["high"])) for n in range(one["count"])]
+    wide, high, top, low = one["wide"], one["high"], one["top"], one["low"]
+    if whole.width < (one["first"] + one["count"]) * wide or whole.height < top + high:
+        raise ValueError(f"{one['file']} is {whole.width} by {whole.height}: not {one['count']} frames of {wide} by {high}")
+    out = [whole.crop((n * wide, top, (n + 1) * wide, top + high)) for n in range(one["first"], one["first"] + one["count"])]
+    if low:
+        if any(frame.crop((0, high - low, wide, high)).getbbox() for frame in out):
+            raise ValueError(f"{name}: there is something on the {low} rows under its feet")
+        out = [frame.crop((0, -low, wide, high - low)) for frame in out]
+    if one["turned"]:
+        out = [frame.transpose(0) for frame in out]     # the left at the right: Image.Transpose.FLIP_LEFT_RIGHT
     if one["water"]:
         # The water is the colour there is most of
         most = max(whole.getcolors(1 << 16))[1]

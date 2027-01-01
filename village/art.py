@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Packs the village's atlas from LimeZu's two packs, bought for this site.
+"""Packs the village's atlas from LimeZu's packs, bought for this site.
 
-    art.py <valour checkout> <Modern Interiors> <Modern Exteriors> <new art dir> [--other-sheets]
+    art.py <valour checkout> <Modern Interiors> <Modern Exteriors> <Modern Farm> <new art dir> [--other-sheets]
 
-The two packs are the unzipped downloads of
-https://limezu.itch.io/moderninteriors and
-https://limezu.itch.io/modernexteriors (their 16x16 files are used). Their
+The packs are the unzipped downloads of
+https://limezu.itch.io/moderninteriors,
+https://limezu.itch.io/modernexteriors and
+https://limezu.itch.io/modernfarm (their 16x16 files are used). Their
 licence allows using them in a project and forbids handing them on: the packs
 and the art dir stay out of the repository.
 
 The packing itself is Valour's (Tools/Villages/pack-library.py, at the commit
 build.py names), run on a copy so that nothing is written into the checkout.
-It picks 8 sheets and 167 single pictures out of the packs, checks every
+It picks 8 sheets and 167 single pictures out of the first two, checks every
 curated object against the pixels Valour reviewed (curation.lock.json), and
 lays them out in one atlas. What is added here:
 
@@ -35,7 +36,8 @@ lays them out in one atlas. What is added here:
     is the atlas pixel for pixel, and its note, which says where each is
   - and under those, what members pick up and carry (items.py), a tile each,
     of the two packs or drawn for the village (drawings.py)
-  - and the animals (animals.py), frame by frame, of both packs
+  - and the animals (animals.py), frame by frame, of the three packs: all
+    that is taken of Modern Farm
   - and last the cinema and the abandoned castle (cinema_pictures.py,
     castle_pictures.py), wherever there is room left on that half. The castle
     does not fit in it: castle-atlas.png is that one with some rows more
@@ -79,6 +81,7 @@ TOOL_FILES = ("pack-library.py", "library_art.py", "curation.json", "curation.lo
 PACKING = f"{build.MODULES}/VillageTilesetPacking"
 ATLAS = "Valour/Client/wwwroot/media/villages/library-atlas.png"      # where the packer writes it
 EXTERIOR_SHEET = "Modern_Exteriors_16x16/Modern_Exteriors_Complete_Tileset.png"
+FARM_SHEET = "16x16/0_Complete_Tileset_16x16.png"                   # what tells Modern Farm from another folder
 # Pictures that move: an object of the manifest -> the sheet of Modern
 # Exteriors that holds its frames, side by side, and how long each is shown.
 # The pack's own GIF of the same sheet shows each for a tenth of a second
@@ -359,7 +362,7 @@ def add_items(manifest, png, places, interiors, exteriors):
     return put, out.getvalue()
 
 
-def add_animals(manifest, png, places, things, interiors, exteriors):
+def add_animals(manifest, png, places, things, interiors, exteriors, farm):
     """The atlas with the animals under what one carries. Returns where each of
     their pictures is, in tiles, with the box of its pixels that hold anything
     in one frame at least, and the picture."""
@@ -367,7 +370,7 @@ def add_animals(manifest, png, places, things, interiors, exteriors):
     before = Image.open(io.BytesIO(png)).convert("RGBA")
     whole, tile = before.copy(), animals.TILE
     across, down = whole.width // tile, whole.height // tile
-    packs, opened = {"interiors": interiors, "exteriors": exteriors}, {}
+    packs, opened = {"interiors": interiors, "exteriors": exteriors, "farm": farm}, {}
 
     def open_picture(pack, file):
         if (pack, file) not in opened:
@@ -486,9 +489,9 @@ def without_pictures(manifest, hashes=True):
 def main():
     args = [a for a in sys.argv[1:] if a != "--other-sheets"]
     other_sheets = len(args) != len(sys.argv) - 1
-    if len(args) != 4:
+    if len(args) != 5:
         sys.exit(__doc__)
-    checkout, interiors, exteriors, art = (pathlib.Path(a).resolve() for a in args)
+    checkout, interiors, exteriors, farm, art = (pathlib.Path(a).resolve() for a in args)
     try:
         import PIL  # noqa: F401  (the packer's, asked for here to say so plainly)
     except ImportError:
@@ -510,6 +513,7 @@ def main():
         first = next(iter(curation["sources"].values()))
         interiors = pack_root(interiors, first, "Modern Interiors")
         exteriors = pack_root(exteriors, EXTERIOR_SHEET, "Modern Exteriors")
+        farm = pack_root(farm, FARM_SHEET, "Modern Farm")
 
         print("packs")
         singles = sorted({part["file"] for entry in curation["objects"]
@@ -557,7 +561,7 @@ def main():
         things, village = add_items(packed, village, places, interiors, exteriors)
 
         print("animals")
-        living, village = add_animals(packed, village, places, things, interiors, exteriors)
+        living, village = add_animals(packed, village, places, things, interiors, exteriors, farm)
 
         print("cinema")
         taken = build.drawn_from(packed) | build.forest_cells(places) | {tuple(at) for at in things.values()}
