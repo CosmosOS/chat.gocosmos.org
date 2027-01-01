@@ -53576,11 +53576,15 @@ Transpose.define("System.Version.VersionResult", {
  * Transpose.Translator generated output.
  */
 Transpose.assemblyVersion("Village", "1.0.0.0");
-Transpose.Require && Transpose.Require.cacheBust && Transpose.Require.cacheBust("2thkgiq3b7o");
+Transpose.Require && Transpose.Require.cacheBust && Transpose.Require.cacheBust("2thnudw2xlt");
 Transpose.assembly("Village", function ($asm, globals) {
     "use strict";
 
     Transpose.define("Village.IPanelStage", {
+        $kind: "interface"
+    });
+
+    Transpose.define("Village.IWriting", {
         $kind: "interface"
     });
 
@@ -53616,175 +53620,8 @@ Transpose.assembly("Village", function ($asm, globals) {
         $kind: "interface"
     });
 
-    Transpose.define("Village.Speech", {
-        statics: {
-    fields: {
-        Together: 3,
-        ChoiceKey: "village.speech",
-        Volume: 0.8
-    }
-},
-        fields: {
-    _ask: null,
-    _change: null,
-    _wanted: false,
-    _context: null,
-    _out: null,
-    _voices: null,
-    counts: null
-},
-        ctors: {
-    ctor: function (ask, change) {
-        if (change === undefined) { change = null; }
-        this.$initialize();
-        this._voices = new Set();
-        this.counts = (() => { var $o = {}; $o.asked = 0; $o.said = 0; $o.passed = 0; $o.failed = 0; return $o; })();
-        this._ask = ask;
-        this._change = change;
-        this._wanted = Village.KeptChoice.IsOn(Village.Speech.ChoiceKey);
-        let wake = () => {
-            this.Wake();
-        };
-        globalThis.addEventListener?.("pointerdown", wake, true);
-        globalThis.addEventListener?.("pointerup", wake, true);
-        globalThis.addEventListener?.("keydown", wake, true);
-    }
-},
-        props: {
-    on: {
-        get: function () {
-            return this._wanted;
-        }
-    },
-    ready: {
-        get: function () {
-            return this._context != null && this._context.state === "running";
-        }
-    },
-    saying: {
-        get: function () {
-            return this._voices.size > 0;
-        }
-    },
-    out: {
-        get: function () {
-            return this._out;
-        }
-    }
-},
-        methods: {
-    Changed: function () {
-        (($nc0) => $nc0 == null ? null : $nc0())(this._change);
-    },
-    Wake: function () {
-        if (this._context == null) {
-            let kind = (globalThis.AudioContext ?? globalThis.webkitAudioContext);
-            if (kind == null) {
-                return;
-            }
-            this._context = new (kind)();
-            this._out = this._context.createGain();
-            this._out.gain.value = Village.Speech.Volume;
-            this._out.connect(this._context.destination);
-            (this._context.onstatechange = () => {
-    this.Changed();
-});
-            this.Changed();
-        }
-        if (this._context.state === "suspended") {
-            this._context.resume().catch(() => {});
-        }
-    },
-    Play: function (sound) {
-        let played = new System.Threading.Tasks.TaskCompletionSource();
-        let source = this._context.createBufferSource();
-        let timer = 0;
-        let ended = () => {
-            clearTimeout(timer);
-            this._voices.delete(source);
-            this.Changed();
-            played.trySetResult(true);
-        };
-        source.buffer = sound;
-        source.connect(this._out);
-        (source.onended = ended);
-        timer = setTimeout(ended, (sound.duration * 1000) + 2000);
-        this._voices.add(source);
-        source.start();
-        this.Changed();
-        return played.task;
-    },
-    say: function (who, text) {
-        if (!this._wanted || !this.ready) {
-            this.counts.passed++;
-            return;
-        }
-        this.counts.asked++;
-        this.SayOnce(this._ask(who, text));
-    },
-    SayOnce: function (asked) {
-        return TransposeR.fromPromise((async () => {
-            try {
-                let wav = (await Transpose.toPromise(Transpose.toPromise(asked).catch(() => null)));
-                if (wav == null || !this._wanted) {
-                    this.counts.passed++;
-                    return;
-                }
-                let sound = (await Transpose.toPromise(this._context.decodeAudioData(wav)));
-                if (!this._wanted) {
-                    return;
-                }
-                (await Transpose.toPromise(this.Play(sound)));
-                this.counts.said++;
-            }
-            catch ($ex) {
-                let $e = System.Exception.create($ex);
-                this.counts.failed++;
-            }
-        })());
-    },
-    turn: function (on) {
-        this._wanted = on;
-        Village.KeptChoice.Turn(Village.Speech.ChoiceKey, on);
-        if (!on) {
-            let saying = Array.from(this._voices);
-            for (var i = 0; i < saying.length; i = (((i) + 1) | 0)) {
-                try {
-                    saying[i].stop();
-                }
-                catch ($ex) {
-                    let $e = System.Exception.create($ex);
-                }
-            }
-        }
-        this.Changed();
-    }
-}
-    });
-
-    Transpose.define("Village.Speech.Tally", {
-        $kind: "nested class",
-        $literal: true,
-        fields: {
-    asked: 0,
-    said: 0,
-    passed: 0,
-    failed: 0
-},
-        ctors: {
-    ctor: function () {
-        this.$initialize();
-    }
-}
-    });
-
-    Transpose.define("Village.Speech.Browser", {
-        $kind: "nested class",
-        ctors: {
-    ctor: function () {
-        this.$initialize();
-    }
-}
+    Transpose.define("Village.IChatView", {
+        $kind: "interface"
     });
 
     Transpose.define("Village.Music", {
@@ -55710,139 +55547,6 @@ Transpose.assembly("Village", function ($asm, globals) {
 }
     });
 
-    Transpose.define("Village.TextLink", {
-        $literal: true,
-        fields: {
-    at: 0,
-    end: 0,
-    href: null
-},
-        ctors: {
-    ctor: function () {
-        this.$initialize();
-        this.href = "";
-    }
-}
-    });
-
-    Transpose.define("Village.LinePiece", {
-        $literal: true,
-        fields: {
-    text: null,
-    href: null
-},
-        ctors: {
-    ctor: function () {
-        this.$initialize();
-        this.text = "";
-    }
-}
-    });
-
-    Transpose.define("Village.Links", {
-        statics: {
-    fields: {
-        LabelLength: 60,
-        s_address: null,
-        After: ".,;:!?'*~|…",
-        s_brackets: null,
-        s_pairs: null
-    },
-    ctors: {
-        init: function () {
-            Village.Links.s_address = new RegExp("(?<![\\p{L}\\p{N}])https?:\\/\\/(?:(?!\\]\\()[^\\s<>\"`])+", "giu");
-            Village.Links.s_brackets = ["(", ")", "[", "]", "{", "}"];
-            Village.Links.s_pairs = Village.Links.Pairs();
-        }
-    },
-    methods: {
-        Pairs: function () {
-            let pairs = new Map();
-            pairs.set(")", "(");
-            pairs.set("]", "[");
-            pairs.set("}", "{");
-            return pairs;
-        },
-        Trimmed: function (address) {
-            let seen = new Map();
-            for (var i = 0; i < Village.Links.s_brackets.length; i = (((i) + 1) | 0)) {
-                seen.set(Village.Links.s_brackets[i], Transpose.Int.clip32(address.split(Village.Links.s_brackets[i]).length - 1));
-            }
-            let end = address.length;
-            for (; end > 0; end = (((end) - 1) | 0)) {
-                let last = address[Transpose.Int.clip32(end - 1)];
-                let opens = Village.Links.s_pairs.get(last);
-                if (opens != null) {
-                    let closed = seen.get(last);
-                    if (closed <= seen.get(opens)) {
-                        break;
-                    }
-                    seen.set(last, Transpose.Int.clip32(closed - 1));
-                }
-                else if (!Village.Links.After.includes(last)) {
-                    break;
-                }
-            }
-            return address.slice(0, end);
-        },
-        Target: function (address) {
-            let url;
-            try {
-                url = new URL(address);
-            }
-            catch ($ex) {
-                let $e = System.Exception.create($ex);
-                return null;
-            }
-            if (url.protocol !== "https:" && url.protocol !== "http:") {
-                return null;
-            }
-            return (url.hostname === "" || url.username !== "" || url.password !== "" ? null : url.href);
-        },
-        In: function (text) {
-            let list = [];
-            Village.Links.s_address.lastIndex = 0;
-            for (var found = Village.Links.s_address.exec(text); found != null; found = Village.Links.s_address.exec(text)) {
-                let address = Village.Links.Trimmed(found[0]);
-                let href = Village.Links.Target(address);
-                let end = Transpose.Int.clip32(found.index + address.length);
-                if (href != null) {
-                    list.push((() => { var $o = {}; $o.at = found.index; $o.end = end; $o.href = href; return $o; })());
-                }
-                Village.Links.s_address.lastIndex = Math.max(end, Transpose.Int.clip32(found.index + 1));
-            }
-            return list;
-        },
-        Pieces: function (text, found) {
-            let list = [];
-            let from = 0;
-            for (var i = 0; i < found.length; i = (((i) + 1) | 0)) {
-                let link = found[i];
-                if (link.at >= Transpose.Int.clip32(text.length - ((link.end > text.length ? 1 : 0)))) {
-                    break;
-                }
-                if (link.at > from) {
-                    list.push((() => { var $o = {}; $o.text = text.slice(from, link.at); return $o; })());
-                }
-                from = Math.min(link.end, text.length);
-                let letters = Array.from(text.slice(link.at, from));
-                let label = (letters.length <= Village.Links.LabelLength ? letters.join("") : (letters.slice(0, Transpose.Int.clip32(Village.Links.LabelLength - 1)).join("") ?? "") + "…");
-                list.push((() => { var $o = {}; $o.text = label; $o.href = link.href; return $o; })());
-            }
-            if (from < text.length) {
-                list.push((() => { var $o = {}; $o.text = text.slice(from); return $o; })());
-            }
-            return list;
-        }
-    }
-},
-        ctors: {
-    ctor: function () {
-        this.$initialize();
-    }
-}
-    });
-
     Transpose.define("Village.LoginPage", {
         statics: {
     fields: {
@@ -55954,435 +55658,6 @@ Transpose.assembly("Village", function ($asm, globals) {
         ctors: {
     ctor: function () {
         this.$initialize();
-    }
-}
-    });
-
-    Transpose.define("Village.SentImage", {
-        fields: {
-    Mxc: null,
-    Width: null,
-    Height: null,
-    Name: null,
-    Words: null,
-    Moves: false,
-    Film: false
-},
-        ctors: {
-    ctor: function (mxc, width, height, name, words, moves, film) {
-        this.$initialize();
-        this.Mxc = mxc;
-        this.Width = width;
-        this.Height = height;
-        this.Name = name;
-        this.Words = words;
-        this.Moves = moves;
-        this.Film = film;
-    }
-}
-    });
-
-    Transpose.define("Village.RoomLine", {
-        fields: {
-    Id: null,
-    Sender: null,
-    Text: null,
-    At: 0,
-    Emote: false,
-    Links: null,
-    Picture: null,
-    Name: null,
-    Mine: false
-},
-        ctors: {
-    ctor: function (id, sender, text, at, emote, links, picture) {
-        this.$initialize();
-        this.Name = "";
-        this.Id = id;
-        this.Sender = sender;
-        this.Text = text;
-        this.At = at;
-        this.Emote = emote;
-        this.Links = links;
-        this.Picture = picture;
-    }
-}
-    });
-
-    Transpose.define("Village.RoomSent", {
-        fields: {
-    Ok: false,
-    Id: null,
-    Why: null
-},
-        ctors: {
-    ctor: function (ok, id, why) {
-        this.$initialize();
-        this.Ok = ok;
-        this.Id = id;
-        this.Why = why;
-    }
-}
-    });
-
-    Transpose.define("Village.HandedPicture", {
-        fields: {
-    Mxc: null,
-    Type: null,
-    Name: null,
-    Size: 0,
-    Width: null,
-    Height: null
-},
-        ctors: {
-    ctor: function (mxc, type, size, width, height, name) {
-        this.$initialize();
-        this.Mxc = mxc;
-        this.Type = type;
-        this.Size = size;
-        this.Width = width;
-        this.Height = height;
-        this.Name = name;
-    }
-}
-    });
-
-    Transpose.define("Village.RoomWatchOptions", {
-        fields: {
-    Lines: null,
-    State: null,
-    Title: null,
-    Visible: null,
-    Awake: null,
-    Known: null,
-    Every: 0,
-    Away: 0
-},
-        ctors: {
-    ctor: function () {
-        this.$initialize();
-        this.Every = 4000;
-        this.Away = 12000;
-    }
-}
-    });
-
-    Transpose.define("Village.RoomEvent", {
-        $literal: true,
-        fields: {
-    type: null,
-    event_id: null,
-    sender: null,
-    origin_server_ts: null,
-    content: null,
-    state_key: null
-},
-        ctors: {
-    ctor: function () {
-        this.$initialize();
-    }
-}
-    });
-
-    Transpose.define("Village.RoomContent", {
-        $literal: true,
-        fields: {
-    msgtype: null,
-    body: null,
-    filename: null,
-    url: null,
-    info: null,
-    rel_type: null,
-    displayname: null
-},
-        ctors: {
-    ctor: function () {
-        this.$initialize();
-    }
-}
-    });
-
-    Transpose.define("Village.PictureInfo", {
-        $literal: true,
-        fields: {
-    mimetype: null,
-    size: null,
-    w: null,
-    h: null,
-    is_animated: null
-},
-        ctors: {
-    ctor: function () {
-        this.$initialize();
-    }
-}
-    });
-
-    Transpose.define("Village.RoomFilter", {
-        $literal: true,
-        fields: {
-    types: null,
-    lazy_load_members: false
-},
-        ctors: {
-    ctor: function () {
-        this.$initialize();
-    }
-}
-    });
-
-    Transpose.define("Village.RoomWatch", {
-        statics: {
-    fields: {
-        History: "30",
-        News: "50",
-        AgainMs: 15000,
-        Log: 200,
-        s_filter: null
-    },
-    ctors: {
-        init: function () {
-            Village.RoomWatch.s_filter = encodeURIComponent(JSON.stringify((() => { var $o = {}; $o.types = ["m.room.message"]; $o.lazy_load_members = true; return $o; })()));
-        }
-    },
-    methods: {
-        ListOf: function (events) {
-            return (Array.isArray(events) ? events : []);
-        },
-        Written: function (text) {
-            return ((typeof (text) === "string") ? text : "").trim().slice(0, Village.Rooms.SentLength);
-        }
-    }
-},
-        fields: {
-    _session: null,
-    _roomId: null,
-    _room: null,
-    _on: null,
-    _names: null,
-    _shown: null,
-    _from: null,
-    _timer: null,
-    _stopped: false,
-    _reading: false,
-    _poked: false,
-    _state: null
-},
-        ctors: {
-    ctor: function (session, roomId, options) {
-        if (options === undefined) { options = null; }
-        this.$initialize();
-        this._shown = [];
-        this._state = "loading";
-        this._session = session;
-        this._roomId = roomId;
-        this._room = "v3/rooms/" + (encodeURIComponent(roomId) ?? "");
-        this._on = (options ?? (new Village.RoomWatchOptions()));
-        this._names = new Map(this._on.Known);
-        Transpose.toPromise(this.Start());
-    }
-},
-        props: {
-    State: {
-        get: function () {
-            return this._state;
-        }
-    }
-},
-        methods: {
-    Tell: function (next) {
-        if (this._stopped || next === this._state) {
-            return;
-        }
-        this._state = next;
-        (($nc0) => $nc0 == null ? null : $nc0(this._state))(this._on.State);
-    },
-    Learn: function (events) {
-        let list = Village.RoomWatch.ListOf(events);
-        for (var i = 0; i < list.length; i = (((i) + 1) | 0)) {
-            if (!((x) => typeof x === "object" && x !== null && !Array.isArray(x))(list[i])) {
-                continue;
-            }
-            let one = list[i];
-            if ((one.type === "m.room.member") && (typeof (one.state_key) === "string") && ((x) => typeof x === "object" && x !== null && !Array.isArray(x))(one.content)) {
-                let who = one.state_key;
-                this._names.set(who, Village.Account.ShownName((($nc1) => $nc1 == null ? null : $nc1.displayname)(one.content), who));
-            }
-        }
-    },
-    Show: function (events, fresh) {
-        let list = [];
-        for (var i = 0; i < events.length; i = (((i) + 1) | 0)) {
-            let said = Village.Rooms.Line(events[i]);
-            if (said == null || this._shown.includes(said.Id)) {
-                continue;
-            }
-            this._shown.push(said.Id);
-            if (this._shown.length > Village.RoomWatch.Log) {
-                this._shown.splice(0, 1);
-            }
-            said.Name = ((this._names.get(said.Sender)) ?? (Village.Account.ShownName(null, said.Sender)));
-            said.Mine = said.Sender === this._session.UserId;
-            list.push(said);
-        }
-        if (list.length > 0) {
-            (($nc2) => $nc2 == null ? null : $nc2(list, fresh))(this._on.Lines);
-        }
-    },
-    Later: function (wait) {
-        clearTimeout(this._timer);
-        if (!this._stopped) {
-            this._timer = setTimeout(Transpose.fn.cacheBindMember(this, "Turn"), wait);
-        }
-    },
-    Turn: function () {
-        Transpose.toPromise(this.Read());
-    },
-    LastPage: function () {
-        return (this._room ?? "") + "/messages?dir=b&limit=" + Village.RoomWatch.History + "&filter=" + (Village.RoomWatch.s_filter ?? "");
-    },
-    Start: function () {
-        return TransposeR.fromPromise((async () => {
-            let answer = (await Transpose.toPromise(Village.Account.Call(this._session, this.LastPage())));
-            if (this._stopped) {
-                return;
-            }
-            if (answer.Status === 403) {
-                this.Tell("outside");
-                return;
-            }
-            if (answer.Status === 0 || answer.Status === 429 || answer.Status >= 500) {
-                this.Tell("unreachable");
-                this.Later(Village.RoomWatch.AgainMs);
-                return;
-            }
-            let body = answer.Body;
-            if (answer.Status !== 200 || body == null) {
-                this.Tell("closed");
-                return;
-            }
-            this.Learn(body.state);
-            this._from = ((typeof (body.start) === "string") ? body.start : null);
-            this.Show(Village.RoomWatch.ListOf(body.chunk).slice().reverse(), false);
-            this.Tell("open");
-            this.Later(this._on.Every);
-            Transpose.toPromise(this.AskTitle());
-        })());
-    },
-    AskTitle: function () {
-        return TransposeR.fromPromise((async () => {
-            let answer = (await Transpose.toPromise(Village.Account.Call(this._session, (this._room ?? "") + "/state/m.room.name")));
-            let name = Village.Account.OneLine((($nc3) => $nc3 == null ? null : $nc3.name)(answer.Body), 60);
-            if (!this._stopped && answer.Status === 200 && name !== "") {
-                (($nc4) => $nc4 == null ? null : $nc4(name))(this._on.Title);
-            }
-        })());
-    },
-    IsVisible: function () {
-        return this._on.Visible == null || this._on.Visible();
-    },
-    IsAwake: function () {
-        return this._on.Awake != null && this._on.Awake();
-    },
-    Read: function () {
-        return TransposeR.fromPromise((async () => {
-            if (this._stopped) {
-                return;
-            }
-            if (this._state !== "open") {
-                (await Transpose.toPromise(this.Start()));
-                return;
-            }
-            if (!this.IsVisible() && !this.IsAwake() && !this._poked) {
-                this.Later(this._on.Every);
-                return;
-            }
-            if (this._reading) {
-                this._poked = true;
-                return;
-            }
-            this._reading = true;
-            this._poked = false;
-            let answer = (await Transpose.toPromise(Village.Account.Call(this._session, (System.String.isNullOrEmpty(this._from) ? this.LastPage() : (this._room ?? "") + "/messages?dir=f&from=" + (encodeURIComponent(this._from) ?? "") + "&limit=" + Village.RoomWatch.News + "&filter=" + (Village.RoomWatch.s_filter ?? "")))));
-            this._reading = false;
-            if (this._stopped) {
-                return;
-            }
-            let body = answer.Body;
-            if (answer.Status === 200 && body != null) {
-                this.Learn(body.state);
-                let events = Village.RoomWatch.ListOf(body.chunk);
-                this.Show((System.String.isNullOrEmpty(this._from) ? events.slice().reverse() : events), true);
-                if (!System.String.isNullOrEmpty(this._from) && (typeof (body.end) === "string")) {
-                    this._from = body.end;
-                }
-            }
-            else if (answer.Status === 403) {
-                this.Tell("outside");
-                return;
-            }
-            if (this._poked) {
-                (await Transpose.toPromise(this.Read()));
-                return;
-            }
-            this.Later((answer.Status !== 200 ? Village.RoomWatch.AgainMs : (this.IsVisible() || !this.IsAwake() ? this._on.Every : this._on.Away)));
-        })());
-    },
-    Put: function (content) {
-        return TransposeR.fromPromise((async () => {
-            if (this._state !== "open") {
-                return new Village.RoomSent(false, null, this._state);
-            }
-            let once = "village." + ((Date.now()).toString(36) ?? "") + "." + ((Math.random()).toString(36).slice(2, 10) ?? "");
-            let answer = (await Transpose.toPromise(Village.Account.Call(this._session, (this._room ?? "") + "/send/m.room.message/" + (once ?? ""), "PUT", content)));
-            let id = (($nc5) => $nc5 == null ? null : $nc5.event_id)(answer.Body);
-            if (answer.Status === 200 && (typeof (id) === "string")) {
-                this.Show([(() => { var $o = {}; $o.type = "m.room.message"; $o.event_id = id; $o.sender = this._session.UserId; $o.origin_server_ts = Date.now(); $o.content = content; return $o; })()], true);
-                return new Village.RoomSent(true, id, null);
-            }
-            return new Village.RoomSent(false, null, (answer.Status === 403 ? "forbidden" : (answer.Status === 429 ? "slow" : (answer.Status === 0 ? "unreachable" : "refused"))));
-        })());
-    },
-    Send: function (text) {
-        return TransposeR.fromPromise((async () => {
-            let words = Village.RoomWatch.Written(text);
-            return (words === "" ? new Village.RoomSent(false, null, "empty") : (await Transpose.toPromise(this.Put((() => { var $o = {}; $o.msgtype = "m.text"; $o.body = words; return $o; })()))));
-        })());
-    },
-    SendPicture: function (picture, text) {
-        return TransposeR.fromPromise((async () => {
-            let info = (() => { var $o = {}; $o.mimetype = picture.Type; $o.size = picture.Size; return $o; })();
-            if ((!!(picture.Width)) && (!!(picture.Height))) {
-                info.w = picture.Width;
-                info.h = picture.Height;
-            }
-            let words = Village.RoomWatch.Written(text);
-            return (await Transpose.toPromise(this.Put((() => { var $o = {}; $o.msgtype = "m.image"; $o.body = (words === "" ? picture.Name : words); $o.filename = picture.Name; $o.url = picture.Mxc; $o.info = info; return $o; })())));
-        })());
-    },
-    Join: function () {
-        return TransposeR.fromPromise((async () => {
-            let answer = (await Transpose.toPromise(Village.Account.Call(this._session, "v3/join/" + (encodeURIComponent(this._roomId) ?? ""), "POST", ({}))));
-            if (this._stopped || answer.Status !== 200) {
-                return false;
-            }
-            this._state = "loading";
-            (($nc6) => $nc6 == null ? null : $nc6(this._state))(this._on.State);
-            (await Transpose.toPromise(this.Start()));
-            return this._state === "open";
-        })());
-    },
-    Poke: function () {
-        if (this._stopped || this._state !== "open") {
-            return;
-        }
-        this._poked = true;
-        clearTimeout(this._timer);
-        this.Turn();
-    },
-    Stop: function () {
-        this._stopped = true;
-        clearTimeout(this._timer);
     }
 }
     });
@@ -56829,90 +56104,6 @@ Transpose.assembly("Village", function ($asm, globals) {
 }
     });
 
-    Transpose.define("Village.Rooms", {
-        statics: {
-    fields: {
-        LineLength: 400,
-        BubbleLength: 120,
-        SentLength: 2000,
-        s_quoted: null,
-        s_files: null
-    },
-    ctors: {
-        init: function () {
-            Village.Rooms.s_quoted = new RegExp("^(?:> ?[^\\n]*\\n)+\\n?", "u");
-            Village.Rooms.s_files = ({ "m.image": "picture", "m.video": "video", "m.audio": "sound", "m.file": "file" });
-        }
-    },
-    methods: {
-        Picture: function (content, body) {
-            let film = (content.msgtype === "m.video") && (content.info?.["fi.mau.gif"] === true);
-            if (!(film || (content.msgtype === "m.image")) || !(typeof (content.url) === "string")) {
-                return null;
-            }
-            let moves = film || ((($nc0) => $nc0 == null ? null : $nc0.mimetype)(content.info) === "image/gif") || ((($nc1) => $nc1 == null ? null : $nc1.is_animated)(content.info) === true) || (content.info?.["org.matrix.msc4230.is_animated"] === true);
-            let width = Village.Rooms.Side((($nc2) => $nc2 == null ? null : $nc2.w)(content.info));
-            let height = Village.Rooms.Side((($nc3) => $nc3 == null ? null : $nc3.h)(content.info));
-            let named = (typeof (content.filename) === "string") && !(content.filename === content.body);
-            return new Village.SentImage(content.url, (height == null ? null : width), (width == null ? null : height), Village.Account.OneLine((named ? content.filename : body), Village.Rooms.LineLength), (named ? Village.Account.OneLine(body, Village.Rooms.LineLength) : ""), moves, film);
-        },
-        Side: function (value) {
-            let side = value;
-            return (Number.isInteger(value) && side > 0 && side <= 100000 ? side : null);
-        },
-        Line: function (said) {
-            if (!((x) => typeof x === "object" && x !== null && !Array.isArray(x))(said)) {
-                return null;
-            }
-            let happened = said;
-            if (!(happened.type === "m.room.message") || !(typeof (happened.event_id) === "string") || !(typeof (happened.sender) === "string") || !((x) => typeof x === "object" && x !== null && !Array.isArray(x))(happened.content)) {
-                return null;
-            }
-            let content = happened.content;
-            if (!(typeof (content.body) === "string")) {
-                return null;
-            }
-            let relation = content?.["m.relates_to"];
-            let related = ((x) => typeof x === "object" && x !== null && !Array.isArray(x))(relation);
-            if (related && (relation.rel_type === "m.replace")) {
-                return null;
-            }
-            let body = content.body;
-            if (related && ((x) => typeof x === "object" && x !== null && !Array.isArray(x))(relation?.["m.in_reply_to"])) {
-                body = body.replace(Village.Rooms.s_quoted, "");
-            }
-            let kind = content.msgtype;
-            let words;
-            if ((kind === "m.text") || (kind === "m.notice") || (kind === "m.emote")) {
-                words = body;
-            }
-            else if (Object.hasOwn(Village.Rooms.s_files, kind)) {
-                words = "[" + (Village.Rooms.s_files[kind] ?? "") + "] " + (body ?? "");
-            }
-            else {
-                return null;
-            }
-            let text = Village.Account.OneLine(words, Village.Rooms.LineLength);
-            if (text === "") {
-                return null;
-            }
-            let at = Number(happened.origin_server_ts);
-            let image = Village.Rooms.Picture(content, body);
-            let linked = (image == null || (image.Words === "" && image.Film) ? words : (image.Words === "" ? "" : body));
-            return new Village.RoomLine(happened.event_id, happened.sender, text, (Number.isFinite(at) ? at : 0), (kind === "m.emote"), Village.Links.In(Village.Account.OneLine(linked, Infinity)), image);
-        },
-        Bubble: function (text) {
-            return Village.Account.OneLine(text, Village.Rooms.BubbleLength);
-        }
-    }
-},
-        ctors: {
-    ctor: function () {
-        this.$initialize();
-    }
-}
-    });
-
     Transpose.define("Village.PastedPicture", {
         fields: {
     Why: null,
@@ -56989,6 +56180,110 @@ Transpose.assembly("Village", function ($asm, globals) {
     });
 
     Transpose.define("Village.Titles", {
+        ctors: {
+    ctor: function () {
+        this.$initialize();
+    }
+}
+    });
+
+    Transpose.define("Village.Loudspeaker", {
+        fields: {
+    _volume: 0,
+    _changed: null,
+    _context: null,
+    _out: null,
+    _playing: null
+},
+        ctors: {
+    ctor: function (volume, changed) {
+        this.$initialize();
+        this._playing = new Set();
+        this._volume = volume;
+        this._changed = changed;
+        let wake = () => {
+            this.Wake();
+        };
+        globalThis.addEventListener?.("pointerdown", wake, true);
+        globalThis.addEventListener?.("pointerup", wake, true);
+        globalThis.addEventListener?.("keydown", wake, true);
+    }
+},
+        props: {
+    IsReady: {
+        get: function () {
+            return this._context != null && this._context.state === "running";
+        }
+    },
+    IsPlaying: {
+        get: function () {
+            return this._playing.size > 0;
+        }
+    },
+    Out: {
+        get: function () {
+            return this._out;
+        }
+    }
+},
+        methods: {
+    Wake: function () {
+        if (this._context == null) {
+            let kind = (globalThis.AudioContext ?? globalThis.webkitAudioContext);
+            if (kind == null) {
+                return;
+            }
+            this._context = new (kind)();
+            this._out = this._context.createGain();
+            this._out.gain.value = this._volume;
+            this._out.connect(this._context.destination);
+            (this._context.onstatechange = () => {
+    this._changed();
+});
+            this._changed();
+        }
+        if (this._context.state === "suspended") {
+            this._context.resume().catch(() => {});
+        }
+    },
+    Read: function (wav) {
+        return this._context.decodeAudioData(wav);
+    },
+    Play: function (clip) {
+        let played = new System.Threading.Tasks.TaskCompletionSource();
+        let source = this._context.createBufferSource();
+        let timer = 0;
+        let ended = () => {
+            clearTimeout(timer);
+            this._playing.delete(source);
+            this._changed();
+            played.trySetResult(true);
+        };
+        (source.buffer = clip);
+        source.connect(this._out);
+        (source.onended = ended);
+        timer = setTimeout(ended, (clip.duration * 1000) + 2000);
+        this._playing.add(source);
+        source.start();
+        this._changed();
+        return played.task;
+    },
+    Hush: function () {
+        let playing = Array.from(this._playing);
+        for (var i = 0; i < playing.length; i = (((i) + 1) | 0)) {
+            try {
+                playing[i].stop();
+            }
+            catch ($ex) {
+                let $e = System.Exception.create($ex);
+            }
+        }
+    }
+}
+    });
+
+    Transpose.define("Village.Loudspeaker.Browser", {
+        $kind: "nested class",
         ctors: {
     ctor: function () {
         this.$initialize();
@@ -58403,7 +57698,7 @@ Transpose.assembly("Village", function ($asm, globals) {
 }
     });
 
-    Transpose.define("Village.CamePicture", {
+    Transpose.define("Village.DrawnPicture", {
         fields: {
     Image: null,
     Whole: null
@@ -58413,791 +57708,6 @@ Transpose.assembly("Village", function ($asm, globals) {
         this.$initialize();
         this.Image = image;
         this.Whole = whole;
-    }
-}
-    });
-
-    Transpose.define("Village.Chat", {
-        statics: {
-    fields: {
-        PictureWide: 200,
-        PictureHigh: 72,
-        UnsaidWide: 96,
-        UnsaidHigh: 72,
-        s_touches: null,
-        s_notHeld: null,
-        s_alone: null,
-        s_waiting: null,
-        s_closed: null,
-        s_notSent: null,
-        LogLines: 60
-    },
-    ctors: {
-        init: function () {
-            Village.Chat.s_touches = ["keydown", "pointerup", "click"];
-            Village.Chat.s_notHeld = new Village.Phrases(["kind", "Only pictures can be pasted here: PNG, JPEG, GIF or WebP.", "unread", "That picture cannot be read.", "others", "One picture at a time: this is the first.", "busy", "A picture is still being sent."]);
-            Village.Chat.s_alone = new Village.Phrases(["guest", "Sign in to the chat to meet the others here and talk with them.", "refused", "Sign in to the chat again to meet the others here.", "unreachable", "The chat's server did not answer: you walk alone for now."]);
-            Village.Chat.s_waiting = new Village.Phrases([Village.LiveStates.Connecting, "Looking for the others…", Village.LiveStates.Offline, "Connection lost. Trying again…", Village.LiveStates.Elsewhere, "The village is open in another tab or window.", Village.LiveStates.Refused, "The village could not check who you are."]);
-            Village.Chat.s_closed = new Village.Phrases(["loading", "…", "closed", "This room cannot be read from here.", "unreachable", "The chat's server does not answer."]);
-            Village.Chat.s_notSent = new Village.Phrases(["forbidden", "You may not write in this room.", "slow", "Too fast: wait a moment.", "unreachable", "Not sent: the chat's server does not answer.", "refused", "Not sent.", "large", "Not sent: the picture is too large."], "refused");
-        }
-    },
-    methods: {
-        FrameOf: function (picture) {
-            let frame = document.createElement((picture.Film ? "video" : "img"));
-            let name = (picture.Name !== "" ? picture.Name : "Picture");
-            if (picture.Film) {
-                (frame.muted = frame.autoplay = frame.loop = frame.playsInline = true, frame.preload = "auto");
-                frame.setAttribute("aria-label", name);
-            }
-            else {
-                (frame.alt = name);
-            }
-            return frame;
-        },
-        Load: function (frame, address) {
-            (frame.src = address);
-            if ((!!frame.decode)) {
-                return frame.decode().then(() => true, () => false);
-            }
-            let done = new System.Threading.Tasks.TaskCompletionSource();
-            frame.addEventListener("loadeddata", () => {
-    done.trySetResult(true);
-}, { once: true });
-            frame.addEventListener("error", () => {
-    done.trySetResult(false);
-}, { once: true });
-            return done.task;
-        },
-        WordsOf: function (text, links) {
-            let words = document.createElement("span");
-            let pieces = Village.Links.Pieces(text, links);
-            for (var i = 0; i < pieces.length; i = (((i) + 1) | 0)) {
-                let href = pieces[i].href;
-                if (href == null || href === "") {
-                    words.append(pieces[i].text);
-                    continue;
-                }
-                let link = document.createElement("a");
-                link.textContent = pieces[i].text;
-                link.href = link.title = href;
-                link.target = "_blank";
-                link.rel = "noopener noreferrer";
-                words.append(link);
-            }
-            return words;
-        },
-        DressGhost: function (id, asked) {
-            return TransposeR.fromPromise((async () => {
-                Village.Ghosts.Dress(id, (await Transpose.toPromise(asked)));
-            })());
-        },
-        SentOf: function (sent) {
-            return new Village.ChatSent(sent.Ok, sent.Why);
-        }
-    }
-},
-        fields: {
-    _pictures: null,
-    _waiting: null,
-    _seen: null,
-    _playFilms: null,
-    _large: null,
-    _largeImage: null,
-    _largeName: null,
-    _largeNote: null,
-    _opened: null,
-    _placedAt: null,
-    _placedCount: 0,
-    _heldBox: null,
-    _heldName: null,
-    _heldNote: null,
-    _heldDrop: null,
-    _heldImage: null,
-    _held: null,
-    _speech: null,
-    _stay: null,
-    _panel: null,
-    _chatNote: null,
-    _chatLog: null,
-    _chatForm: null,
-    _speechButton: null,
-    _stayButton: null,
-    _chatRoom: null,
-    _chatJoin: null,
-    _chatInput: null,
-    _game: null,
-    _company: null,
-    _view: null,
-    _session: null,
-    _canvas: null,
-    _finger: false,
-    _hush: null,
-    _room: null,
-    _notice: null,
-    _playing: null
-},
-        ctors: {
-    ctor: function (game, view, session, canvas, finger, hush) {
-        this.$initialize();
-        this._pictures = new Map();
-        this._waiting = new WeakMap();
-        this._seen = null;
-        this._playFilms = null;
-        this._large = document.getElementById("village-picture");
-        this._largeImage = document.getElementById("village-picture-image");
-        this._largeName = document.getElementById("village-picture-name");
-        this._largeNote = document.getElementById("village-picture-note");
-        this._heldBox = document.getElementById("village-chat-held");
-        this._heldName = document.getElementById("village-chat-held-name");
-        this._heldNote = document.getElementById("village-chat-held-note");
-        this._heldDrop = document.getElementById("village-chat-held-drop");
-        this._heldImage = document.getElementById("village-chat-held-image");
-        this._panel = document.getElementById("village-chat");
-        this._chatNote = document.getElementById("village-chat-note");
-        this._chatLog = document.getElementById("village-chat-log");
-        this._chatForm = document.getElementById("village-chat-form");
-        this._speechButton = document.getElementById("village-speech");
-        this._stayButton = document.getElementById("village-stay");
-        this._chatRoom = document.getElementById("village-chat-room");
-        this._chatJoin = document.getElementById("village-chat-join");
-        this._chatInput = document.getElementById("village-chat-input");
-        this._notice = "";
-        this._game = game;
-        this._company = game.Company;
-        this._view = view;
-        this._session = session;
-        this._canvas = canvas;
-        this._finger = finger;
-        this._hush = hush;
-        this.ListenHeld();
-        this.ListenPictures();
-        this.ListenChat();
-        this.ReadyStay();
-    }
-},
-        props: {
-    Speech: {
-        get: function () {
-            return this._speech;
-        }
-    },
-    Stay: {
-        get: function () {
-            return this._stay;
-        }
-    },
-    HasLargePicture: {
-        get: function () {
-            return this._large.open;
-        }
-    }
-},
-        methods: {
-    PlayFilms: function (e) {
-        if ((navigator.userActivation?.hasBeenActive === false)) {
-            return;
-        }
-        for (var i = 0; i < Village.Chat.s_touches.length; i = (((i) + 1) | 0)) {
-            removeEventListener(Village.Chat.s_touches[i], this._playFilms, true);
-        }
-        let films = Array.from(document.querySelectorAll(".village-chat-picture video, .village-moving video"));
-        for (var i = 0; i < films.length; i = (((i) + 1) | 0)) {
-            let film = films[i];
-            (film.paused && film.play().catch(() => {}));
-        }
-    },
-    AddPicture: function (item, said, picture) {
-        let line = new Village.Chat.LinePicture(this, item, said, picture);
-        this._waiting.set(item, Transpose.fn.cacheBindMember(line, "Asked"));
-        this._seen.observe(item);
-    },
-    Behind: function (picture, address) {
-        return TransposeR.fromPromise((async () => {
-            let frame = Village.Chat.FrameOf(picture);
-            (frame.decoding = "sync");
-            if (address == null || !(await Transpose.toPromise(Village.Chat.Load(frame, address)))) {
-                return null;
-            }
-            let moving = new Village.Chat.MovingPicture(this, frame);
-            return (() => { var $o = {}; $o.naturalWidth = (frame.naturalWidth || frame.videoWidth); $o.naturalHeight = (frame.naturalHeight || frame.videoHeight); $o.place = Transpose.fn.cacheBindMember(moving, "Place"); return $o; })();
-        })());
-    },
-    ShowPicture: function (item, said, picture, from) {
-        return TransposeR.fromPromise((async () => {
-            let ask = this._waiting.get(item);
-            let came = (ask == null ? null : (await Transpose.toPromise(ask())));
-            if (came != null) {
-                this.KeepPicture(said, picture, from, (picture.Film ? (await Transpose.toPromise(this.Behind(picture, this._pictures.get(item)))) : came.Image));
-            }
-            if (this._room !== from) {
-                return;
-            }
-            (($nc0) => $nc0 == null ? null : $nc0.pushBubble(said.Sender, Village.Rooms.Bubble(said.Text), said.Id))(this._game.Engine);
-            if (came != null && came.Whole != null && (await Transpose.toPromise(came.Whole))) {
-                this.KeepPicture(said, picture, from, (await Transpose.toPromise(this.Behind(picture, this._pictures.get(item)))));
-            }
-        })());
-    },
-    KeepPicture: function (said, picture, from, image) {
-        if (image != null && this._room === from) {
-            Village.Bubbles.KeepPicture(said.Id, said.Sender, image, Village.Rooms.Bubble(picture.Words));
-        }
-    },
-    OpenPicture: function (picture, small, whole) {
-        return TransposeR.fromPromise((async () => {
-            if (this._opened != null) {
-                return;
-            }
-            let film = picture.Film;
-            let mine = new Village.Chat.OpenedPicture((film ? Village.Chat.FrameOf(picture) : null));
-            this._opened = mine;
-            let image = ((mine.Film) ?? this._largeImage);
-            this._largeImage.hidden = film;
-            if (film) {
-                this._largeImage.after(image);
-            }
-            else {
-                (image.alt = (picture.Name !== "" ? picture.Name : "Picture"));
-            }
-            this._largeName.textContent = picture.Name;
-            this._largeNote.textContent = (whole ? "" : "Loading…");
-            if ((!!(picture.Width))) {
-                let width = picture.Width;
-                let height = picture.Height;
-                let scale = Math.min(1, Math.min(innerWidth * 0.94 / width, innerHeight * 0.82 / height));
-                (image.width = Math.max(1, Math.round(width * scale)));
-                (image.height = Math.max(1, Math.round(height * scale)));
-            }
-            if (small != null) {
-                (image.src = small);
-            }
-            this._large.showModal();
-            if (whole) {
-                return;
-            }
-            let address = (await Transpose.toPromise(Village.Account.SentPicture(this._session, picture.Mxc, true, false, film)));
-            if (this._opened !== mine) {
-                if (address != null) {
-                    URL.revokeObjectURL(address);
-                }
-                return;
-            }
-            this._largeNote.textContent = (address != null ? "" : "The whole picture did not come.");
-            if (address != null) {
-                mine.Address = address;
-                (image.src = address);
-            }
-        })());
-    },
-    ClosedPicture: function () {
-        if (this._opened != null && this._opened.Address != null) {
-            URL.revokeObjectURL(this._opened.Address);
-        }
-        if (this._opened != null && this._opened.Film != null) {
-            this._opened.Film.remove();
-        }
-        this._largeImage.hidden = false;
-        this._opened = null;
-        this._largeImage.removeAttribute("src");
-        this._largeImage.removeAttribute("width");
-        this._largeImage.removeAttribute("height");
-    },
-    ListenPictures: function () {
-        this._seen = new IntersectionObserver((entries) => { for (const { target, isIntersecting } of entries) if (isIntersecting) ((line) => {
-    let ask = this._waiting.get(line);
-    if (ask != null) {
-        Transpose.toPromise(ask());
-    }
-})(target); });
-        this._playFilms = Transpose.fn.cacheBindMember(this, "PlayFilms");
-        for (var i = 0; i < Village.Chat.s_touches.length; i = (((i) + 1) | 0)) {
-            globalThis.addEventListener(Village.Chat.s_touches[i], this._playFilms, true);
-        }
-        this._large.addEventListener("close", (_) => {
-    this.ClosedPicture();
-});
-        this._large.addEventListener("click", (_) => {
-    this._large.close();
-});
-        this._large.addEventListener("keydown", (e) => {
-    e.stopPropagation();
-});
-        this._chatLog.addEventListener("mousedown", (e) => {
-    if (e.button === 0) {
-        e.preventDefault();
-    }
-});
-    },
-    DrawHeld: function () {
-        let sending = this._held != null && this._held.Sending != null;
-        this._heldBox.hidden = this._held == null || this._chatForm.hidden;
-        this._heldBox.toggleAttribute("data-sending", sending);
-        this._heldNote.textContent = (sending ? "Sending…" : (this._finger ? "Ready to send" : "Enter to send it"));
-    },
-    LetGo: function () {
-        if (this._held != null) {
-            URL.revokeObjectURL(this._held.Address);
-        }
-        this._held = null;
-        this._heldImage.removeAttribute("src");
-        this._heldName.textContent = this._heldImage.alt = "";
-    },
-    Hold: function (file, name, others) {
-        return TransposeR.fromPromise((async () => {
-            this.LetGo();
-            let mine = new Village.HeldPicture(file, name, URL.createObjectURL(file));
-            this._held = mine;
-            this._notice = (others ? Village.Chat.s_notHeld.Of("others") : "");
-            this._heldName.textContent = this._heldName.title = this._heldImage.alt = name;
-            this._heldImage.src = mine.Address;
-            this.DrawChat();
-            let image = this._heldImage;
-            let size = image.decode().then(() => [image.naturalWidth, image.naturalHeight], () => null);
-            mine.Size = size;
-            if ((await Transpose.toPromise(size)) != null || this._held !== mine) {
-                return;
-            }
-            this.LetGo();
-            this._notice = Village.Chat.s_notHeld.Of("unread");
-            this.DrawChat();
-        })());
-    },
-    SendHeld: function (mine, target, words) {
-        return TransposeR.fromPromise((async () => {
-            let sending = new AbortController();
-            mine.Sending = sending;
-            this.DrawChat();
-            let size = (mine.Size == null ? null : (await Transpose.toPromise(mine.Size)));
-            let given = (mine.Mxc != null ? new Village.Uploaded(mine.Mxc) : (size != null && this._session != null ? (await Transpose.toPromise(Village.Account.Upload(this._session, mine.File, mine.Name, sending.signal))) : new Village.Uploaded(null, "stopped")));
-            let sent = new Village.ChatSent(false, (sending.signal.aborted ? "stopped" : given.Why), given.Most);
-            if (!sending.signal.aborted && given.Mxc != null && size != null) {
-                mine.Mxc = given.Mxc;
-                sent = Village.Chat.SentOf((await Transpose.toPromise(target.Watch.SendPicture(new Village.HandedPicture(given.Mxc, mine.File.type, mine.File.size, size[0], size[1], mine.Name), words))));
-            }
-            mine.Sending = null;
-            if (this._held === mine && (sent.Ok || sent.Why === "stopped")) {
-                this.LetGo();
-            }
-            return sent;
-        })());
-    },
-    TakePaste: function (e) {
-        let target = e.target;
-        let box = (target instanceof Element ? target.closest("input, textarea, select, [contenteditable]") : null);
-        if (this._chatForm.hidden || this._large.open || ((box != null ? box !== this._chatInput : (($nc1) => $nc1 == null ? null : $nc1.IsOpen)(this._game.Builder) === true))) {
-            return;
-        }
-        let found = Village.Clipboard.Pasted(e.clipboardData);
-        if (found == null) {
-            return;
-        }
-        e.preventDefault();
-        this._chatInput.focus({ preventScroll: true });
-        if (found.File != null && (this._held == null || this._held.Sending == null)) {
-            Transpose.toPromise(this.Hold(found.File, ((found.Name) ?? ""), found.Others));
-            return;
-        }
-        this._notice = Village.Chat.s_notHeld.Of((found.File != null ? "busy" : found.Why));
-        this.DrawChat();
-    },
-    ListenHeld: function () {
-        globalThis.addEventListener("paste", Transpose.fn.cacheBindMember(this, "TakePaste"));
-        this._heldDrop.addEventListener("mousedown", (e) => {
-    e.preventDefault();
-});
-        this._heldDrop.addEventListener("click", (_) => {
-    if (this._held != null && this._held.Sending != null) {
-        this._held.Sending.abort();
-    }
-    else {
-        this.LetGo();
-    }
-    this._notice = "";
-    this._chatInput.focus({ preventScroll: true });
-    this.DrawChat();
-});
-    },
-    Poke: function () {
-        (($nc2) => $nc2 == null ? null : $nc2.Watch.Poke())(this._room);
-    },
-    Voice: function (who, text) {
-        if (this._view.speech.offered && !this._hush()) {
-            (($nc3) => $nc3 == null ? null : $nc3.say(who, text))(this._speech);
-        }
-    },
-    DrawSpeech: function () {
-        let said = this._view.speech;
-        said.on = this._speech != null && this._speech.on;
-        said.ready = this._speech != null && this._speech.ready;
-        said.saying = this._speech != null && this._speech.saying;
-        this._speechButton.setAttribute("aria-pressed", String(said.on));
-        this._speechButton.title = (said.on ? "What is written here is read aloud. Click to stop." : "Have what is written here read aloud.");
-    },
-    ReadySpeech: function (offered) {
-        this._view.speech.offered = offered;
-        if (offered && this._speech == null) {
-            let speech = new Village.Speech((who, text) => {
-                return (($nc4) => $nc4 == null ? null : $nc4.Speak(who, text))(this._company.Live);
-            }, Transpose.fn.cacheBindMember(this, "DrawSpeech"));
-            this._speech = speech;
-            this._speechButton.addEventListener("click", (_) => {
-    speech.turn(!speech.on);
-});
-        }
-        this.DrawSpeech();
-    },
-    ReadyStay: function () {
-        if (this._finger) {
-            let options = new Village.StayOptions();
-            options.About = () => {
-                return (() => { var $o = {}; $o.title = "Cosmos village"; $o.artist = this._game.NameOf(this._game.MapId); $o.artwork = [(() => { var $o = {}; $o.src = "/branding/village-512.png"; $o.sizes = "512x512"; $o.type = "image/png"; return $o; })()]; return $o; })();
-            };
-            options.Change = Transpose.fn.cacheBindMember(this, "DrawStay");
-            options.Out = () => {
-                (($nc5) => $nc5 == null ? null : $nc5.Rest())(this._company.Live);
-            };
-            options.Back = () => {
-                (($nc6) => $nc6 == null ? null : $nc6.Wake())(this._company.Live);
-            };
-            this._stay = new Village.Stay(options);
-        }
-        this._stayButton.addEventListener("click", (_) => {
-    (($nc7) => $nc7 == null ? null : $nc7.turn(!this._stay.on))(this._stay);
-});
-        this.DrawStay();
-        document.addEventListener("visibilitychange", () => {
-    if ((document.visibilityState === "visible")) {
-        this.Poke();
-    }
-});
-    },
-    DrawStay: function () {
-        let on = this._stay != null && this._stay.on;
-        this._stayButton.setAttribute("aria-pressed", String(on));
-        this._stayButton.title = (on ? "You stay in the village, and hear it, while you use another app. Touch to stop." : "Stay in the village, and hear it, while you use another app.");
-        this._view.stay = (this._stay == null ? null : ({ on: this._stay.on, awake: this._stay.awake }));
-    },
-    GiveKeysBack: function () {
-        this._canvas.focus({ preventScroll: true });
-    },
-    DrawChat: function () {
-        let state = (this._company.Member != null ? this._company.State : null);
-        let room = this._room;
-        let live = state === "live";
-        let open = live && room != null && room.State === "open";
-        let name = (room == null ? "" : room.Name);
-        (this._panel.dataset["state"] = (this._company.Member == null ? "alone" : (open ? "open" : (live ? "live" : "waiting"))));
-        this._chatRoom.textContent = (live ? name : "");
-        this._chatRoom.hidden = !(!!(this._chatRoom.textContent));
-        if (room != null) {
-            this._chatRoom.href = Village.Account.Chat + "r/" + (encodeURIComponent(room.Id) ?? "");
-        }
-        this._chatRoom.title = (name !== "" ? "Open " + (name ?? "") + " in the chat" : "");
-        let note = this.NoteOf(state);
-        this._chatNote.textContent = note;
-        this._chatNote.hidden = note === "";
-        if (state === "elsewhere") {
-            let back = document.createElement("a");
-            back.textContent = "Use it here";
-            back.href = location.href;
-            this._chatNote.append(" ", back);
-        }
-        this._speechButton.hidden = !(this._view.speech.offered && open);
-        this._stayButton.hidden = !(this._stay != null && open);
-        this._chatJoin.hidden = !(live && room != null && room.State === "outside");
-        this._chatJoin.textContent = "Join " + (((name !== "" ? name : "this room")) ?? "") + " to talk here";
-        this._chatLog.hidden = !open && this._playing == null;
-        this._chatForm.hidden = !open;
-        this.DrawHeld();
-        this.DrawPrompt();
-        this._view.room = (room == null ? null : ({ id: room.Id, name: name, state: room.State, lines: this._chatLog.childElementCount }));
-    },
-    NoteOf: function (state) {
-        if (this._company.Member == null) {
-            return Village.Chat.s_alone.Of((($nc8) => $nc8 == null ? null : $nc8.State)(this._company.Account));
-        }
-        if (state !== "live") {
-            return Village.Chat.s_waiting.Of(state);
-        }
-        if (this._notice !== "") {
-            return this._notice;
-        }
-        if (this._room == null) {
-            return "No room is linked to this place.";
-        }
-        return (this._room.State !== "open" && this._room.State !== "outside" ? Village.Chat.s_closed.Of(this._room.State) : "");
-    },
-    DrawPrompt: function () {
-        let name = (this._room == null ? "" : this._room.Name);
-        let writing = document.activeElement === this._chatInput;
-        let what = (this._held != null && this._held.Sending == null ? "Say something with it" : (this._finger || writing ? "Say something" : "Enter to talk"));
-        this._chatInput.placeholder = (what ?? "") + (((name !== "" ? " in " + (name ?? "") : "")) ?? "");
-    },
-    DropLine: function (item) {
-        this._seen.unobserve(item);
-        let address = this._pictures.get(item);
-        if (address != null) {
-            URL.revokeObjectURL(address);
-        }
-        this._pictures.delete(item);
-        item.remove();
-    },
-    AddLine: function (said) {
-        let item = document.createElement("li");
-        let who = document.createElement("b");
-        who.textContent = said.Name;
-        let image = said.Picture;
-        if (said.Emote) {
-            item.append("* ");
-        }
-        item.append(who);
-        item.append(" ", Village.Chat.WordsOf((image != null ? image.Words : said.Text), said.Links));
-        let video = (image != null ? null : Village.Video.VideoOf(said.Links.map((item) => ((link) => {
-    return link.href;
-})(item))));
-        if (image != null) {
-            this.AddPicture(item, said, image);
-        }
-        if (video != null) {
-            this.AddVideo(item, video);
-        }
-        if (said.Mine) {
-            (item.dataset["mine"] = "");
-        }
-        item.title = said.Sender;
-        this._chatLog.append(item);
-        while (this._chatLog.childElementCount > Village.Chat.LogLines) {
-            this.DropLine(this._chatLog.querySelector(":scope > li:not([data-playing])"));
-        }
-        (this._chatLog.scrollTop = this._chatLog.scrollHeight);
-        return item;
-    },
-    OpenRoom: function () {
-        let entry = ((($nc9) => $nc9 == null ? null : $nc9.Info)(this._company.Live) != null ? this._company.RoomOf(this._game.MapId) : null);
-        let open = (this._room == null ? null : this._room.Id);
-        let wanted = (entry == null ? null : ((entry.room) ?? null));
-        if (open === wanted) {
-            this.DrawChat();
-            return;
-        }
-        (($nc10) => $nc10 == null ? null : $nc10.Watch.Stop())(this._room);
-        this._room = null;
-        this._notice = "";
-        this.EmptyLog();
-        Village.Ghosts.Clear();
-        if (entry != null && this._company.Member != null && this._session != null) {
-            let mine = new Village.ChatRoom(entry.room, ((entry.name) ?? ""));
-            this._room = mine;
-            mine.Watch = new Village.RoomWatch(this._session, entry.room, this.WatchOf(mine, this._company.Member));
-        }
-        this.DrawChat();
-    },
-    EmptyLog: function () {
-        let lines = Array.from(this._chatLog.children);
-        for (var i = 0; i < lines.length; i = (((i) + 1) | 0)) {
-            if (this._playing == null || lines[i] !== this._playing.Item) {
-                this.DropLine(lines[i]);
-            }
-        }
-        if (this._playing == null) {
-            return;
-        }
-        this._playing.Left = true;
-        let parts = Array.from(this._playing.Item.childNodes);
-        for (var i = 0; i < parts.length; i = (((i) + 1) | 0)) {
-            if (parts[i] !== this._playing.Box) {
-                parts[i].remove();
-            }
-        }
-    },
-    WatchOf: function (mine, member) {
-        let options = new Village.RoomWatchOptions();
-        options.Visible = (function () { return (document.visibilityState === "visible"); });
-        options.Awake = () => {
-            return this._speech != null && this._speech.on && this._speech.ready;
-        };
-        options.Known = [[((member.UserId) ?? ""), ((member.Name) ?? "")]];
-        options.Lines = (list, fresh) => {
-            if (this._room === mine) {
-                this.TakeLines(mine, list, fresh);
-            }
-        };
-        options.State = (name) => {
-            if (this._room !== mine) {
-                return;
-            }
-            mine.State = name;
-            this.DrawChat();
-        };
-        options.Title = (name) => {
-            if (this._room !== mine) {
-                return;
-            }
-            mine.Name = name;
-            this.DrawChat();
-            this._game.Place.Draw();
-        };
-        return options;
-    },
-    TakeLines: function (mine, list, fresh) {
-        let last = (fresh ? list.slice(Transpose.Int.clip32(-Village.Speech.Together)) : []);
-        for (var i = 0; i < list.length; i = (((i) + 1) | 0)) {
-            let said = list[i];
-            let item = this.AddLine(said);
-            if (!fresh) {
-                continue;
-            }
-            let here = said.Mine || (this._company.Live != null && this._company.Live.Has(said.Sender));
-            if (!here && !last.includes(said)) {
-                continue;
-            }
-            if (!here) {
-                Village.Ghosts.Haunt(said.Sender, said.Name, this._game.MapId);
-                if (this._company.Live != null) {
-                    Transpose.toPromise(Village.Chat.DressGhost(said.Sender, this._company.Live.Face(said.Sender)));
-                }
-            }
-            if (said.Picture != null) {
-                Transpose.toPromise(this.ShowPicture(item, said, said.Picture, mine));
-            }
-            else {
-                (($nc11) => $nc11 == null ? null : $nc11.pushBubble(said.Sender, Village.Rooms.Bubble(said.Text), said.Id))(this._game.Engine);
-            }
-        }
-        for (var i = 0; i < last.length; i = (((i) + 1) | 0)) {
-            this.Voice(last[i].Sender, last[i].Text);
-        }
-        this.DrawChat();
-    },
-    SendLine: function () {
-        return TransposeR.fromPromise((async () => {
-            let text = this._chatInput.value;
-            let target = this._room;
-            let picture = (this._held != null && this._held.Sending == null ? this._held : null);
-            if (target == null || !(picture != null || text.trim() !== "")) {
-                return;
-            }
-            this._chatInput.value = "";
-            this._notice = "";
-            this._chatInput.focus({ preventScroll: true });
-            let sent = (picture != null ? (await Transpose.toPromise(this.SendHeld(picture, target, text))) : Village.Chat.SentOf((await Transpose.toPromise(target.Watch.Send(text)))));
-            if (sent.Ok) {
-                (($nc12) => $nc12 == null ? null : $nc12.Said())(this._company.Live);
-            }
-            else if (this._room === target) {
-                if (sent.Why !== "stopped") {
-                    this._notice = Village.Chat.s_notSent.Of(sent.Why);
-                }
-                if ((!!(sent.Most))) {
-                    this._notice = "Not sent: the chat takes pictures of " + (("" + (Math.floor(sent.Most / (1 << 20)))) ?? "") + " MB at most.";
-                }
-                if (this._chatInput.value === "") {
-                    this._chatInput.value = text;
-                }
-            }
-            this.DrawChat();
-        })());
-    },
-    JoinRoom: function () {
-        return TransposeR.fromPromise((async () => {
-            let target = this._room;
-            if (target == null) {
-                return;
-            }
-            this._chatJoin.disabled = true;
-            let joined = (await Transpose.toPromise(target.Watch.Join()));
-            this._chatJoin.disabled = false;
-            if (!joined && this._room === target) {
-                this._notice = "The room did not let you in.";
-            }
-            this.DrawChat();
-        })());
-    },
-    ListenChat: function () {
-        this._chatForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    Transpose.toPromise(this.SendLine());
-});
-        this._chatInput.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-        this.GiveKeysBack();
-    }
-});
-        this._chatInput.addEventListener("focus", (_) => {
-    this.DrawPrompt();
-});
-        this._chatInput.addEventListener("blur", (_) => {
-    this.DrawPrompt();
-});
-        document.getElementById("village-chat-send").addEventListener("mousedown", (e) => {
-    e.preventDefault();
-});
-        this._chatJoin.addEventListener("click", (_) => {
-    Transpose.toPromise(this.JoinRoom());
-});
-        globalThis.addEventListener("keydown", (e) => {
-    let press = e;
-    let target = e.target;
-    let busy = (target instanceof Element && target.matches("input, textarea, select, button, a, [contenteditable]"));
-    if (press.key !== "Enter" || busy || this._chatForm.hidden || (press.ctrlKey || press.metaKey || press.altKey)) {
-        return;
-    }
-    e.preventDefault();
-    this._chatInput.focus();
-});
-    },
-    AddVideo: function (item, video) {
-        let card = new Village.Chat.VideoCard(this, item, video);
-        this._waiting.set(item, Transpose.fn.cacheBindMember(card, "Asked"));
-        this._seen.observe(item);
-    },
-    Watch: function (item, card, video, title) {
-        this.StopVideo();
-        let box = document.createElement("div");
-        let bar = document.createElement("p");
-        let name = document.createElement("span");
-        let close = document.createElement("button");
-        let frame = document.createElement("iframe");
-        box.className = "village-video";
-        frame.title = name.textContent = name.title = title;
-        close.type = "button";
-        close.title = "Close the video";
-        close.setAttribute("aria-label", close.title);
-        close.className = "village-bare";
-        close.append(document.querySelector(".village-picture-close i").cloneNode(true));
-        close.addEventListener("click", (_) => {
-    this.StopVideo();
-    if (document.activeElement !== this._chatInput) {
-        this.GiveKeysBack();
-    }
-});
-        (frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture");
-        (frame.referrerPolicy = "strict-origin-when-cross-origin");
-        (frame.sandbox = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation");
-        (frame.src = Village.Video.PlayerOf(video));
-        bar.append(name, close);
-        box.append(bar, frame);
-        card.hidden = true;
-        item.append(box);
-        (item.dataset["playing"] = "");
-        (this._panel.dataset["playing"] = (video.Tall ? "tall" : "wide"));
-        this._playing = new Village.PlayingVideo(item, card, box);
-    },
-    StopVideo: function () {
-        let playing = this._playing;
-        if (playing == null) {
-            return;
-        }
-        this._playing = null;
-        delete this._panel.dataset["playing"];
-        delete playing.Item.dataset["playing"];
-        playing.Box.remove();
-        playing.Card.hidden = false;
-        if (playing.Left) {
-            this.DropLine(playing.Item);
-        }
-        this.DrawChat();
     }
 }
     });
@@ -59219,7 +57729,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     Transpose.define("Village.Chat.LinePicture", {
         $kind: "nested class",
         fields: {
-    _chat: null,
+    _page: null,
     _item: null,
     _button: null,
     _frame: null,
@@ -59229,28 +57739,25 @@ Transpose.assembly("Village", function ($asm, globals) {
     _asked: null
 },
         ctors: {
-    ctor: function (chat, item, said, picture) {
+    ctor: function (page, item, said, picture) {
         this.$initialize();
-        this._chat = chat;
+        this._page = page;
         this._item = item;
         this._said = said;
         this._picture = picture;
-        let sized = (!!(picture.Width));
-        let w = (sized ? picture.Width : Village.Chat.UnsaidWide);
-        let h = (sized ? picture.Height : Village.Chat.UnsaidHigh);
-        let scale = Math.min(1, Math.min(Village.Chat.PictureWide / w, Village.Chat.PictureHigh / h));
+        let size = picture.Small;
         let button = document.createElement("button");
         let frame = Village.Chat.FrameOf(picture);
         button.type = "button";
         button.className = "village-chat-picture";
         button.title = picture.Name;
-        (frame.width = Math.max(1, Math.round(w * scale)));
-        (frame.height = Math.max(1, Math.round(h * scale)));
+        (frame.width = size.x);
+        (frame.height = size.y);
         button.append(frame);
         this._button = button;
         this._frame = frame;
         button.addEventListener("click", (_) => {
-    Transpose.toPromise(this._chat.OpenPicture(this._picture, this._chat._pictures.get(this._item), this._whole));
+    Transpose.toPromise(this._page.OpenPicture(this._picture, this._page._pictures.get(this._item), this._whole));
 });
         item.append(button);
     }
@@ -59259,10 +57766,29 @@ Transpose.assembly("Village", function ($asm, globals) {
     Asked: function () {
         return this._asked ??= this.Ask();
     },
+    Came: function () {
+        return TransposeR.fromPromise((async () => {
+            let came = (await Transpose.toPromise(this.Asked()));
+            if (came == null) {
+                return null;
+            }
+            let whole = came.Whole;
+            return new Village.CamePicture((this._picture.Film ? (await Transpose.toPromise(this.Behind())) : came.Image), (whole == null ? null : () => {
+                return TransposeR.fromPromise((async () => {
+                    return ((await Transpose.toPromise(whole)) ? (await Transpose.toPromise(this.Behind())) : null);
+                })());
+            }));
+        })());
+    },
+    Behind: function () {
+        return TransposeR.fromPromise((async () => {
+            return (await Transpose.toPromise(this._page.Behind(this._picture, this._page._pictures.get(this._item))));
+        })());
+    },
     Ask: function () {
         return TransposeR.fromPromise((async () => {
-            this._chat._seen.unobserve(this._item);
-            let address = (await Transpose.toPromise(Village.Account.SentPicture(this._chat._session, this._picture.Mxc, false, this._picture.Film, this._picture.Film)));
+            this._page._seen.unobserve(this._item);
+            let address = (await Transpose.toPromise(Village.Account.SentPicture(this._page._session, this._picture.Mxc, false, this._picture.Film, this._picture.Film)));
             if (!this._item.isConnected) {
                 if (address != null) {
                     URL.revokeObjectURL(address);
@@ -59273,15 +57799,15 @@ Transpose.assembly("Village", function ($asm, globals) {
                 this._button.replaceWith((this._picture.Words !== "" ? " [picture]" : Village.Chat.WordsOf(this._said.Text, this._said.Links)));
                 return null;
             }
-            this._chat._pictures.set(this._item, address);
+            this._page._pictures.set(this._item, address);
             this._whole = this._picture.Film;
             let drawn = (await Transpose.toPromise(Village.Chat.Load(this._frame, address)));
-            return (drawn ? new Village.CamePicture(this._frame, (this._picture.Moves && !this._picture.Film ? this.BringWhole() : null)) : null);
+            return (drawn ? new Village.DrawnPicture(this._frame, (this._picture.Moves && !this._picture.Film ? this.BringWhole() : null)) : null);
         })());
     },
     BringWhole: function () {
         return TransposeR.fromPromise((async () => {
-            let address = (await Transpose.toPromise(Village.Account.SentPicture(this._chat._session, this._picture.Mxc, false, true)));
+            let address = (await Transpose.toPromise(Village.Account.SentPicture(this._page._session, this._picture.Mxc, false, true)));
             let ready = address != null && (await Transpose.toPromise(Village.Chat.Load(new Image(), address)));
             if (address == null || !ready || !this._item.isConnected) {
                 if (address != null) {
@@ -59289,8 +57815,8 @@ Transpose.assembly("Village", function ($asm, globals) {
                 }
                 return false;
             }
-            URL.revokeObjectURL(this._chat._pictures.get(this._item));
-            this._chat._pictures.set(this._item, address);
+            URL.revokeObjectURL(this._page._pictures.get(this._item));
+            this._page._pictures.set(this._item, address);
             this._whole = true;
             (this._frame.src = address);
             return true;
@@ -59623,7 +58149,6 @@ Transpose.assembly("Village", function ($asm, globals) {
             this.KnowPlace();
             this._view.people = 0;
             (($nc11) => $nc11 == null ? null : $nc11.moved())(this._minimap);
-            this._chat.OpenRoom();
             this._music.Moved();
             this._film.Moved();
         };
@@ -59632,9 +58157,6 @@ Transpose.assembly("Village", function ($asm, globals) {
             if (this._arcade.Is(piece)) {
                 Transpose.toPromise(this._arcade.Play(piece));
             }
-        };
-        game.Voiced = (who, text) => {
-            this._chat.Voice(who, text);
         };
         game.Place.Selected = () => {
             this._view.building = game.Place.BuildingId;
@@ -59651,44 +58173,35 @@ Transpose.assembly("Village", function ($asm, globals) {
             on.Film = (said) => {
                 this._film.Tell(said);
             };
-            on.Said = (_) => {
-                this._chat.Poke();
-            };
         };
         game.Welcomed = (info) => {
             this.KnowCompany();
-            this._chat.ReadySpeech(info.speech);
-            if (this._chat.Speech != null) {
-                this._global.speech = this._chat.Speech;
+            if ((($nc12) => $nc12 == null ? null : $nc12.Speech)(game.Chat) != null) {
+                this._global.speech = game.Chat.Speech;
             }
             this._music.Tell(info.music);
             this._film.Tell(info.film);
-            this._chat.OpenRoom();
         };
         game.Managing = () => {
             this.KnowCompany();
             this._film.Draw();
         };
-        game.RoomsChanged = () => {
-            this._chat.OpenRoom();
-        };
         game.Met = (list, indoors) => {
             this._view.people = list.length;
-            (($nc12) => $nc12 == null ? null : $nc12.people(list, indoors))(this._minimap);
+            (($nc13) => $nc13 == null ? null : $nc13.people(list, indoors))(this._minimap);
         };
         game.Connected = () => {
             this.KnowCompany();
             if (game.Company.State === Village.LiveStates.Elsewhere || game.Company.State === Village.LiveStates.Refused) {
                 this._music.Leave();
                 this._film.Leave();
-                (($nc13) => $nc13 == null ? null : $nc13.end())(this._chat.Stay);
+                (($nc14) => $nc14 == null ? null : $nc14.end())(this._chat.Stay);
             }
             this._music.Draw();
             this._film.Draw();
-            this._chat.OpenRoom();
         };
         game.Company.Faced = () => {
-            (($nc14) => $nc14 == null ? null : $nc14.moved())(this._minimap);
+            (($nc15) => $nc15 == null ? null : $nc15.moved())(this._minimap);
             if (this._view.account != null) {
                 this._view.account.avatar = true;
             }
@@ -59696,35 +58209,35 @@ Transpose.assembly("Village", function ($asm, globals) {
     },
     ListenParts: function (game) {
         game.PiecesChanged = () => {
-            this._view.object = (($nc15) => $nc15 == null ? null : $nc15.State)(game.Handling);
+            this._view.object = (($nc16) => $nc16 == null ? null : $nc16.State)(game.Handling);
         };
         game.BuildingChanged = () => {
             let builder = game.Builder;
             this._view.build.offered = game.IsFurnishing;
-            this._view.build.open = (($nc16) => $nc16 == null ? null : $nc16.IsOpen)(builder) === true;
-            this._view.build.tool = ((($nc17) => $nc17 == null ? null : $nc17.IsOpen)(builder) === true ? builder.Tool : null);
-            this._view.build.item = (((($nc18) => $nc18 == null ? null : (($nc19) => $nc19 == null ? null : $nc19.Key)($nc18.Item))(builder)) ?? null);
+            this._view.build.open = (($nc17) => $nc17 == null ? null : $nc17.IsOpen)(builder) === true;
+            this._view.build.tool = ((($nc18) => $nc18 == null ? null : $nc18.IsOpen)(builder) === true ? builder.Tool : null);
+            this._view.build.item = (((($nc19) => $nc19 == null ? null : (($nc20) => $nc20 == null ? null : $nc20.Key)($nc19.Item))(builder)) ?? null);
         };
         game.BagChanged = () => {
-            this._view.bag = (($nc20) => $nc20 == null ? null : $nc20.State)(game.Bag);
+            this._view.bag = (($nc21) => $nc21 == null ? null : $nc21.State)(game.Bag);
             this.DrawPanels();
         };
         game.BodyChanged = () => {
-            this._view.body = (($nc21) => $nc21 == null ? null : $nc21.State)(game.Body);
+            this._view.body = (($nc22) => $nc22 == null ? null : $nc22.State)(game.Body);
             this.DrawPanels();
         };
         game.Parcelled = (owners) => {
-            this._view.parcels = (owners == null ? null : ({ mine: (($nc22) => $nc22 == null ? null : $nc22.id)(game.Near.Parcels.Mine), taken: Object.keys(owners).length }));
+            this._view.parcels = (owners == null ? null : ({ mine: (($nc23) => $nc23 == null ? null : $nc23.id)(game.Near.Parcels.Mine), taken: Object.keys(owners).length }));
         };
         game.Near.Redrawn = (mapId) => {
-            (($nc23) => $nc23 == null ? null : $nc23.changed(mapId))(this._minimap);
+            (($nc24) => $nc24 == null ? null : $nc24.changed(mapId))(this._minimap);
         };
         game.Near.Painted = () => {
             this._view.painted = game.Near.Paint.Count;
         };
     },
     DrawPanels: function () {
-        this._canvas.parentElement.toggleAttribute("data-bag", (($nc24) => $nc24 == null ? null : $nc24.IsOpen)(this._game.Bag) === true || (($nc25) => $nc25 == null ? null : $nc25.IsOpen)(this._game.Body) === true);
+        this._canvas.parentElement.toggleAttribute("data-bag", (($nc25) => $nc25 == null ? null : $nc25.IsOpen)(this._game.Bag) === true || (($nc26) => $nc26 == null ? null : $nc26.IsOpen)(this._game.Body) === true);
     },
     KnowPlace: function () {
         let here = this._game.Here;
@@ -59806,9 +58319,6 @@ Transpose.assembly("Village", function ($asm, globals) {
             }
             this._music = Village.Music.MakeMusic(this.MusicPage());
             this._film = this.MakeFilm();
-            this._chat = new Village.Chat(this._game, this._view, this._session, this._canvas, this._finger, () => {
-                return this._film.Hush;
-            });
             this._arcade = new Village.Arcade(this._canvas, (words) => {
                 this._game.Say(words);
             }, () => {
@@ -59831,8 +58341,13 @@ Transpose.assembly("Village", function ($asm, globals) {
         })());
     },
     MakeViews: function () {
-        return (() => { var $o = new Village.GameViews(); $o.Pieces = new Village.PieceBox(this._canvas); $o.Panels = new Village.PagePanels(this._canvas); $o.Building = new Village.BuildBar(this._canvas); $o.Hand = new Village.HandBar(this._finger); $o.Body = new Village.BodyPanel(); $o.Animals = new Village.MeetingBox(this._canvas); $o.Place = new Village.PlacePanel(this._canvas); $o.Free = () => {
+        this._chat = new Village.Chat(this._view, this._session, this._canvas, this._finger, () => {
+            return (($nc27) => $nc27 == null ? null : $nc27.IsOpen)(this._game.Builder) === true;
+        });
+        return (() => { var $o = new Village.GameViews(); $o.Pieces = new Village.PieceBox(this._canvas); $o.Panels = new Village.PagePanels(this._canvas); $o.Building = new Village.BuildBar(this._canvas); $o.Hand = new Village.HandBar(this._finger); $o.Body = new Village.BodyPanel(); $o.Animals = new Village.MeetingBox(this._canvas); $o.Place = new Village.PlacePanel(this._canvas); $o.Chat = this._chat; $o.Free = () => {
             return !this._chat.HasLargePicture && !this._arcade.Open;
+        }; $o.Hush = () => {
+            return this._film.Hush;
         }; return $o; })();
     },
     StartEngine: function () {
@@ -59840,9 +58355,9 @@ Transpose.assembly("Village", function ($asm, globals) {
         this._global.minimap = this._minimap = new Village.Minimap((() => { var $o = new Village.MinimapOptions(); $o.Engine = this._game.Engine; $o.Canvas = this._canvas; $o.Where = () => {
             return new Village.MinimapPlace(this._game.MapNow, this._game.NameOf(this._game.MapId));
         }; $o.Player = () => {
-            return ({ x: this._game.Here.x, y: this._game.Here.y, avatarUrl: (($nc26) => $nc26 == null ? null : $nc26.avatarUrl)(this._game.Company.Me) });
+            return ({ x: this._game.Here.x, y: this._game.Here.y, avatarUrl: (($nc28) => $nc28 == null ? null : $nc28.avatarUrl)(this._game.Company.Me) });
         }; $o.Change = () => {
-            this._view.minimap = (($nc27) => $nc27 == null ? null : $nc27.state)(this._minimap);
+            this._view.minimap = (($nc29) => $nc29 == null ? null : $nc29.state)(this._minimap);
         }; return $o; })());
     },
     Become: function (who) {
@@ -59851,9 +58366,7 @@ Transpose.assembly("Village", function ($asm, globals) {
         if (who.State === "refused" && this._session != null && this._session.Own) {
             Village.Account.ForgetSession();
         }
-        let member = this._game.Company.Become(who);
-        this._chat.DrawChat();
-        if (member) {
+        if (this._game.Become(who)) {
             this.Join();
         }
         else {
@@ -59870,11 +58383,10 @@ Transpose.assembly("Village", function ($asm, globals) {
         if (this._game.Company.Member == null || this._game.Engine == null) {
             return;
         }
-        (($nc28) => $nc28 == null ? null : $nc28.begin())(this._chat.Stay);
+        (($nc30) => $nc30 == null ? null : $nc30.begin())(this._chat.Stay);
         this._game.Join(this._session, ((address) => { address.protocol = address.protocol === "https:" ? "wss:" : "ws:"; return address.href; })(new URL("live", document.baseURI)));
         this.KnowCompany();
         this._global.live = this._game.Company.Live;
-        this._chat.DrawChat();
     },
     ListenPage: function (engine) {
         Village.Host.Find(HTMLElement, "village-zoom-in").addEventListener("click", (_) => {
@@ -60100,41 +58612,6 @@ Transpose.assembly("Village", function ($asm, globals) {
         this.File = file;
         this.Name = name;
         this.Address = address;
-    }
-}
-    });
-
-    Transpose.define("Village.ChatRoom", {
-        fields: {
-    Id: null,
-    Name: null,
-    State: null,
-    Watch: null
-},
-        ctors: {
-    ctor: function (id, name) {
-        this.$initialize();
-        this.State = "loading";
-        this.Watch = null;
-        this.Id = id;
-        this.Name = name;
-    }
-}
-    });
-
-    Transpose.define("Village.ChatSent", {
-        fields: {
-    Ok: false,
-    Why: null,
-    Most: null
-},
-        ctors: {
-    ctor: function (ok, why, most) {
-        if (most === undefined) { most = null; }
-        this.$initialize();
-        this.Ok = ok;
-        this.Why = why;
-        this.Most = most;
     }
 }
     });
@@ -60709,7 +59186,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     Transpose.define("Village.Chat.VideoCard", {
         $kind: "nested class",
         fields: {
-    _chat: null,
+    _page: null,
     _item: null,
     _card: null,
     _still: null,
@@ -60718,9 +59195,9 @@ Transpose.assembly("Village", function ($asm, globals) {
     _asked: null
 },
         ctors: {
-    ctor: function (chat, item, video) {
+    ctor: function (page, item, video) {
         this.$initialize();
-        this._chat = chat;
+        this._page = page;
         this._item = item;
         this._video = video;
         let card = document.createElement("button");
@@ -60737,7 +59214,7 @@ Transpose.assembly("Village", function ($asm, globals) {
         this._still = still;
         this._name = name;
         card.addEventListener("click", (_) => {
-    this._chat.Watch(this._item, this._card, this._video, this._name.textContent);
+    this._page.Watch(this._item, this._card, this._video, this._name.textContent);
 });
         item.append(card);
     }
@@ -60748,28 +59225,27 @@ Transpose.assembly("Village", function ($asm, globals) {
     },
     Ask: function () {
         return TransposeR.fromPromise((async () => {
-            this._chat._seen.unobserve(this._item);
-            let said = (this._chat._company.Live != null ? (await Transpose.toPromise(this._chat._company.Live.Video(this._video.Id))) : {});
-            if (!this._item.isConnected || (this._chat._playing != null && this._chat._playing.Item === this._item)) {
-                return null;
+            this._page._seen.unobserve(this._item);
+            let said = (this._page._chat.Company.Live != null ? (await Transpose.toPromise(this._page._chat.Company.Live.Video(this._video.Id))) : {});
+            if (!this._item.isConnected || (this._page._playing != null && this._page._playing.Item === this._item)) {
+                return;
             }
             if (said.error === "unknown") {
                 this._card.remove();
-                return null;
+                return;
             }
             let title = Village.Account.OneLine(said.title, 120);
             this._name.textContent = (title !== "" ? title : this._name.textContent);
             let found = Village.Video.StillOf(said.picture);
             if (found == null) {
-                return null;
+                return;
             }
             let image = document.createElement("img");
             let address = URL.createObjectURL(found);
-            this._chat._pictures.set(this._item, address);
+            this._page._pictures.set(this._item, address);
             (image.alt = "");
             (image.src = address);
             this._still.append(image);
-            return null;
         })());
     }
 }
@@ -61032,7 +59508,8 @@ Transpose.assembly("Village", function ($asm, globals) {
         s_spaces: null,
         s_twoSpaces: null,
         s_lastSlashes: null,
-        s_named: null
+        s_named: null,
+        s_address: null
     },
     ctors: {
         init: function () {
@@ -61045,9 +59522,15 @@ Transpose.assembly("Village", function ($asm, globals) {
             Village.AccountRules.s_twoSpaces = new RegExp(" {2,}", "g");
             Village.AccountRules.s_lastSlashes = new RegExp("\\/+$");
             Village.AccountRules.s_named = new RegExp("^@?([^\\s:@]+)(?::(\\S+))?$", "u");
+            Village.AccountRules.s_address = new RegExp("(?<![\\p{L}\\p{N}])https?:\\/\\/(?:(?!\\]\\()[^\\s<>\"`])+", "giu");
         }
     },
     methods: {
+        NextAddress: function (text, from) {
+            Village.AccountRules.s_address.lastIndex = from;
+            let found = Village.AccountRules.s_address.exec(text);
+            return (found == null ? null : new Village.AddressSpan(found.index, Transpose.Int.clip32(found.index + found[0].length)));
+        },
         IsUserId: function (text) {
             return Village.AccountRules.s_userId.test(text);
         },
@@ -61121,6 +59604,9 @@ Transpose.assembly("Village", function ($asm, globals) {
                 else {
                     line = longer;
                 }
+                if (line === words[i] && pen.measureText(line).width > room) {
+                    line = Village.Skin.Break(pen, line, room, lines);
+                }
             }
             if (line !== "") {
                 lines.push(line);
@@ -61134,6 +59620,18 @@ Transpose.assembly("Village", function ($asm, globals) {
                 kept.push(Village.Skin.Shorten(pen, (goesOn ? (lines[i] ?? "") + " " + (lines[Transpose.Int.clip32(i + 1)] ?? "") : lines[i]), room));
             }
             return kept;
+        },
+        Break: function (pen, word, room, lines) {
+            let letters = Array.from(word);
+            let line = "";
+            for (var i = 0; i < letters.length; i = (((i) + 1) | 0)) {
+                if (line !== "" && pen.measureText((line ?? "") + (letters[i] ?? "")).width > room) {
+                    lines.push(line);
+                    line = "";
+                }
+                line = (line ?? "") + (letters[i] ?? "");
+            }
+            return line;
         },
         Shorten: function (pen, line, room) {
             if (pen.measureText(line).width <= room) {
@@ -61290,6 +59788,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     Column: 0,
     Rolls: false,
     IsForTwo: false,
+    IsFoot: false,
     Floor: 0,
     Parts: null
 },
@@ -61311,20 +59810,25 @@ Transpose.assembly("Village", function ($asm, globals) {
     _blocks: null,
     _column: 0,
     _rolls: false,
+    _isFoot: false,
+    _foot: null,
     Across: 0,
     Start: null,
     Fills: false,
     IsTight: false,
+    IsFromEnd: false,
     Parts: null,
     High: 0,
     RollTop: 0,
     RollHigh: 0,
+    FootHigh: 0,
     Least: 0
 },
         ctors: {
     ctor: function () {
         this.$initialize();
         this._blocks = [];
+        this._foot = [];
         this.Across = 5;
         this.Parts = [];
     }
@@ -61339,9 +59843,15 @@ Transpose.assembly("Village", function ($asm, globals) {
     Roll: function () {
         this._rolls = true;
     },
+    Foot: function () {
+        this._isFoot = true;
+        this._rolls = false;
+        this._column = 0;
+    },
     Add: function (block) {
         block.Column = this._column;
         block.Rolls = this._rolls;
+        block.IsFoot = this._isFoot;
         this._blocks.push(block);
     },
     AddBeside: function (block) {
@@ -61353,6 +59863,8 @@ Transpose.assembly("Village", function ($asm, globals) {
     },
     Lay: function (pen, width, height, sizes, two, stays) {
         this.Parts = [];
+        this._foot = [];
+        this.FootHigh = 0;
         let between = 2 * sizes.Gap;
         let first = (two ? this.FirstWide(sizes) : width);
         let low = 0;
@@ -61363,6 +59875,15 @@ Transpose.assembly("Village", function ($asm, globals) {
         for (var i = 0; i < this._blocks.length; i = (((i) + 1) | 0)) {
             let block = this._blocks[i];
             if (block.IsForTwo && !two) {
+                continue;
+            }
+            if (stays && block.IsFoot) {
+                this.FootHigh += sizes.Gap;
+                this.FootHigh += block.Lay(pen, 0, this.FootHigh, width, sizes);
+                for (var n = 0; n < block.Parts.length; n = (((n) + 1) | 0)) {
+                    block.Parts[n].IsFoot = true;
+                }
+                this._foot.push(...block.Parts);
                 continue;
             }
             block.Floor = (stays ? height : 0);
@@ -61393,10 +59914,16 @@ Transpose.assembly("Village", function ($asm, globals) {
         }
         this.RollTop = (begins ?? 0);
         this.RollHigh = Math.max(0, rolled - this.RollTop);
-        this.High = Math.max(still, rolled);
+        this.Parts.push(...this._foot);
+        this.High = Math.max(still, rolled) + this.FootHigh;
         this.Least = (stays && this._blocks.some(((block) => {
     return block.Rolls;
-})) ? Math.max(still, this.RollTop + Math.min(this.RollHigh, Village.Sheet.LeastSeen)) : this.High);
+})) ? Math.max(still, this.RollTop + Math.min(this.RollHigh, Village.Sheet.LeastSeen)) + this.FootHigh : this.High);
+    },
+    Stand: function (high) {
+        for (var i = 0; i < this._foot.length; i = (((i) + 1) | 0)) {
+            this._foot[i].Y += high - this.FootHigh;
+        }
     }
 }
     });
@@ -61510,7 +60037,8 @@ Transpose.assembly("Village", function ($asm, globals) {
     Next: null,
     IsOff: false,
     IsOn: false,
-    Rolls: false
+    Rolls: false,
+    IsFoot: false
 },
         ctors: {
     ctor: function (key, words) {
@@ -61575,6 +60103,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     _downY: 0,
     _downScroll: 0,
     _scroll: 0,
+    _under: 0,
     _sizes: null,
     _drags: false,
     _isOpen: false,
@@ -61607,7 +60136,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     },
     Seen: {
         get: function () {
-            return this.Height - this._sizes.Top - this._sizes.Bottom - this._sheet.RollTop;
+            return this.Height - this._sizes.Top - this._sizes.Bottom - this._sheet.RollTop - this._sheet.FootHigh;
         }
     },
     IsRolling: {
@@ -61671,7 +60200,7 @@ Transpose.assembly("Village", function ($asm, globals) {
         this._byKeys = this._leads = false;
         this._on = null;
         this._from = null;
-        this._scroll = 0;
+        this._scroll = this._under = 0;
         this.StepAside();
     },
     ToTop: function () {
@@ -61699,7 +60228,8 @@ Transpose.assembly("Village", function ($asm, globals) {
             this.Lay(pen, (two ? wide : narrow), (two ? Village.SheetSizes.Tight : Village.SheetSizes.Roomy), two, false);
         }
         this.Height = (this._sheet.Fills ? height : Math.min(height, this._sheet.High + this._sizes.Top + this._sizes.Bottom));
-        this.ScrollTo(this._scroll);
+        this._sheet.Stand(this.Height - this._sizes.Top - this._sizes.Bottom);
+        this.ScrollTo((this._sheet.IsFromEnd && this._under < 1 ? Infinity : this._scroll));
         this.FindOn();
     },
     HasTwo: function (width, sizes) {
@@ -61718,7 +60248,9 @@ Transpose.assembly("Village", function ($asm, globals) {
         this._sheet.Lay(pen, width - (2 * sizes.Side), this._roomHigh - sizes.Top - sizes.Bottom, sizes, two, stays);
     },
     ScrollTo: function (to) {
-        this._scroll = Math.max(0, Math.min(to, this._sheet.RollHigh - this.Seen));
+        let most = Math.max(0, this._sheet.RollHigh - this.Seen);
+        this._scroll = Math.max(0, Math.min(to, most));
+        this._under = most - this._scroll;
     },
     SeenAt: function (part) {
         return (part.Rolls ? part.Y - this._scroll : part.Y);
@@ -61735,7 +60267,7 @@ Transpose.assembly("Village", function ($asm, globals) {
             return null;
         }
         return ((this._sheet.Parts.find(((part) => {
-    return part.Press != null && ((part.Rolls ? inY >= this._sheet.RollTop && part.Holds(inX, inY + this._scroll) : part.Holds(inX, inY)));
+    return part.Press != null && ((part.Rolls ? inY >= this._sheet.RollTop && inY < this._sheet.RollTop + this.Seen && part.Holds(inX, inY + this._scroll) : part.Holds(inX, inY)));
 }))) ?? null);
     },
     Write: function (key, words) {
@@ -61904,13 +60436,20 @@ Transpose.assembly("Village", function ($asm, globals) {
             return;
         }
         this.Know(on);
-        this.Go(this.Nearest((part) => {
+        this.Go(((this.Ahead(across, down, (part) => {
+            return part.Rolls || (!on.Rolls && part.IsFoot === on.IsFoot);
+        })) ?? (this.Ahead(across, down, (_) => {
+            return true;
+        }))));
+    },
+    Ahead: function (across, down, isOne) {
+        return this.Nearest((part) => {
             let x = part.X + (part.Width / 2) - this._onX;
             let y = this.SeenAt(part) + (part.Height / 2) - this._onY;
             let ahead = (x * across) + (y * down);
             let beside = Math.abs((x * down) + (y * across));
-            return (part.Key === this._on || ahead < 4 ? Transpose.Int.clip32(-1) : ahead + (3 * beside));
-        }));
+            return (part.Key === this._on || ahead < 4 || !isOne(part) ? Transpose.Int.clip32(-1) : ahead + (3 * beside));
+        });
     },
     Go: function (part) {
         this._byKeys = true;
@@ -61950,6 +60489,27 @@ Transpose.assembly("Village", function ($asm, globals) {
     PlaceOf: function (key) {
         let part = this.PartOf(key);
         return (part == null ? null : [this._sizes.Side + part.X + (part.Width / 2), this._sizes.Top + this.SeenAt(part) + (part.Height / 2)]);
+    }
+}
+    });
+
+    Transpose.define("Village.Writing", {
+        fields: {
+    Title: null,
+    Words: null,
+    Done: null,
+    Most: 0,
+    Then: null
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
+        this.Title = "";
+        this.Words = "";
+        this.Done = "OK";
+        this.Most = 100;
+        this.Then = ($d0, $d1) => {
+        };
     }
 }
     });
@@ -62076,7 +60636,7 @@ Transpose.assembly("Village", function ($asm, globals) {
                 ctx.imageSmoothingEnabled = true;
                 ctx.imageSmoothingQuality = "high";
                 ctx.clip();
-                ctx.drawImage(image, (wide - fit.Sw) / 2, (high - fit.Sh) / 2, fit.Sw, fit.Sh, x, y, width, height);
+                ctx.drawImage(((image.picture) ?? (image)), (wide - fit.Sw) / 2, (high - fit.Sh) / 2, fit.Sw, fit.Sh, x, y, width, height);
             }
             ctx.restore();
             return boxHeight;
@@ -62105,7 +60665,8 @@ Transpose.assembly("Village", function ($asm, globals) {
         fields: {
     naturalWidth: 0,
     naturalHeight: 0,
-    place: null
+    place: null,
+    picture: null
 },
         ctors: {
     ctor: function () {
@@ -62148,6 +60709,127 @@ Transpose.assembly("Village", function ($asm, globals) {
         this.Height = height;
         this.Sw = sw;
         this.Sh = sh;
+    }
+}
+    });
+
+    Transpose.define("Village.Speech", {
+        statics: {
+    fields: {
+        Together: 3,
+        ChoiceKey: "village.speech",
+        Volume: 0.8
+    },
+    methods: {
+        OrNone: function (asked) {
+            return TransposeR.fromPromise((async () => {
+                try {
+                    return (asked == null ? null : (await Transpose.toPromise(asked)));
+                }
+                catch ($ex) {
+                    let $e = System.Exception.create($ex);
+                    return null;
+                }
+            })());
+        }
+    }
+},
+        fields: {
+    _ask: null,
+    _change: null,
+    _sound: null,
+    _wanted: false,
+    counts: null
+},
+        ctors: {
+    ctor: function (ask, change) {
+        if (change === undefined) { change = null; }
+        this.$initialize();
+        this.counts = (() => { var $o = {}; $o.asked = 0; $o.said = 0; $o.passed = 0; $o.failed = 0; return $o; })();
+        this._ask = ask;
+        this._change = change;
+        this._wanted = Village.KeptChoice.IsOn(Village.Speech.ChoiceKey);
+        this._sound = new Village.Loudspeaker(Village.Speech.Volume, Transpose.fn.cacheBindMember(this, "Changed"));
+    }
+},
+        props: {
+    on: {
+        get: function () {
+            return this._wanted;
+        }
+    },
+    ready: {
+        get: function () {
+            return this._sound.IsReady;
+        }
+    },
+    saying: {
+        get: function () {
+            return this._sound.IsPlaying;
+        }
+    },
+    out: {
+        get: function () {
+            return this._sound.Out;
+        }
+    }
+},
+        methods: {
+    Changed: function () {
+        (($nc0) => $nc0 == null ? null : $nc0())(this._change);
+    },
+    say: function (who, text) {
+        if (!this._wanted || !this.ready) {
+            this.counts.passed++;
+            return;
+        }
+        this.counts.asked++;
+        this.SayOnce(this._ask(who, text));
+    },
+    SayOnce: function (asked) {
+        return TransposeR.fromPromise((async () => {
+            try {
+                let wav = (await Transpose.toPromise(Village.Speech.OrNone(asked)));
+                if (wav == null || !this._wanted) {
+                    this.counts.passed++;
+                    return;
+                }
+                let clip = (await Transpose.toPromise(this._sound.Read(wav)));
+                if (!this._wanted) {
+                    return;
+                }
+                (await Transpose.toPromise(this._sound.Play(clip)));
+                this.counts.said++;
+            }
+            catch ($ex) {
+                let $e = System.Exception.create($ex);
+                this.counts.failed++;
+            }
+        })());
+    },
+    turn: function (on) {
+        this._wanted = on;
+        Village.KeptChoice.Turn(Village.Speech.ChoiceKey, on);
+        if (!on) {
+            this._sound.Hush();
+        }
+        this.Changed();
+    }
+}
+    });
+
+    Transpose.define("Village.Speech.Tally", {
+        $kind: "nested class",
+        $literal: true,
+        fields: {
+    asked: 0,
+    said: 0,
+    passed: 0,
+    failed: 0
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
     }
 }
     });
@@ -68688,6 +67370,150 @@ Transpose.assembly("Village", function ($asm, globals) {
 }
     });
 
+    Transpose.define("Village.TextLink", {
+        $literal: true,
+        fields: {
+    at: 0,
+    end: 0,
+    href: null
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
+        this.href = "";
+    }
+}
+    });
+
+    Transpose.define("Village.AddressSpan", {
+        fields: {
+    At: 0,
+    End: 0
+},
+        ctors: {
+    ctor: function (at, end) {
+        this.$initialize();
+        this.At = at;
+        this.End = end;
+    }
+}
+    });
+
+    Transpose.define("Village.LinePiece", {
+        $literal: true,
+        fields: {
+    text: null,
+    href: null
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
+        this.text = "";
+    }
+}
+    });
+
+    Transpose.define("Village.Links", {
+        statics: {
+    fields: {
+        LabelLength: 60,
+        After: ".,;:!?'*~|…",
+        s_brackets: null,
+        s_pairs: null
+    },
+    ctors: {
+        init: function () {
+            Village.Links.s_brackets = ["(", ")", "[", "]", "{", "}"];
+            Village.Links.s_pairs = Village.Links.Pairs();
+        }
+    },
+    methods: {
+        Pairs: function () {
+            let pairs = new Map();
+            pairs.set(")", "(");
+            pairs.set("]", "[");
+            pairs.set("}", "{");
+            return pairs;
+        },
+        Trimmed: function (address) {
+            let seen = new Map();
+            for (var i = 0; i < Village.Links.s_brackets.length; i = (((i) + 1) | 0)) {
+                seen.set(Village.Links.s_brackets[i], Transpose.Int.clip32(address.split(Village.Links.s_brackets[i]).length - 1));
+            }
+            let end = address.length;
+            for (; end > 0; end = (((end) - 1) | 0)) {
+                let last = address[Transpose.Int.clip32(end - 1)];
+                let opens = Village.Links.s_pairs.get(last);
+                if (opens != null) {
+                    let closed = seen.get(last);
+                    if (closed <= seen.get(opens)) {
+                        break;
+                    }
+                    seen.set(last, Transpose.Int.clip32(closed - 1));
+                }
+                else if (!Village.Links.After.includes(last)) {
+                    break;
+                }
+            }
+            return address.slice(0, end);
+        },
+        Target: function (address) {
+            let url;
+            try {
+                url = new URL(address);
+            }
+            catch ($ex) {
+                let $e = System.Exception.create($ex);
+                return null;
+            }
+            if (url.protocol !== "https:" && url.protocol !== "http:") {
+                return null;
+            }
+            return (url.hostname === "" || url.username !== "" || url.password !== "" ? null : url.href);
+        },
+        In: function (text) {
+            let list = [];
+            for (var found = Village.AccountRules.NextAddress(text, 0); found != null; ) {
+                let address = Village.Links.Trimmed(text.slice(found.At, found.End));
+                let href = Village.Links.Target(address);
+                let end = Transpose.Int.clip32(found.At + address.length);
+                if (href != null) {
+                    list.push((() => { var $o = {}; $o.at = found.At; $o.end = end; $o.href = href; return $o; })());
+                }
+                found = Village.AccountRules.NextAddress(text, Math.max(end, Transpose.Int.clip32(found.At + 1)));
+            }
+            return list;
+        },
+        Pieces: function (text, found) {
+            let list = [];
+            let from = 0;
+            for (var i = 0; i < found.length; i = (((i) + 1) | 0)) {
+                let link = found[i];
+                if (link.at >= Transpose.Int.clip32(text.length - ((link.end > text.length ? 1 : 0)))) {
+                    break;
+                }
+                if (link.at > from) {
+                    list.push((() => { var $o = {}; $o.text = text.slice(from, link.at); return $o; })());
+                }
+                from = Math.min(link.end, text.length);
+                let letters = Array.from(text.slice(link.at, from));
+                let label = (letters.length <= Village.Links.LabelLength ? letters.join("") : (letters.slice(0, Transpose.Int.clip32(Village.Links.LabelLength - 1)).join("") ?? "") + "…");
+                list.push((() => { var $o = {}; $o.text = label; $o.href = link.href; return $o; })());
+            }
+            if (from < text.length) {
+                list.push((() => { var $o = {}; $o.text = text.slice(from); return $o; })());
+            }
+            return list;
+        }
+    }
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
+    }
+}
+    });
+
     Transpose.define("Village.HttpOptions", {
         $literal: true,
         fields: {
@@ -69042,6 +67868,198 @@ Transpose.assembly("Village", function ($asm, globals) {
 }
     });
 
+    Transpose.define("Village.SentImage", {
+        statics: {
+    fields: {
+        Wide: 200,
+        High: 72,
+        UnsaidWide: 96
+    }
+},
+        fields: {
+    Mxc: null,
+    Width: null,
+    Height: null,
+    Name: null,
+    Words: null,
+    Moves: false,
+    Film: false
+},
+        ctors: {
+    ctor: function (mxc, width, height, name, words, moves, film) {
+        this.$initialize();
+        this.Mxc = mxc;
+        this.Width = width;
+        this.Height = height;
+        this.Name = name;
+        this.Words = words;
+        this.Moves = moves;
+        this.Film = film;
+    }
+},
+        props: {
+    Small: {
+        get: function () {
+            let sized = (!!(this.Width));
+            let w = (sized ? this.Width : Village.SentImage.UnsaidWide);
+            let h = (sized ? this.Height : Village.SentImage.High);
+            let scale = Math.min(1, Math.min(Village.SentImage.Wide / w, Village.SentImage.High / h));
+            return ({ x: Math.max(1, Math.round(w * scale)), y: Math.max(1, Math.round(h * scale)) });
+        }
+    }
+}
+    });
+
+    Transpose.define("Village.RoomLine", {
+        fields: {
+    Id: null,
+    Sender: null,
+    Text: null,
+    At: 0,
+    Emote: false,
+    Links: null,
+    Picture: null,
+    Name: null,
+    Mine: false
+},
+        ctors: {
+    ctor: function (id, sender, text, at, emote, links, picture) {
+        this.$initialize();
+        this.Name = "";
+        this.Id = id;
+        this.Sender = sender;
+        this.Text = text;
+        this.At = at;
+        this.Emote = emote;
+        this.Links = links;
+        this.Picture = picture;
+    }
+}
+    });
+
+    Transpose.define("Village.RoomSent", {
+        fields: {
+    Ok: false,
+    Id: null,
+    Why: null
+},
+        ctors: {
+    ctor: function (ok, id, why) {
+        this.$initialize();
+        this.Ok = ok;
+        this.Id = id;
+        this.Why = why;
+    }
+}
+    });
+
+    Transpose.define("Village.HandedPicture", {
+        fields: {
+    Mxc: null,
+    Type: null,
+    Name: null,
+    Size: 0,
+    Width: null,
+    Height: null
+},
+        ctors: {
+    ctor: function (mxc, type, size, width, height, name) {
+        this.$initialize();
+        this.Mxc = mxc;
+        this.Type = type;
+        this.Size = size;
+        this.Width = width;
+        this.Height = height;
+        this.Name = name;
+    }
+}
+    });
+
+    Transpose.define("Village.RoomWatchOptions", {
+        fields: {
+    Lines: null,
+    State: null,
+    Title: null,
+    Visible: null,
+    Awake: null,
+    Known: null,
+    Every: 0,
+    Away: 0
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
+        this.Every = 4000;
+        this.Away = 12000;
+    }
+}
+    });
+
+    Transpose.define("Village.RoomEvent", {
+        $literal: true,
+        fields: {
+    type: null,
+    event_id: null,
+    sender: null,
+    origin_server_ts: 0,
+    content: null
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
+        this.type = "";
+        this.sender = "";
+    }
+}
+    });
+
+    Transpose.define("Village.RoomContent", {
+        $literal: true,
+        fields: {
+    msgtype: null,
+    body: null,
+    filename: null,
+    url: null,
+    info: null
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
+        this.msgtype = "";
+        this.body = "";
+    }
+}
+    });
+
+    Transpose.define("Village.PictureInfo", {
+        $literal: true,
+        fields: {
+    mimetype: null,
+    size: 0,
+    w: null,
+    h: null
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
+        this.mimetype = "";
+    }
+}
+    });
+
+    Transpose.define("Village.RoomFilter", {
+        $literal: true,
+        fields: {
+    types: null,
+    lazy_load_members: false
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
+    }
+}
+    });
+
     Transpose.define("Village.Entry", {
         statics: {
     fields: {
@@ -69116,6 +68134,263 @@ Transpose.assembly("Village", function ($asm, globals) {
     }
 }
     }; });
+
+    Transpose.define("Village.RoomWatch", {
+        statics: {
+    fields: {
+        History: "30",
+        News: "50",
+        AgainMs: 15000,
+        Log: 200,
+        s_filter: null
+    },
+    ctors: {
+        init: function () {
+            Village.RoomWatch.s_filter = encodeURIComponent(JSON.stringify((() => { var $o = {}; $o.types = ["m.room.message"]; $o.lazy_load_members = true; return $o; })()));
+        }
+    },
+    methods: {
+        ListOf: function (events) {
+            return (Array.isArray(events) ? events : []);
+        },
+        Written: function (text) {
+            return ((typeof (text) === "string") ? text : "").trim().slice(0, Village.Rooms.SentLength);
+        }
+    }
+},
+        fields: {
+    _session: null,
+    _roomId: null,
+    _room: null,
+    _on: null,
+    _names: null,
+    _shown: null,
+    _from: null,
+    _timer: null,
+    _stopped: false,
+    _reading: false,
+    _poked: false,
+    _state: null
+},
+        ctors: {
+    ctor: function (session, roomId, options) {
+        if (options === undefined) { options = null; }
+        this.$initialize();
+        this._names = new Map();
+        this._shown = [];
+        this._state = "loading";
+        this._session = session;
+        this._roomId = roomId;
+        this._room = "v3/rooms/" + (encodeURIComponent(roomId) ?? "");
+        this._on = (options ?? (new Village.RoomWatchOptions()));
+        for (var i = 0; this._on.Known != null && i < this._on.Known.length; i = (((i) + 1) | 0)) {
+            this._names.set(this._on.Known[i][0], this._on.Known[i][1]);
+        }
+        Transpose.toPromise(this.Start());
+    }
+},
+        props: {
+    State: {
+        get: function () {
+            return this._state;
+        }
+    }
+},
+        methods: {
+    Tell: function (next) {
+        if (this._stopped || next === this._state) {
+            return;
+        }
+        this._state = next;
+        (($nc0) => $nc0 == null ? null : $nc0(this._state))(this._on.State);
+    },
+    Learn: function (events) {
+        let list = Village.RoomWatch.ListOf(events);
+        for (var i = 0; i < list.length; i = (((i) + 1) | 0)) {
+            let whose = Village.Rooms.Of(list[i], "state_key");
+            let said = Village.Rooms.Of(list[i], "content");
+            if ((Village.Rooms.Of(list[i], "type") === "m.room.member") && (typeof (whose) === "string") && ((x) => typeof x === "object" && x !== null && !Array.isArray(x))(said)) {
+                let who = whose;
+                this._names.set(who, Village.Account.ShownName(Village.Rooms.Of(said, "displayname"), who));
+            }
+        }
+    },
+    Show: function (events, fresh) {
+        let list = [];
+        for (var i = 0; i < events.length; i = (((i) + 1) | 0)) {
+            let said = Village.Rooms.Line(events[i]);
+            if (said == null || this._shown.includes(said.Id)) {
+                continue;
+            }
+            this._shown.push(said.Id);
+            if (this._shown.length > Village.RoomWatch.Log) {
+                this._shown.splice(0, 1);
+            }
+            said.Name = ((this._names.get(said.Sender)) ?? (Village.Account.ShownName(null, said.Sender)));
+            said.Mine = said.Sender === this._session.UserId;
+            list.push(said);
+        }
+        if (list.length > 0) {
+            (($nc1) => $nc1 == null ? null : $nc1(list, fresh))(this._on.Lines);
+        }
+    },
+    Later: function (wait) {
+        clearTimeout(this._timer);
+        if (!this._stopped) {
+            this._timer = setTimeout(Transpose.fn.cacheBindMember(this, "Turn"), wait);
+        }
+    },
+    Turn: function () {
+        Transpose.toPromise(this.Read());
+    },
+    LastPage: function () {
+        return (this._room ?? "") + "/messages?dir=b&limit=" + Village.RoomWatch.History + "&filter=" + (Village.RoomWatch.s_filter ?? "");
+    },
+    Start: function () {
+        return TransposeR.fromPromise((async () => {
+            let answer = (await Transpose.toPromise(Village.Account.Call(this._session, this.LastPage())));
+            if (this._stopped) {
+                return;
+            }
+            if (answer.Status === 403) {
+                this.Tell("outside");
+                return;
+            }
+            if (answer.Status === 0 || answer.Status === 429 || answer.Status >= 500) {
+                this.Tell("unreachable");
+                this.Later(Village.RoomWatch.AgainMs);
+                return;
+            }
+            let body = answer.Body;
+            if (answer.Status !== 200 || body == null) {
+                this.Tell("closed");
+                return;
+            }
+            this.Learn(body.state);
+            this._from = ((typeof (body.start) === "string") ? body.start : null);
+            this.Show(Village.RoomWatch.ListOf(body.chunk).slice().reverse(), false);
+            this.Tell("open");
+            this.Later(this._on.Every);
+            Transpose.toPromise(this.AskTitle());
+        })());
+    },
+    AskTitle: function () {
+        return TransposeR.fromPromise((async () => {
+            let answer = (await Transpose.toPromise(Village.Account.Call(this._session, (this._room ?? "") + "/state/m.room.name")));
+            let name = Village.Account.OneLine((($nc2) => $nc2 == null ? null : $nc2.name)(answer.Body), 60);
+            if (!this._stopped && answer.Status === 200 && name !== "") {
+                (($nc3) => $nc3 == null ? null : $nc3(name))(this._on.Title);
+            }
+        })());
+    },
+    IsVisible: function () {
+        return this._on.Visible == null || this._on.Visible();
+    },
+    IsAwake: function () {
+        return this._on.Awake != null && this._on.Awake();
+    },
+    Read: function () {
+        return TransposeR.fromPromise((async () => {
+            if (this._stopped) {
+                return;
+            }
+            if (this._state !== "open") {
+                (await Transpose.toPromise(this.Start()));
+                return;
+            }
+            if (!this.IsVisible() && !this.IsAwake() && !this._poked) {
+                this.Later(this._on.Every);
+                return;
+            }
+            if (this._reading) {
+                this._poked = true;
+                return;
+            }
+            this._reading = true;
+            this._poked = false;
+            let answer = (await Transpose.toPromise(Village.Account.Call(this._session, (System.String.isNullOrEmpty(this._from) ? this.LastPage() : (this._room ?? "") + "/messages?dir=f&from=" + (encodeURIComponent(this._from) ?? "") + "&limit=" + Village.RoomWatch.News + "&filter=" + (Village.RoomWatch.s_filter ?? "")))));
+            this._reading = false;
+            if (this._stopped) {
+                return;
+            }
+            let body = answer.Body;
+            if (answer.Status === 200 && body != null) {
+                this.Learn(body.state);
+                let events = Village.RoomWatch.ListOf(body.chunk);
+                this.Show((System.String.isNullOrEmpty(this._from) ? events.slice().reverse() : events), true);
+                if (!System.String.isNullOrEmpty(this._from) && (typeof (body.end) === "string")) {
+                    this._from = body.end;
+                }
+            }
+            else if (answer.Status === 403) {
+                this.Tell("outside");
+                return;
+            }
+            if (this._poked) {
+                (await Transpose.toPromise(this.Read()));
+                return;
+            }
+            this.Later((answer.Status !== 200 ? Village.RoomWatch.AgainMs : (this.IsVisible() || !this.IsAwake() ? this._on.Every : this._on.Away)));
+        })());
+    },
+    Put: function (content) {
+        return TransposeR.fromPromise((async () => {
+            if (this._state !== "open") {
+                return new Village.RoomSent(false, null, this._state);
+            }
+            let once = "village." + ((Date.now()).toString(36) ?? "") + "." + ((Math.random()).toString(36).slice(2, 10) ?? "");
+            let answer = (await Transpose.toPromise(Village.Account.Call(this._session, (this._room ?? "") + "/send/m.room.message/" + (once ?? ""), "PUT", content)));
+            let id = (($nc4) => $nc4 == null ? null : $nc4.event_id)(answer.Body);
+            if (answer.Status === 200 && (typeof (id) === "string")) {
+                this.Show([(() => { var $o = {}; $o.type = "m.room.message"; $o.event_id = id; $o.sender = this._session.UserId; $o.origin_server_ts = Date.now(); $o.content = content; return $o; })()], true);
+                return new Village.RoomSent(true, id, null);
+            }
+            return new Village.RoomSent(false, null, (answer.Status === 403 ? "forbidden" : (answer.Status === 429 ? "slow" : (answer.Status === 0 ? "unreachable" : "refused"))));
+        })());
+    },
+    Send: function (text) {
+        return TransposeR.fromPromise((async () => {
+            let words = Village.RoomWatch.Written(text);
+            return (words === "" ? new Village.RoomSent(false, null, "empty") : (await Transpose.toPromise(this.Put((() => { var $o = {}; $o.msgtype = "m.text"; $o.body = words; return $o; })()))));
+        })());
+    },
+    SendPicture: function (picture, text) {
+        return TransposeR.fromPromise((async () => {
+            let info = (() => { var $o = {}; $o.mimetype = picture.Type; $o.size = picture.Size; return $o; })();
+            if ((!!(picture.Width)) && (!!(picture.Height))) {
+                info.w = picture.Width;
+                info.h = picture.Height;
+            }
+            let words = Village.RoomWatch.Written(text);
+            return (await Transpose.toPromise(this.Put((() => { var $o = {}; $o.msgtype = "m.image"; $o.body = (words === "" ? picture.Name : words); $o.filename = picture.Name; $o.url = picture.Mxc; $o.info = info; return $o; })())));
+        })());
+    },
+    Join: function () {
+        return TransposeR.fromPromise((async () => {
+            let answer = (await Transpose.toPromise(Village.Account.Call(this._session, "v3/join/" + (encodeURIComponent(this._roomId) ?? ""), "POST", ({}))));
+            if (this._stopped || answer.Status !== 200) {
+                return false;
+            }
+            this._state = "loading";
+            (($nc5) => $nc5 == null ? null : $nc5(this._state))(this._on.State);
+            (await Transpose.toPromise(this.Start()));
+            return this._state === "open";
+        })());
+    },
+    Poke: function () {
+        if (this._stopped || this._state !== "open") {
+            return;
+        }
+        this._poked = true;
+        clearTimeout(this._timer);
+        this.Turn();
+    },
+    Stop: function () {
+        this._stopped = true;
+        clearTimeout(this._timer);
+    }
+}
+    });
 
     Transpose.define("Village.Session", {
         fields: {
@@ -69269,6 +68544,100 @@ Transpose.assembly("Village", function ($asm, globals) {
         this.$initialize();
         this.type = "";
         this.user = "";
+    }
+}
+    });
+
+    Transpose.define("Village.Rooms", {
+        statics: {
+    fields: {
+        LineLength: 400,
+        BubbleLength: 120,
+        SentLength: 2000,
+        s_files: null
+    },
+    ctors: {
+        init: function () {
+            Village.Rooms.s_files = new Village.Phrases(["m.image", "picture", "m.video", "video", "m.audio", "sound", "m.file", "file"]);
+        }
+    },
+    methods: {
+        Of: function (item, key) {
+            return (((x) => typeof x === "object" && x !== null && !Array.isArray(x))(item) ? item?.[key] : null);
+        },
+        Unquoted: function (body) {
+            let lines = body.split("\n");
+            let last = Transpose.Int.clip32(lines.length - 1);
+            let from = 0;
+            while (from < last && lines[from].startsWith(">")) {
+                from = (((from) + 1) | 0);
+            }
+            return (from === 0 ? body : lines.slice((from < last && lines[from] === "" ? Transpose.Int.clip32(from + 1) : from)).join("\n"));
+        },
+        Picture: function (content, body) {
+            let kind = Village.Rooms.Of(content, "msgtype");
+            let info = Village.Rooms.Of(content, "info");
+            let url = Village.Rooms.Of(content, "url");
+            let file = Village.Rooms.Of(content, "filename");
+            let film = (kind === "m.video") && (Village.Rooms.Of(info, "fi.mau.gif") === true);
+            if (!(film || (kind === "m.image")) || !(typeof (url) === "string")) {
+                return null;
+            }
+            let moves = film || (Village.Rooms.Of(info, "mimetype") === "image/gif") || (Village.Rooms.Of(info, "is_animated") === true) || (Village.Rooms.Of(info, "org.matrix.msc4230.is_animated") === true);
+            let width = Village.Rooms.Side(Village.Rooms.Of(info, "w"));
+            let height = Village.Rooms.Side(Village.Rooms.Of(info, "h"));
+            let named = (typeof (file) === "string") && !(file === Village.Rooms.Of(content, "body"));
+            return new Village.SentImage(url, (height == null ? null : width), (width == null ? null : height), Village.Account.OneLine((named ? file : body), Village.Rooms.LineLength), (named ? Village.Account.OneLine(body, Village.Rooms.LineLength) : ""), moves, film);
+        },
+        Side: function (value) {
+            let side = (Number.isInteger(value) ? value : 0);
+            return (side > 0 && side <= 100000 ? side : null);
+        },
+        Line: function (said) {
+            let id = Village.Rooms.Of(said, "event_id");
+            let sender = Village.Rooms.Of(said, "sender");
+            let content = Village.Rooms.Of(said, "content");
+            let written = Village.Rooms.Of(content, "body");
+            if (!(Village.Rooms.Of(said, "type") === "m.room.message") || !(typeof (id) === "string") || !(typeof (sender) === "string") || !(typeof (written) === "string")) {
+                return null;
+            }
+            let relation = Village.Rooms.Of(content, "m.relates_to");
+            if ((Village.Rooms.Of(relation, "rel_type") === "m.replace")) {
+                return null;
+            }
+            let body = written;
+            if (((x) => typeof x === "object" && x !== null && !Array.isArray(x))(Village.Rooms.Of(relation, "m.in_reply_to"))) {
+                body = Village.Rooms.Unquoted(body);
+            }
+            let kind = Village.Rooms.Of(content, "msgtype");
+            let file = Village.Rooms.s_files.Of(String(kind));
+            let words;
+            if ((kind === "m.text") || (kind === "m.notice") || (kind === "m.emote")) {
+                words = body;
+            }
+            else if (file !== "") {
+                words = "[" + (file ?? "") + "] " + (body ?? "");
+            }
+            else {
+                return null;
+            }
+            let text = Village.Account.OneLine(words, Village.Rooms.LineLength);
+            if (text === "") {
+                return null;
+            }
+            let at = Number(Village.Rooms.Of(said, "origin_server_ts"));
+            let image = Village.Rooms.Picture(content, body);
+            let linked = (image == null || (image.Words === "" && image.Film) ? words : (image.Words === "" ? "" : body));
+            return new Village.RoomLine(id, sender, text, (Number.isFinite(at) ? at : 0), (kind === "m.emote"), Village.Links.In(Village.Account.OneLine(linked, Infinity)), image);
+        },
+        Bubble: function (text) {
+            return Village.Account.OneLine(text, Village.Rooms.BubbleLength);
+        }
+    }
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
     }
 }
     });
@@ -76602,6 +75971,91 @@ Transpose.assembly("Village", function ($asm, globals) {
 }
     });
 
+    Transpose.define("Village.ChatLine", {
+        statics: {
+    fields: {
+        Over: 2
+    }
+},
+        fields: {
+    _head: null,
+    _rows: null,
+    _room: 0,
+    _isPictured: false,
+    _photo: null,
+    Said: null,
+    Asked: null,
+    IsLost: false
+},
+        ctors: {
+    ctor: function (said) {
+        this.$initialize();
+        this._rows = [];
+        this._room = Transpose.Int.clip32(-1);
+        this.Said = said;
+        this._head = (((said.Emote ? "* " : "")) ?? "") + (said.Name ?? "");
+    }
+},
+        props: {
+    Words: {
+        get: function () {
+            return (this._head ?? "") + " " + (this.Said.Text ?? "");
+        }
+    }
+},
+        methods: {
+    Came: function (photo) {
+        this._photo = photo;
+        this.IsLost = photo == null;
+        this._room = Transpose.Int.clip32(-1);
+    },
+    Forget: function () {
+        this._photo = null;
+        this.Asked = null;
+    },
+    Lay: function (pen, room, pictured) {
+        let image = this.Said.Picture;
+        let shows = pictured && image != null && !this.IsLost;
+        if (room !== this._room || shows !== this._isPictured) {
+            this._room = room;
+            this._isPictured = shows;
+            let words = (shows ? image.Words : this.Said.Text);
+            this._rows = Village.Skin.Wrap(pen, (words === "" ? this._head : (this._head ?? "") + " " + (words ?? "")), room);
+        }
+        return (this._rows.length * Village.Skin.Line) + ((shows ? Village.ChatLine.Over + image.Small.y : 0));
+    },
+    Draw: function (pen, x, y, name, ink) {
+        for (var i = 0; i < this._rows.length; i = (((i) + 1) | 0)) {
+            let row = this._rows[i];
+            let top = y + (i * Village.Skin.Line);
+            if (i > 0) {
+                Village.Skin.Write(pen, row, x, top, ink);
+            }
+            else if (!row.startsWith(this._head)) {
+                Village.Skin.Write(pen, row, x, top, name);
+            }
+            else {
+                Village.Skin.Write(pen, this._head, x, top, name);
+                Village.Skin.Write(pen, row.slice(this._head.length), x + pen.measureText(this._head).width, top, ink);
+            }
+        }
+        if (!this._isPictured) {
+            return;
+        }
+        let size = this.Said.Picture.Small;
+        let under = y + (this._rows.length * Village.Skin.Line) + Village.ChatLine.Over;
+        if (this._photo == null) {
+            pen.fillStyle = Village.Skin.Chosen;
+            pen.fillRect(x, under, size.x, size.y);
+            return;
+        }
+        pen.imageSmoothingEnabled = true;
+        pen.drawImage(this._photo, 0, 0, this._photo.naturalWidth, this._photo.naturalHeight, x, under, size.x, size.y);
+        pen.imageSmoothingEnabled = false;
+    }
+}
+    });
+
     Transpose.define("Village.MeetingState", {
         $literal: true,
         fields: {
@@ -77382,6 +76836,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     Faced: null,
     Me: null,
     Account: null,
+    Session: null,
     State: null,
     People: 0,
     IsManager: false,
@@ -77451,6 +76906,7 @@ Transpose.assembly("Village", function ($asm, globals) {
         })());
     },
     Join: function (session, address, listen) {
+        this.Session = session;
         this.State = Village.LiveStates.Connecting;
         let turn = this._turn = { };
         let on = new Village.LiveHandlers();
@@ -77490,6 +76946,7 @@ Transpose.assembly("Village", function ($asm, globals) {
         this._near.Live = null;
         this._near.Member = null;
         this.Account = null;
+        this.Session = null;
         this.State = null;
         this.IsManager = false;
         if (this.Me != null) {
@@ -78119,7 +77576,10 @@ Transpose.assembly("Village", function ($asm, globals) {
     Body: null,
     Animals: null,
     Place: null,
-    Free: null
+    Chat: null,
+    Writing: null,
+    Free: null,
+    Hush: null
 },
         ctors: {
     ctor: function () {
@@ -79228,6 +78688,339 @@ Transpose.assembly("Village", function ($asm, globals) {
 }
     });
 
+    Transpose.define("Village.ChatRoom", {
+        fields: {
+    Id: null,
+    Name: null,
+    State: null,
+    Watch: null
+},
+        ctors: {
+    ctor: function (id, name) {
+        this.$initialize();
+        this.State = "loading";
+        this.Watch = null;
+        this.Id = id;
+        this.Name = name;
+    }
+}
+    });
+
+    Transpose.define("Village.ChatSent", {
+        fields: {
+    Ok: false,
+    Why: null,
+    Most: null
+},
+        ctors: {
+    ctor: function (ok, why, most) {
+        if (most === undefined) { most = null; }
+        this.$initialize();
+        this.Ok = ok;
+        this.Why = why;
+        this.Most = most;
+    }
+}
+    });
+
+    Transpose.define("Village.CamePicture", {
+        fields: {
+    Image: null,
+    Whole: null
+},
+        ctors: {
+    ctor: function (image, whole) {
+        if (whole === undefined) { whole = null; }
+        this.$initialize();
+        this.Image = image;
+        this.Whole = whole;
+    }
+}
+    });
+
+    Transpose.define("Village.ChatOptions", {
+        fields: {
+    Company: null,
+    Where: null,
+    Place: null,
+    Engine: null,
+    Hush: null,
+    Named: null
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
+        this.Company = null;
+        this.Where = null;
+        this.Place = null;
+        this.Engine = null;
+    }
+}
+    });
+
+    Transpose.define("Village.ChatKeeper", {
+        statics: {
+    fields: {
+        s_alone: null,
+        s_waiting: null,
+        s_closed: null,
+        s_notSent: null
+    },
+    ctors: {
+        init: function () {
+            Village.ChatKeeper.s_alone = new Village.Phrases(["guest", "Sign in to the chat to meet the others here and talk with them.", "refused", "Sign in to the chat again to meet the others here.", "unreachable", "The chat's server did not answer: you walk alone for now."]);
+            Village.ChatKeeper.s_waiting = new Village.Phrases([Village.LiveStates.Connecting, "Looking for the others…", Village.LiveStates.Offline, "Connection lost. Trying again…", Village.LiveStates.Elsewhere, "The village is open in another tab or window.", Village.LiveStates.Refused, "The village could not check who you are."]);
+            Village.ChatKeeper.s_closed = new Village.Phrases(["loading", "…", "closed", "This room cannot be read from here.", "unreachable", "The chat's server does not answer."]);
+            Village.ChatKeeper.s_notSent = new Village.Phrases(["forbidden", "You may not write in this room.", "slow", "Too fast: wait a moment.", "unreachable", "Not sent: the chat's server does not answer.", "refused", "Not sent.", "large", "Not sent: the picture is too large."], "refused");
+        }
+    },
+    methods: {
+        DressGhost: function (id, asked) {
+            return TransposeR.fromPromise((async () => {
+                Village.Ghosts.Dress(id, (await Transpose.toPromise(asked)));
+            })());
+        },
+        Written: function (watch, text) {
+            return TransposeR.fromPromise((async () => {
+                return Village.ChatKeeper.SentOf((await Transpose.toPromise(watch.Send(text))));
+            })());
+        },
+        SentOf: function (sent) {
+            return new Village.ChatSent(sent.Ok, sent.Why);
+        }
+    }
+},
+        fields: {
+    _options: null,
+    _view: null,
+    _company: null,
+    Room: null,
+    Notice: null,
+    Speech: null,
+    IsSaid: false
+},
+        ctors: {
+    ctor: function (options, view) {
+        this.$initialize();
+        this.Notice = "";
+        this._options = options;
+        this._company = options.Company;
+        this._view = view;
+        view.Village$IChatView$Serve(this);
+    }
+},
+        props: {
+    Company: {
+        get: function () {
+            return this._company;
+        }
+    },
+    PlaceName: {
+        get: function () {
+            return this._options.Place();
+        }
+    },
+    State: {
+        get: function () {
+            return (this._company.Member != null ? this._company.State : null);
+        }
+    },
+    IsOpen: {
+        get: function () {
+            return this.State === Village.LiveStates.Live && this.Room != null && this.Room.State === "open";
+        }
+    },
+    IsOutside: {
+        get: function () {
+            return this.State === Village.LiveStates.Live && this.Room != null && this.Room.State === "outside";
+        }
+    },
+    Note: {
+        get: function () {
+            if (this._company.Member == null) {
+                return Village.ChatKeeper.s_alone.Of((($nc0) => $nc0 == null ? null : $nc0.State)(this._company.Account));
+            }
+            if (this._company.State !== Village.LiveStates.Live) {
+                return Village.ChatKeeper.s_waiting.Of(this._company.State);
+            }
+            if (this.Notice !== "") {
+                return this.Notice;
+            }
+            if (this.Room == null) {
+                return "No room is linked to this place.";
+            }
+            return (this.Room.State !== "open" && this.Room.State !== "outside" ? Village.ChatKeeper.s_closed.Of(this.Room.State) : "");
+        }
+    }
+},
+        methods: {
+    Draw: function () {
+        this._view.Village$IChatView$Draw();
+    },
+    Welcome: function (speaks) {
+        this.IsSaid = speaks;
+        if (speaks && this.Speech == null) {
+            this.Speech = new Village.Speech((who, text) => {
+                return (($nc1) => $nc1 == null ? null : $nc1.Speak(who, text))(this._company.Live);
+            }, Transpose.fn.cacheBindMember(this._view, "Village$IChatView$DrawVoice"));
+        }
+        this._view.Village$IChatView$DrawVoice();
+        this.Open();
+    },
+    Open: function () {
+        let entry = ((($nc2) => $nc2 == null ? null : $nc2.Info)(this._company.Live) != null ? this._company.RoomOf(this._options.Where()) : null);
+        let open = (this.Room == null ? null : this.Room.Id);
+        let wanted = (entry == null ? null : ((entry.room) ?? null));
+        if (open === wanted) {
+            this.Draw();
+            return;
+        }
+        (($nc3) => $nc3 == null ? null : $nc3.Watch.Stop())(this.Room);
+        this.Room = null;
+        this.Notice = "";
+        this._view.Village$IChatView$Empty();
+        Village.Ghosts.Clear();
+        if (entry != null && this._company.Member != null && this._company.Session != null) {
+            let mine = new Village.ChatRoom(entry.room, ((entry.name) ?? ""));
+            this.Room = mine;
+            mine.Watch = new Village.RoomWatch(this._company.Session, entry.room, this.WatchOf(mine, this._company.Member));
+        }
+        this.Draw();
+    },
+    WatchOf: function (mine, member) {
+        let options = new Village.RoomWatchOptions();
+        options.Visible = (function () { return (globalThis.document?.visibilityState === "visible"); });
+        options.Awake = () => {
+            return this.Speech != null && this.Speech.on && this.Speech.ready;
+        };
+        options.Known = [[((member.UserId) ?? ""), ((member.Name) ?? "")]];
+        options.Lines = (list, fresh) => {
+            if (this.Room === mine) {
+                this.TakeLines(mine, list, fresh);
+            }
+        };
+        options.State = (name) => {
+            if (this.Room !== mine) {
+                return;
+            }
+            mine.State = name;
+            this.Draw();
+        };
+        options.Title = (name) => {
+            if (this.Room !== mine) {
+                return;
+            }
+            mine.Name = name;
+            this.Draw();
+            (($nc4) => $nc4 == null ? null : $nc4())(this._options.Named);
+        };
+        return options;
+    },
+    Poke: function () {
+        (($nc5) => $nc5 == null ? null : $nc5.Watch.Poke())(this.Room);
+    },
+    TakeLines: function (mine, list, fresh) {
+        let last = (fresh ? list.slice(Transpose.Int.clip32(-Village.Speech.Together)) : []);
+        for (var i = 0; i < list.length; i = (((i) + 1) | 0)) {
+            let said = list[i];
+            this._view.Village$IChatView$Add(said, fresh);
+            if (!fresh) {
+                continue;
+            }
+            let here = said.Mine || (this._company.Live != null && this._company.Live.Has(said.Sender));
+            if (!here && !last.includes(said)) {
+                continue;
+            }
+            if (!here) {
+                Village.Ghosts.Haunt(said.Sender, said.Name, this._options.Where());
+                if (this._company.Live != null) {
+                    Transpose.toPromise(Village.ChatKeeper.DressGhost(said.Sender, this._company.Live.Face(said.Sender)));
+                }
+            }
+            if (said.Picture != null) {
+                Transpose.toPromise(this.ShowPicture(said, said.Picture, mine));
+            }
+            else {
+                this.ShowBubble(said);
+            }
+        }
+        for (var i = 0; i < last.length; i = (((i) + 1) | 0)) {
+            this.Voice(last[i].Sender, last[i].Text);
+        }
+        this.Draw();
+    },
+    ShowBubble: function (said) {
+        (($nc6) => $nc6 == null ? null : $nc6.pushBubble(said.Sender, Village.Rooms.Bubble(said.Text), said.Id))(this._options.Engine());
+    },
+    ShowPicture: function (said, picture, from) {
+        return TransposeR.fromPromise((async () => {
+            let came = (await Transpose.toPromise(this._view.Village$IChatView$PictureOf(said)));
+            if (came != null) {
+                this.KeepPicture(said, picture, from, came.Image);
+            }
+            if (this.Room !== from) {
+                return;
+            }
+            this.ShowBubble(said);
+            if (came != null && came.Whole != null) {
+                this.KeepPicture(said, picture, from, (await Transpose.toPromise(came.Whole())));
+            }
+        })());
+    },
+    KeepPicture: function (said, picture, from, image) {
+        if (image != null && this.Room === from) {
+            Village.Bubbles.KeepPicture(said.Id, said.Sender, image, Village.Rooms.Bubble(picture.Words));
+        }
+    },
+    Voice: function (who, text) {
+        if (this.IsSaid && !(this._options.Hush != null && this._options.Hush())) {
+            (($nc7) => $nc7 == null ? null : $nc7.say(who, text))(this.Speech);
+        }
+    },
+    Say: function (text) {
+        return this.Send((watch) => {
+            return Village.ChatKeeper.Written(watch, text);
+        });
+    },
+    Send: function (how) {
+        return TransposeR.fromPromise((async () => {
+            let target = this.Room;
+            if (target == null) {
+                return false;
+            }
+            this.Notice = "";
+            let sent = (await Transpose.toPromise(how(target.Watch)));
+            if (sent.Ok) {
+                (($nc8) => $nc8 == null ? null : $nc8.Said())(this._company.Live);
+            }
+            else if (this.Room === target) {
+                if (sent.Why !== "stopped") {
+                    this.Notice = Village.ChatKeeper.s_notSent.Of(sent.Why);
+                }
+                if ((!!(sent.Most))) {
+                    this.Notice = "Not sent: the chat takes pictures of " + (("" + (Math.floor(sent.Most / (1 << 20)))) ?? "") + " MB at most.";
+                }
+            }
+            this.Draw();
+            return sent.Ok || this.Room !== target;
+        })());
+    },
+    Join: function () {
+        return TransposeR.fromPromise((async () => {
+            let target = this.Room;
+            if (target == null) {
+                return;
+            }
+            let joined = (await Transpose.toPromise(target.Watch.Join()));
+            if (!joined && this.Room === target) {
+                this.Notice = "The room did not let you in.";
+            }
+            this.Draw();
+        })());
+    }
+}
+    });
+
     Transpose.define("Village.Aim", {
         statics: {
     fields: {
@@ -79590,6 +79383,618 @@ Transpose.assembly("Village", function ($asm, globals) {
         this._open.hidden = !this._builder.IsOffered;
         this._open.setAttribute("aria-expanded", String(this._builder.IsOpen));
         this._canvas.parentElement.toggleAttribute("data-building", this._builder.IsOpen);
+    }
+}
+    });
+
+    Transpose.define("Village.Chat", {
+        inherits: function () { return [Village.IChatView]; },
+        alias: ["Serve", "Village$IChatView$Serve", "Draw", "Village$IChatView$Draw", "DrawVoice", "Village$IChatView$DrawVoice", "Add", "Village$IChatView$Add", "Empty", "Village$IChatView$Empty", "PictureOf", "Village$IChatView$PictureOf"],
+        statics: {
+    fields: {
+        s_touches: null,
+        s_notHeld: null,
+        LogLines: 60
+    },
+    ctors: {
+        init: function () {
+            Village.Chat.s_touches = ["keydown", "pointerup", "click"];
+            Village.Chat.s_notHeld = new Village.Phrases(["kind", "Only pictures can be pasted here: PNG, JPEG, GIF or WebP.", "unread", "That picture cannot be read.", "others", "One picture at a time: this is the first.", "busy", "A picture is still being sent."]);
+        }
+    },
+    methods: {
+        FrameOf: function (picture) {
+            let frame = document.createElement((picture.Film ? "video" : "img"));
+            let name = (picture.Name !== "" ? picture.Name : "Picture");
+            if (picture.Film) {
+                (frame.muted = frame.autoplay = frame.loop = frame.playsInline = true, frame.preload = "auto");
+                frame.setAttribute("aria-label", name);
+            }
+            else {
+                (frame.alt = name);
+            }
+            return frame;
+        },
+        Load: function (frame, address) {
+            (frame.src = address);
+            if ((!!frame.decode)) {
+                return frame.decode().then(() => true, () => false);
+            }
+            let done = new System.Threading.Tasks.TaskCompletionSource();
+            frame.addEventListener("loadeddata", () => {
+    done.trySetResult(true);
+}, { once: true });
+            frame.addEventListener("error", () => {
+    done.trySetResult(false);
+}, { once: true });
+            return done.task;
+        },
+        WordsOf: function (text, links) {
+            let words = document.createElement("span");
+            let pieces = Village.Links.Pieces(text, links);
+            for (var i = 0; i < pieces.length; i = (((i) + 1) | 0)) {
+                let href = pieces[i].href;
+                if (href == null || href === "") {
+                    words.append(pieces[i].text);
+                    continue;
+                }
+                let link = document.createElement("a");
+                link.textContent = pieces[i].text;
+                link.href = link.title = href;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                words.append(link);
+            }
+            return words;
+        }
+    }
+},
+        fields: {
+    _pictures: null,
+    _waiting: null,
+    _sent: null,
+    _seen: null,
+    _playFilms: null,
+    _large: null,
+    _largeImage: null,
+    _largeName: null,
+    _largeNote: null,
+    _opened: null,
+    _placedAt: null,
+    _placedCount: 0,
+    _heldBox: null,
+    _heldName: null,
+    _heldNote: null,
+    _heldDrop: null,
+    _heldImage: null,
+    _held: null,
+    _stay: null,
+    _panel: null,
+    _chatNote: null,
+    _chatLog: null,
+    _chatForm: null,
+    _speechButton: null,
+    _stayButton: null,
+    _chatRoom: null,
+    _chatJoin: null,
+    _chatInput: null,
+    _view: null,
+    _session: null,
+    _canvas: null,
+    _finger: false,
+    _builds: null,
+    _chat: null,
+    _playing: null
+},
+        ctors: {
+    ctor: function (view, session, canvas, finger, builds) {
+        this.$initialize();
+        this._pictures = new Map();
+        this._waiting = new WeakMap();
+        this._sent = new WeakMap();
+        this._seen = null;
+        this._playFilms = null;
+        this._large = document.getElementById("village-picture");
+        this._largeImage = document.getElementById("village-picture-image");
+        this._largeName = document.getElementById("village-picture-name");
+        this._largeNote = document.getElementById("village-picture-note");
+        this._heldBox = document.getElementById("village-chat-held");
+        this._heldName = document.getElementById("village-chat-held-name");
+        this._heldNote = document.getElementById("village-chat-held-note");
+        this._heldDrop = document.getElementById("village-chat-held-drop");
+        this._heldImage = document.getElementById("village-chat-held-image");
+        this._panel = document.getElementById("village-chat");
+        this._chatNote = document.getElementById("village-chat-note");
+        this._chatLog = document.getElementById("village-chat-log");
+        this._chatForm = document.getElementById("village-chat-form");
+        this._speechButton = document.getElementById("village-speech");
+        this._stayButton = document.getElementById("village-stay");
+        this._chatRoom = document.getElementById("village-chat-room");
+        this._chatJoin = document.getElementById("village-chat-join");
+        this._chatInput = document.getElementById("village-chat-input");
+        this._chat = null;
+        this._view = view;
+        this._session = session;
+        this._canvas = canvas;
+        this._finger = finger;
+        this._builds = builds;
+    }
+},
+        props: {
+    Stay: {
+        get: function () {
+            return this._stay;
+        }
+    },
+    HasLargePicture: {
+        get: function () {
+            return this._large.open;
+        }
+    }
+},
+        methods: {
+    PlayFilms: function (e) {
+        if ((navigator.userActivation?.hasBeenActive === false)) {
+            return;
+        }
+        for (var i = 0; i < Village.Chat.s_touches.length; i = (((i) + 1) | 0)) {
+            removeEventListener(Village.Chat.s_touches[i], this._playFilms, true);
+        }
+        let films = Array.from(document.querySelectorAll(".village-chat-picture video, .village-moving video"));
+        for (var i = 0; i < films.length; i = (((i) + 1) | 0)) {
+            let film = films[i];
+            (film.paused && film.play().catch(() => {}));
+        }
+    },
+    AddPicture: function (item, said, picture) {
+        let line = new Village.Chat.LinePicture(this, item, said, picture);
+        this._waiting.set(item, Transpose.fn.cacheBindMember(line, "Asked"));
+        this._sent.set(said, line);
+        this._seen.observe(item);
+    },
+    PictureOf: function (said) {
+        return this._sent.get(said).Came();
+    },
+    Behind: function (picture, address) {
+        return TransposeR.fromPromise((async () => {
+            let frame = Village.Chat.FrameOf(picture);
+            (frame.decoding = "sync");
+            if (address == null || !(await Transpose.toPromise(Village.Chat.Load(frame, address)))) {
+                return null;
+            }
+            let moving = new Village.Chat.MovingPicture(this, frame);
+            return (() => { var $o = {}; $o.naturalWidth = (frame.naturalWidth || frame.videoWidth); $o.naturalHeight = (frame.naturalHeight || frame.videoHeight); $o.place = Transpose.fn.cacheBindMember(moving, "Place"); return $o; })();
+        })());
+    },
+    OpenPicture: function (picture, small, whole) {
+        return TransposeR.fromPromise((async () => {
+            if (this._opened != null) {
+                return;
+            }
+            let film = picture.Film;
+            let mine = new Village.Chat.OpenedPicture((film ? Village.Chat.FrameOf(picture) : null));
+            this._opened = mine;
+            let image = ((mine.Film) ?? this._largeImage);
+            this._largeImage.hidden = film;
+            if (film) {
+                this._largeImage.after(image);
+            }
+            else {
+                (image.alt = (picture.Name !== "" ? picture.Name : "Picture"));
+            }
+            this._largeName.textContent = picture.Name;
+            this._largeNote.textContent = (whole ? "" : "Loading…");
+            if ((!!(picture.Width))) {
+                let width = picture.Width;
+                let height = picture.Height;
+                let scale = Math.min(1, Math.min(innerWidth * 0.94 / width, innerHeight * 0.82 / height));
+                (image.width = Math.max(1, Math.round(width * scale)));
+                (image.height = Math.max(1, Math.round(height * scale)));
+            }
+            if (small != null) {
+                (image.src = small);
+            }
+            this._large.showModal();
+            if (whole) {
+                return;
+            }
+            let address = (await Transpose.toPromise(Village.Account.SentPicture(this._session, picture.Mxc, true, false, film)));
+            if (this._opened !== mine) {
+                if (address != null) {
+                    URL.revokeObjectURL(address);
+                }
+                return;
+            }
+            this._largeNote.textContent = (address != null ? "" : "The whole picture did not come.");
+            if (address != null) {
+                mine.Address = address;
+                (image.src = address);
+            }
+        })());
+    },
+    ClosedPicture: function () {
+        if (this._opened != null && this._opened.Address != null) {
+            URL.revokeObjectURL(this._opened.Address);
+        }
+        if (this._opened != null && this._opened.Film != null) {
+            this._opened.Film.remove();
+        }
+        this._largeImage.hidden = false;
+        this._opened = null;
+        this._largeImage.removeAttribute("src");
+        this._largeImage.removeAttribute("width");
+        this._largeImage.removeAttribute("height");
+    },
+    ListenPictures: function () {
+        this._seen = new IntersectionObserver((entries) => { for (const { target, isIntersecting } of entries) if (isIntersecting) ((line) => {
+    let ask = this._waiting.get(line);
+    if (ask != null) {
+        Transpose.toPromise(ask());
+    }
+})(target); });
+        this._playFilms = Transpose.fn.cacheBindMember(this, "PlayFilms");
+        for (var i = 0; i < Village.Chat.s_touches.length; i = (((i) + 1) | 0)) {
+            globalThis.addEventListener(Village.Chat.s_touches[i], this._playFilms, true);
+        }
+        this._large.addEventListener("close", (_) => {
+    this.ClosedPicture();
+});
+        this._large.addEventListener("click", (_) => {
+    this._large.close();
+});
+        this._large.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+});
+        this._chatLog.addEventListener("mousedown", (e) => {
+    if (e.button === 0) {
+        e.preventDefault();
+    }
+});
+    },
+    DrawHeld: function () {
+        let sending = this._held != null && this._held.Sending != null;
+        this._heldBox.hidden = this._held == null || this._chatForm.hidden;
+        this._heldBox.toggleAttribute("data-sending", sending);
+        this._heldNote.textContent = (sending ? "Sending…" : (this._finger ? "Ready to send" : "Enter to send it"));
+    },
+    LetGo: function () {
+        if (this._held != null) {
+            URL.revokeObjectURL(this._held.Address);
+        }
+        this._held = null;
+        this._heldImage.removeAttribute("src");
+        this._heldName.textContent = this._heldImage.alt = "";
+    },
+    Hold: function (file, name, others) {
+        return TransposeR.fromPromise((async () => {
+            this.LetGo();
+            let mine = new Village.HeldPicture(file, name, URL.createObjectURL(file));
+            this._held = mine;
+            this._chat.Notice = (others ? Village.Chat.s_notHeld.Of("others") : "");
+            this._heldName.textContent = this._heldName.title = this._heldImage.alt = name;
+            this._heldImage.src = mine.Address;
+            this.Draw();
+            let image = this._heldImage;
+            let size = image.decode().then(() => [image.naturalWidth, image.naturalHeight], () => null);
+            mine.Size = size;
+            if ((await Transpose.toPromise(size)) != null || this._held !== mine) {
+                return;
+            }
+            this.LetGo();
+            this._chat.Notice = Village.Chat.s_notHeld.Of("unread");
+            this.Draw();
+        })());
+    },
+    SendHeld: function (mine, watch, words) {
+        return TransposeR.fromPromise((async () => {
+            let sending = new AbortController();
+            mine.Sending = sending;
+            this.Draw();
+            let size = (mine.Size == null ? null : (await Transpose.toPromise(mine.Size)));
+            let given = (mine.Mxc != null ? new Village.Uploaded(mine.Mxc) : (size != null && this._session != null ? (await Transpose.toPromise(Village.Account.Upload(this._session, mine.File, mine.Name, sending.signal))) : new Village.Uploaded(null, "stopped")));
+            let sent = new Village.ChatSent(false, (sending.signal.aborted ? "stopped" : given.Why), given.Most);
+            if (!sending.signal.aborted && given.Mxc != null && size != null) {
+                mine.Mxc = given.Mxc;
+                sent = Village.ChatKeeper.SentOf((await Transpose.toPromise(watch.SendPicture(new Village.HandedPicture(given.Mxc, mine.File.type, mine.File.size, size[0], size[1], mine.Name), words))));
+            }
+            mine.Sending = null;
+            if (this._held === mine && (sent.Ok || sent.Why === "stopped")) {
+                this.LetGo();
+            }
+            return sent;
+        })());
+    },
+    TakePaste: function (e) {
+        let target = e.target;
+        let box = (target instanceof Element ? target.closest("input, textarea, select, [contenteditable]") : null);
+        if (this._chatForm.hidden || this._large.open || ((box != null ? box !== this._chatInput : this._builds()))) {
+            return;
+        }
+        let found = Village.Clipboard.Pasted(e.clipboardData);
+        if (found == null) {
+            return;
+        }
+        e.preventDefault();
+        this._chatInput.focus({ preventScroll: true });
+        if (found.File != null && (this._held == null || this._held.Sending == null)) {
+            Transpose.toPromise(this.Hold(found.File, ((found.Name) ?? ""), found.Others));
+            return;
+        }
+        this._chat.Notice = Village.Chat.s_notHeld.Of((found.File != null ? "busy" : found.Why));
+        this.Draw();
+    },
+    ListenHeld: function () {
+        globalThis.addEventListener("paste", Transpose.fn.cacheBindMember(this, "TakePaste"));
+        this._heldDrop.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+});
+        this._heldDrop.addEventListener("click", (_) => {
+    if (this._held != null && this._held.Sending != null) {
+        this._held.Sending.abort();
+    }
+    else {
+        this.LetGo();
+    }
+    this._chat.Notice = "";
+    this._chatInput.focus({ preventScroll: true });
+    this.Draw();
+});
+    },
+    DrawVoice: function () {
+        let speech = this._chat.Speech;
+        let said = this._view.speech;
+        said.offered = this._chat.IsSaid;
+        said.on = speech != null && speech.on;
+        said.ready = speech != null && speech.ready;
+        said.saying = speech != null && speech.saying;
+        this._speechButton.setAttribute("aria-pressed", String(said.on));
+        this._speechButton.title = (said.on ? "What is written here is read aloud. Click to stop." : "Have what is written here read aloud.");
+    },
+    ListenAloud: function () {
+        this._speechButton.addEventListener("click", (_) => {
+    (($nc0) => $nc0 == null ? null : $nc0.turn(!this._chat.Speech.on))(this._chat.Speech);
+});
+        if (this._finger) {
+            let options = new Village.StayOptions();
+            options.About = () => {
+                return (() => { var $o = {}; $o.title = "Cosmos village"; $o.artist = this._chat.PlaceName; $o.artwork = [(() => { var $o = {}; $o.src = "/branding/village-512.png"; $o.sizes = "512x512"; $o.type = "image/png"; return $o; })()]; return $o; })();
+            };
+            options.Change = Transpose.fn.cacheBindMember(this, "DrawStay");
+            options.Out = () => {
+                (($nc1) => $nc1 == null ? null : $nc1.Rest())(this._chat.Company.Live);
+            };
+            options.Back = () => {
+                (($nc2) => $nc2 == null ? null : $nc2.Wake())(this._chat.Company.Live);
+            };
+            this._stay = new Village.Stay(options);
+        }
+        this._stayButton.addEventListener("click", (_) => {
+    (($nc3) => $nc3 == null ? null : $nc3.turn(!this._stay.on))(this._stay);
+});
+        this.DrawStay();
+        document.addEventListener("visibilitychange", () => {
+    if ((document.visibilityState === "visible")) {
+        this._chat.Poke();
+    }
+});
+    },
+    DrawStay: function () {
+        let on = this._stay != null && this._stay.on;
+        this._stayButton.setAttribute("aria-pressed", String(on));
+        this._stayButton.title = (on ? "You stay in the village, and hear it, while you use another app. Touch to stop." : "Stay in the village, and hear it, while you use another app.");
+        this._view.stay = (this._stay == null ? null : ({ on: this._stay.on, awake: this._stay.awake }));
+    },
+    Serve: function (chat) {
+        this._chat = chat;
+        this.ListenHeld();
+        this.ListenPictures();
+        this.ListenChat();
+        this.ListenAloud();
+    },
+    GiveKeysBack: function () {
+        this._canvas.focus({ preventScroll: true });
+    },
+    Draw: function () {
+        let room = this._chat.Room;
+        let live = this._chat.State === Village.LiveStates.Live;
+        let open = this._chat.IsOpen;
+        let name = (room == null ? "" : room.Name);
+        (this._panel.dataset["state"] = (this._chat.State == null ? "alone" : (open ? "open" : (live ? "live" : "waiting"))));
+        this._chatRoom.textContent = (live ? name : "");
+        this._chatRoom.hidden = !(!!(this._chatRoom.textContent));
+        if (room != null) {
+            this._chatRoom.href = Village.Account.Chat + "r/" + (encodeURIComponent(room.Id) ?? "");
+        }
+        this._chatRoom.title = (name !== "" ? "Open " + (name ?? "") + " in the chat" : "");
+        let note = this._chat.Note;
+        this._chatNote.textContent = note;
+        this._chatNote.hidden = note === "";
+        if (this._chat.State === Village.LiveStates.Elsewhere) {
+            let back = document.createElement("a");
+            back.textContent = "Use it here";
+            back.href = location.href;
+            this._chatNote.append(" ", back);
+        }
+        this._speechButton.hidden = !(this._chat.IsSaid && open);
+        this._stayButton.hidden = !(this._stay != null && open);
+        this._chatJoin.hidden = !this._chat.IsOutside;
+        this._chatJoin.textContent = "Join " + (((name !== "" ? name : "this room")) ?? "") + " to talk here";
+        this._chatLog.hidden = !open && this._playing == null;
+        this._chatForm.hidden = !open;
+        this.DrawHeld();
+        this.DrawPrompt();
+        this._view.room = (room == null ? null : ({ id: room.Id, name: name, state: room.State, lines: this._chatLog.childElementCount }));
+    },
+    DrawPrompt: function () {
+        let name = (this._chat.Room == null ? "" : this._chat.Room.Name);
+        let writing = document.activeElement === this._chatInput;
+        let what = (this._held != null && this._held.Sending == null ? "Say something with it" : (this._finger || writing ? "Say something" : "Enter to talk"));
+        this._chatInput.placeholder = (what ?? "") + (((name !== "" ? " in " + (name ?? "") : "")) ?? "");
+    },
+    DropLine: function (item) {
+        this._seen.unobserve(item);
+        let address = this._pictures.get(item);
+        if (address != null) {
+            URL.revokeObjectURL(address);
+        }
+        this._pictures.delete(item);
+        item.remove();
+    },
+    Add: function (said, fresh) {
+        let item = document.createElement("li");
+        let who = document.createElement("b");
+        who.textContent = said.Name;
+        let image = said.Picture;
+        if (said.Emote) {
+            item.append("* ");
+        }
+        item.append(who);
+        item.append(" ", Village.Chat.WordsOf((image != null ? image.Words : said.Text), said.Links));
+        let video = (image != null ? null : Village.Video.VideoOf(said.Links.map((item) => ((link) => {
+    return link.href;
+})(item))));
+        if (image != null) {
+            this.AddPicture(item, said, image);
+        }
+        if (video != null) {
+            this.AddVideo(item, video);
+        }
+        if (said.Mine) {
+            (item.dataset["mine"] = "");
+        }
+        item.title = said.Sender;
+        this._chatLog.append(item);
+        while (this._chatLog.childElementCount > Village.Chat.LogLines) {
+            this.DropLine(this._chatLog.querySelector(":scope > li:not([data-playing])"));
+        }
+        (this._chatLog.scrollTop = this._chatLog.scrollHeight);
+    },
+    Empty: function () {
+        let lines = Array.from(this._chatLog.children);
+        for (var i = 0; i < lines.length; i = (((i) + 1) | 0)) {
+            if (this._playing == null || lines[i] !== this._playing.Item) {
+                this.DropLine(lines[i]);
+            }
+        }
+        if (this._playing == null) {
+            return;
+        }
+        this._playing.Left = true;
+        let parts = Array.from(this._playing.Item.childNodes);
+        for (var i = 0; i < parts.length; i = (((i) + 1) | 0)) {
+            if (parts[i] !== this._playing.Box) {
+                parts[i].remove();
+            }
+        }
+    },
+    SendLine: function () {
+        return TransposeR.fromPromise((async () => {
+            let text = this._chatInput.value;
+            let picture = (this._held != null && this._held.Sending == null ? this._held : null);
+            if (this._chat.Room == null || !(picture != null || text.trim() !== "")) {
+                return;
+            }
+            this._chatInput.value = "";
+            this._chatInput.focus({ preventScroll: true });
+            let isSent = (await Transpose.toPromise(((picture != null ? this._chat.Send((watch) => {
+                return this.SendHeld(picture, watch, text);
+            }) : this._chat.Say(text)))));
+            if (!isSent && this._chatInput.value === "") {
+                this._chatInput.value = text;
+            }
+        })());
+    },
+    JoinRoom: function () {
+        return TransposeR.fromPromise((async () => {
+            this._chatJoin.disabled = true;
+            (await Transpose.toPromise(this._chat.Join()));
+            this._chatJoin.disabled = false;
+        })());
+    },
+    ListenChat: function () {
+        this._chatForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    Transpose.toPromise(this.SendLine());
+});
+        this._chatInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+        this.GiveKeysBack();
+    }
+});
+        this._chatInput.addEventListener("focus", (_) => {
+    this.DrawPrompt();
+});
+        this._chatInput.addEventListener("blur", (_) => {
+    this.DrawPrompt();
+});
+        document.getElementById("village-chat-send").addEventListener("mousedown", (e) => {
+    e.preventDefault();
+});
+        this._chatJoin.addEventListener("click", (_) => {
+    Transpose.toPromise(this.JoinRoom());
+});
+        globalThis.addEventListener("keydown", (e) => {
+    let press = e;
+    let target = e.target;
+    let busy = (target instanceof Element && target.matches("input, textarea, select, button, a, [contenteditable]"));
+    if (press.key !== "Enter" || busy || this._chatForm.hidden || (press.ctrlKey || press.metaKey || press.altKey)) {
+        return;
+    }
+    e.preventDefault();
+    this._chatInput.focus();
+});
+    },
+    AddVideo: function (item, video) {
+        let card = new Village.Chat.VideoCard(this, item, video);
+        this._waiting.set(item, Transpose.fn.cacheBindMember(card, "Asked"));
+        this._seen.observe(item);
+    },
+    Watch: function (item, card, video, title) {
+        this.StopVideo();
+        let box = document.createElement("div");
+        let bar = document.createElement("p");
+        let name = document.createElement("span");
+        let close = document.createElement("button");
+        let frame = document.createElement("iframe");
+        box.className = "village-video";
+        frame.title = name.textContent = name.title = title;
+        close.type = "button";
+        close.title = "Close the video";
+        close.setAttribute("aria-label", close.title);
+        close.className = "village-bare";
+        close.append(document.querySelector(".village-picture-close i").cloneNode(true));
+        close.addEventListener("click", (_) => {
+    this.StopVideo();
+    if (document.activeElement !== this._chatInput) {
+        this.GiveKeysBack();
+    }
+});
+        (frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture");
+        (frame.referrerPolicy = "strict-origin-when-cross-origin");
+        (frame.sandbox = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation");
+        (frame.src = Village.Video.PlayerOf(video));
+        bar.append(name, close);
+        box.append(bar, frame);
+        card.hidden = true;
+        item.append(box);
+        (item.dataset["playing"] = "");
+        (this._panel.dataset["playing"] = (video.Tall ? "tall" : "wide"));
+        this._playing = new Village.PlayingVideo(item, card, box);
+    },
+    StopVideo: function () {
+        let playing = this._playing;
+        if (playing == null) {
+            return;
+        }
+        this._playing = null;
+        delete this._panel.dataset["playing"];
+        delete playing.Item.dataset["playing"];
+        playing.Box.remove();
+        playing.Card.hidden = false;
+        if (playing.Left) {
+            this.DropLine(playing.Item);
+        }
+        this.Draw();
     }
 }
     });
@@ -80322,7 +80727,7 @@ Transpose.assembly("Village", function ($asm, globals) {
         let high = last.Height;
         let x = left;
         for (var i = 0; i < Transpose.Int.clip32(this.Parts.length - 1); i = (((i) + 1) | 0)) {
-            this.Parts[i].Size(pen, width - last.Width, sizes);
+            this.Parts[i].Size(pen, width - last.Width - Village.Block.Between, sizes);
             this.Parts[i].X = x;
             x += this.Parts[i].Width + Village.Block.Between;
             high = Math.max(high, this.Parts[i].Height);
@@ -80625,6 +81030,11 @@ Transpose.assembly("Village", function ($asm, globals) {
 
     Transpose.define("Village.FieldPart", {
         inherits: function () { return [Village.Part]; },
+        statics: {
+    fields: {
+        Inside: 10
+    }
+},
         fields: {
     Value: null,
     Hint: null,
@@ -80646,6 +81056,10 @@ Transpose.assembly("Village", function ($asm, globals) {
     },
     Draw: function (pen, skin, meet) {
         skin.Frame(pen, "field", this.X, this.Y, this.Width, this.Height);
+        let line = (this.Press == null ? [] : Village.Skin.Wrap(pen, (this.Value !== "" ? this.Value : this.Hint), this.Width - (2 * Village.FieldPart.Inside), 1));
+        if (line.length > 0) {
+            Village.Skin.Write(pen, line[0], this.X + Village.FieldPart.Inside, this.Y + Math.floor((this.Height - Village.Skin.Line) / 2), (this.Value !== "" ? Village.Skin.Ink : Village.Skin.Dim));
+        }
     }
 }
     });
@@ -80723,6 +81137,300 @@ Transpose.assembly("Village", function ($asm, globals) {
         this.$initialize();
         this.targetMapId = "";
         Village.Spot.ctor.call(this);
+    }
+}
+    });
+
+    Transpose.define("Village.SaidPart", {
+        inherits: function () { return [Village.Part]; },
+        statics: {
+    fields: {
+        Theirs: "#8a4b16",
+        Mine: "#3f6b2a"
+    }
+},
+        fields: {
+    _line: null,
+    _seen: null
+},
+        ctors: {
+    ctor: function (line, seen) {
+        this.$initialize();
+        Village.Part.ctor.call(this, "said:" + (line.Said.Id ?? ""), line.Words);
+        this._line = line;
+        this._seen = seen;
+        this.Press = () => {
+        };
+    }
+},
+        methods: {
+    Size: function (pen, room, sizes) {
+        this.Width = room;
+        this.Height = this._line.Lay(pen, room, true);
+    },
+    Draw: function (pen, skin, meet) {
+        this._line.Draw(pen, this.X, this.Y, (this._line.Said.Mine ? Village.SaidPart.Mine : Village.SaidPart.Theirs), Village.Skin.Ink);
+        this._seen(this._line);
+    }
+}
+    });
+
+    Transpose.define("Village.ChatPanel", {
+        inherits: function () { return [Village.Panel, Village.IChatView]; },
+        alias: ["Serve", "Village$IChatView$Serve", "Draw", "Village$IChatView$Draw", "DrawVoice", "Village$IChatView$DrawVoice", "Add", "Village$IChatView$Add", "Empty", "Village$IChatView$Empty", "PictureOf", "Village$IChatView$PictureOf"],
+        statics: {
+    fields: {
+        Kept: 60,
+        KeptPictures: 8,
+        FreshMs: 12000,
+        FadeMs: 600,
+        FreshRows: 5,
+        Ground: "rgba(45, 43, 60, 0.8)",
+        Theirs: "#ffcb6b",
+        Mine: "#b5e48c"
+    },
+    methods: {
+        Developed: function (address) {
+            let done = new System.Threading.Tasks.TaskCompletionSource();
+            let photo = new Image();
+            (photo.onload = () => {
+    done.trySetResult(photo);
+});
+            (photo.onerror = () => {
+    done.trySetResult(null);
+});
+            (photo.src = address);
+            return done.task;
+        }
+    }
+},
+        fields: {
+    _writing: null,
+    _lines: null,
+    _pictured: null,
+    _fresh: null,
+    _until: null,
+    _seen: null,
+    _chat: null,
+    _isOpen$1: false,
+    _draft: null
+},
+        ctors: {
+    ctor: function (stage, skin, writing, tabs) {
+        if (tabs === undefined) { tabs = null; }
+        this.$initialize();
+        this._lines = [];
+        this._pictured = [];
+        this._fresh = [];
+        this._until = new Map();
+        this._draft = "";
+        Village.Panel.ctor.call(this, "chat", stage, skin, tabs);
+        this._writing = writing;
+        this._seen = (line) => {
+            this.PictureIn(line);
+        };
+    }
+},
+        props: {
+    Chat: {
+        get: function () {
+            return this._chat;
+        }
+    },
+    Prompt: {
+        get: function () {
+            return "Say something" + ((((!!((($nc0) => $nc0 == null ? null : $nc0.Name)(this.Chat.Room))) ? " in " + (this.Chat.Room.Name ?? "") : "")) ?? "");
+        }
+    }
+},
+        methods: {
+    Serve: function (chat) {
+        this._chat = chat;
+    },
+    Open: function () {
+        this._isOpen$1 = true;
+        this.ForgetFresh();
+        this.Show();
+    },
+    Close: function () {
+        if (this._isOpen$1) {
+            this._isOpen$1 = false;
+            this.Hide();
+        }
+    },
+    Draw: function () {
+        if (this._isOpen$1) {
+            this.Show();
+        }
+    },
+    DrawVoice: function () {
+        this.Draw();
+    },
+    Add: function (said, fresh) {
+        let line = new Village.ChatLine(said);
+        this._lines.push(line);
+        if (this._lines.length > Village.ChatPanel.Kept) {
+            this.Drop$1(this._lines[0]);
+            this._lines.splice(0, 1);
+        }
+        if (fresh && !this._isOpen$1) {
+            this._fresh.push(line);
+            this._until.set(said.Id, performance.now() + Village.ChatPanel.FreshMs);
+        }
+    },
+    Empty: function () {
+        for (var i = 0; i < this._lines.length; i = (((i) + 1) | 0)) {
+            this.Drop$1(this._lines[i]);
+        }
+        this._lines.splice(0, this._lines.length);
+        this.ForgetFresh();
+    },
+    Drop$1: function (line) {
+        line.Forget();
+        let at = this._pictured.indexOf(line);
+        if (at >= 0) {
+            this._pictured.splice(at, 1);
+        }
+    },
+    ForgetFresh: function () {
+        this._fresh.splice(0, this._fresh.length);
+        this._until.clear();
+    },
+    PictureOf: function (said) {
+        return TransposeR.fromPromise((async () => {
+            let line = ((this._lines.find(((one) => {
+    return one.Said === said;
+}))) ?? null);
+            let photo = (line == null ? null : (await Transpose.toPromise(this.PictureIn(line))));
+            return (photo == null ? null : new Village.CamePicture((() => { var $o = {}; $o.naturalWidth = photo.naturalWidth; $o.naturalHeight = photo.naturalHeight; $o.picture = photo; return $o; })()));
+        })());
+    },
+    PictureIn: function (line) {
+        if (line.Said.Picture == null) {
+            return System.Threading.Tasks.Task.fromResult(null, HTMLImageElement);
+        }
+        return line.Asked ??= this.Bring(line, line.Said.Picture);
+    },
+    Bring: function (line, picture) {
+        return TransposeR.fromPromise((async () => {
+            let address = (picture.Film || this.Chat.Company.Session == null ? null : (await Transpose.toPromise(Village.Account.SentPicture(this.Chat.Company.Session, picture.Mxc))));
+            let photo = (address == null ? null : (await Transpose.toPromise(Village.ChatPanel.Developed(address))));
+            if (address != null) {
+                URL.revokeObjectURL(address);
+            }
+            if (this._lines.includes(line)) {
+                line.Came(photo);
+                if (photo != null) {
+                    this.Keep(line);
+                }
+                this.Draw();
+            }
+            return photo;
+        })());
+    },
+    Keep: function (line) {
+        this._pictured.push(line);
+        if (this._pictured.length <= Village.ChatPanel.KeptPictures) {
+            return;
+        }
+        let at = this._lines.indexOf(line);
+        let farthest = line;
+        let far = 0;
+        for (var i = 0; i < this._pictured.length; i = (((i) + 1) | 0)) {
+            let away = Math.abs(Transpose.Int.clip32(this._lines.indexOf(this._pictured[i]) - at));
+            if (away > far) {
+                farthest = this._pictured[i];
+                far = away;
+            }
+        }
+        this.Drop$1(farthest);
+    },
+    Describe: function (sheet) {
+        sheet.Fills = sheet.IsFromEnd = true;
+        sheet.Start = (this.Chat.IsOutside ? "join" : "say");
+        this.Head(sheet, "Chat", "Close");
+        sheet.Roll();
+        sheet.Add(new Village.FlowBlock(this._lines.map((item) => ((line) => {
+    return new Village.SaidPart(line, this._seen);
+})(item))));
+        sheet.Foot();
+        let note = this.Chat.Note;
+        if (note !== "") {
+            sheet.Add(new Village.FlowBlock([new Village.TextPart("note", note, (this.Chat.Notice !== "" ? Village.Skin.Wrong : Village.Skin.Dim))]));
+        }
+        if (this.Chat.IsOutside) {
+            sheet.Add(new Village.FlowBlock([new Village.ButtonPart("join", "Join " + (((($nc1) => $nc1 == null ? null : $nc1.Name)(this.Chat.Room) || "this room") ?? "") + " to talk here", () => {
+    Transpose.toPromise(this.Chat.Join());
+}, true)]));
+        }
+        if (!this.Chat.IsOpen) {
+            return;
+        }
+        let say = [(() => { var $o = new Village.FieldPart("say", this.Prompt, this._draft, this.Prompt, (words) => {
+    this._draft = words;
+}); $o.Press = Transpose.fn.cacheBindMember(this, "Write$1"); return $o; })()];
+        let speech = (this.Chat.IsSaid ? this.Chat.Speech : null);
+        if (speech == null) {
+            sheet.Add(new Village.FlowBlock(say));
+        }
+        else {
+            sheet.Add(new Village.EndsBlock(say, (() => { var $o = new Village.ButtonPart("aloud", (speech.ready ? "Read aloud" : "No sound"), () => {
+                speech.turn(!speech.on);
+            }); $o.IsOn = speech.ready && speech.on; $o.IsOff = !speech.ready; return $o; })()));
+        }
+    },
+    Write$1: function () {
+        this._writing.Village$IWriting$Ask((() => { var $o = new Village.Writing(); $o.Title = this.Prompt; $o.Words = this._draft; $o.Done = "Send"; $o.Most = Village.Rooms.LineLength; $o.Then = (words, isDone) => {
+            this._draft = words;
+            if (isDone && words.trim() !== "") {
+                Transpose.toPromise(this.Send(words));
+            }
+            this.Draw();
+        }; return $o; })());
+    },
+    Send: function (words) {
+        return TransposeR.fromPromise((async () => {
+            this._draft = "";
+            if (!(await Transpose.toPromise(this.Chat.Say(words))) && this._draft === "") {
+                this._draft = words;
+                this.Draw();
+            }
+        })());
+    },
+    DrawFresh: function (pen, width, height, foot) {
+        let now = performance.now();
+        while (this._fresh.length > 0 && this._until.get(this._fresh[0].Said.Id) <= now) {
+            this._until.delete(this._fresh[0].Said.Id);
+            this._fresh.splice(0, 1);
+        }
+        if (this._fresh.length === 0) {
+            return;
+        }
+        let Edge = 6;
+        let Above = 2;
+        let Between = 3;
+        let room = Math.floor(width * 0.45);
+        let bottom = height - foot;
+        let rows = 0;
+        pen.save();
+        pen.font = Village.Skin.Font;
+        pen.textAlign = "left";
+        pen.textBaseline = "alphabetic";
+        for (var i = Transpose.Int.clip32(this._fresh.length - 1); i >= 0; i = (((i) - 1) | 0)) {
+            let line = this._fresh[i];
+            let high = line.Lay(pen, room - (2 * Edge), false);
+            rows = Transpose.Int.clip32((rows) + (((high / Village.Skin.Line) | 0)));
+            if (rows > Village.ChatPanel.FreshRows && i < Transpose.Int.clip32(this._fresh.length - 1)) {
+                break;
+            }
+            bottom -= high + (2 * Above);
+            pen.globalAlpha = Math.min(1, (this._until.get(line.Said.Id) - now) / Village.ChatPanel.FadeMs);
+            pen.fillStyle = Village.ChatPanel.Ground;
+            pen.fillRect(Edge, bottom, room, high + (2 * Above));
+            line.Draw(pen, 2 * Edge, bottom + Above, (line.Said.Mine ? Village.ChatPanel.Mine : Village.ChatPanel.Theirs), Village.Skin.Light);
+            bottom -= Between;
+        }
+        pen.restore();
     }
 }
     });
@@ -81004,12 +81712,14 @@ Transpose.assembly("Village", function ($asm, globals) {
     _skin: null,
     _bagPanel: null,
     _buildPanel: null,
+    _chatPanel: null,
     Scene: null,
     Maps: null,
     Near: null,
     Company: null,
     Rights: null,
     Place: null,
+    Chat: null,
     Tabs: null,
     Zoomed: null,
     Arrived: null,
@@ -81017,11 +81727,9 @@ Transpose.assembly("Village", function ($asm, globals) {
     Renamed: null,
     Parcelled: null,
     Used: null,
-    Voiced: null,
     Listening: null,
     Welcomed: null,
     Managing: null,
-    RoomsChanged: null,
     Met: null,
     Connected: null,
     Told: null,
@@ -81060,6 +81768,17 @@ Transpose.assembly("Village", function ($asm, globals) {
         this.Place = new Village.PlaceCard(this.Near, this.Company, this.Maps, () => {
             return (($nc0) => $nc0 == null ? null : $nc0.IsOpen)(this.Builder) === true || (($nc1) => $nc1 == null ? null : $nc1.IsOpen)(this.Bag) === true || (($nc2) => $nc2 == null ? null : $nc2.IsOpen)(this.Body) === true;
         }, views.Place);
+        this._chatPanel = (views.Chat == null && views.Writing != null && views.Panels != null ? new Village.ChatPanel(views.Panels, this._skin, views.Writing, this.Tabs) : null);
+        let chat = ((views.Chat) ?? this._chatPanel);
+        if (chat != null) {
+            this.Chat = new Village.ChatKeeper((() => { var $o = new Village.ChatOptions(); $o.Company = this.Company; $o.Where = () => {
+                return this._map;
+            }; $o.Place = () => {
+                return this.NameOf(this._map);
+            }; $o.Engine = () => {
+                return this.Engine;
+            }; $o.Hush = views.Hush; $o.Named = Transpose.fn.cacheBindMember(this.Place, "Draw"); return $o; })(), chat);
+        }
         this._map = scene.startingMapId;
         this._x = (((($nc3) => $nc3 == null ? null : $nc3.x)(this.Company.Me)) ?? 0);
         this._y = (((($nc4) => $nc4 == null ? null : $nc4.y)(this.Company.Me)) ?? 0);
@@ -81115,6 +81834,11 @@ Transpose.assembly("Village", function ($asm, globals) {
                 return this.Builder.IsThere;
             }, Transpose.fn.cacheBindMember(this.Builder, "Open"));
         }
+        if (this._chatPanel != null) {
+            this.Tabs.Add("chat", "Chat", () => {
+                return this.Company.IsLive;
+            }, Transpose.fn.cacheBindMember(this, "OpenChat"));
+        }
         if (this._views.Body != null) {
             this.Body = this.MakeBody(this._views.Body);
         }
@@ -81129,6 +81853,17 @@ Transpose.assembly("Village", function ($asm, globals) {
     DrawPanels: function () {
         (($nc7) => $nc7 == null ? null : $nc7.Draw())(this._bagPanel);
         (($nc8) => $nc8 == null ? null : $nc8.Draw())(this._buildPanel);
+        (($nc9) => $nc9 == null ? null : $nc9.Draw())(this._chatPanel);
+    },
+    OpenChat: function () {
+        (($nc10) => $nc10 == null ? null : $nc10.Close())(this.Builder);
+        (($nc11) => $nc11 == null ? null : $nc11.Close())(this.Handling);
+        (($nc12) => $nc12 == null ? null : $nc12.Close())(this.Bag);
+        (($nc13) => $nc13 == null ? null : $nc13.Close())(this.Body);
+        (($nc14) => $nc14 == null ? null : $nc14.Open())(this._chatPanel);
+    },
+    DrawFresh: function (pen, width, height, foot) {
+        (($nc15) => $nc15 == null ? null : $nc15.DrawFresh(pen, width, height, foot))(this._chatPanel);
     },
     MakeBuilder: function (engine, stage) {
         this._buildPanel = new Village.BuildPanel(stage, this._skin, new Village.BuildArt(this.Scene, Transpose.fn.cacheBindMember(engine, "WhenPicture"), Transpose.fn.cacheBindMember(this, "DrawPanels")), this.Tabs);
@@ -81155,20 +81890,20 @@ Transpose.assembly("Village", function ($asm, globals) {
         }; $o.Kept = Transpose.fn.cacheBindMember(this.Rights, "WhyKept"); $o.Server = () => {
             return (this.IsFurnishing ? this.Company.Live : null);
         }; $o.Deed = (piece) => {
-            return (($nc9) => $nc9 == null ? null : $nc9.At(piece))(this.Bag);
+            return (($nc16) => $nc16 == null ? null : $nc16.At(piece))(this.Bag);
         }; $o.Act = (piece, act) => {
             this.Near.ShowUse(this.Near.Me(), act);
-            (($nc10) => $nc10 == null ? null : $nc10(piece))(this.Used);
+            (($nc17) => $nc17 == null ? null : $nc17(piece))(this.Used);
         }; $o.Change = () => {
-            (($nc11) => $nc11 == null ? null : $nc11())(this.PiecesChanged);
+            (($nc18) => $nc18 == null ? null : $nc18())(this.PiecesChanged);
         }; return $o; })(), view);
     },
     MakeBag: function (stage, hand) {
         this._bagPanel = new Village.BagPanel(stage, this._skin, this.Tabs);
-        return new Village.BagKeeper((() => { var $o = new Village.BagOptions(); $o.Room = (((($nc12) => $nc12 == null ? null : $nc12.room)(this.Scene.items)) ?? 0); $o.Where = () => {
+        return new Village.BagKeeper((() => { var $o = new Village.BagOptions(); $o.Room = (((($nc19) => $nc19 == null ? null : $nc19.room)(this.Scene.items)) ?? 0); $o.Where = () => {
             return this.Here;
         }; $o.Ask = Transpose.fn.cacheBindMember(this, "AskItem"); $o.Walk = Transpose.fn.cacheBindMember(this, "Walk"); $o.Say = Transpose.fn.cacheBindMember(this, "Say"); $o.Free = () => {
-            return (($nc13) => $nc13 == null ? null : $nc13.IsOpen)(this.Builder) !== true && (($nc14) => $nc14 == null ? null : $nc14.IsCarrying)(this.Handling) !== true && (this._views.Free == null || this._views.Free());
+            return (($nc20) => $nc20 == null ? null : $nc20.IsOpen)(this.Builder) !== true && (($nc21) => $nc21 == null ? null : $nc21.IsCarrying)(this.Handling) !== true && (this._views.Free == null || this._views.Free());
         }; $o.Pieces = () => {
             return this.Near.Furniture.Of(this._map);
         }; $o.Wait = () => {
@@ -81177,21 +81912,22 @@ Transpose.assembly("Village", function ($asm, globals) {
             Village.Stride.Hasten(((feels.fast) ?? 0));
             Village.Items.Shrink(this.Near.Me(), ((feels.small) ?? 0));
         }; $o.OnOpen = () => {
-            (($nc15) => $nc15 == null ? null : $nc15.Close())(this.Builder);
-            (($nc16) => $nc16 == null ? null : $nc16.Close())(this.Handling);
-            (($nc17) => $nc17 == null ? null : $nc17.Close())(this.Body);
+            (($nc22) => $nc22 == null ? null : $nc22.Close())(this.Builder);
+            (($nc23) => $nc23 == null ? null : $nc23.Close())(this.Handling);
+            (($nc24) => $nc24 == null ? null : $nc24.Close())(this.Body);
+            (($nc25) => $nc25 == null ? null : $nc25.Close())(this._chatPanel);
         }; $o.OnChange = () => {
-            (($nc18) => $nc18 == null ? null : $nc18())(this.BagChanged);
+            (($nc26) => $nc26 == null ? null : $nc26())(this.BagChanged);
             this.Place.Draw();
         }; return $o; })(), this._bagPanel, hand);
     },
     MakeBody: function (view) {
         return new Village.BodyKeeper((() => { var $o = new Village.BodyEvents(); $o.Open = () => {
-            (($nc19) => $nc19 == null ? null : $nc19.Close())(this.Builder);
-            (($nc20) => $nc20 == null ? null : $nc20.Close())(this.Handling);
-            (($nc21) => $nc21 == null ? null : $nc21.Close())(this.Bag);
+            (($nc27) => $nc27 == null ? null : $nc27.Close())(this.Builder);
+            (($nc28) => $nc28 == null ? null : $nc28.Close())(this.Handling);
+            (($nc29) => $nc29 == null ? null : $nc29.Close())(this.Bag);
         }; $o.Change = () => {
-            (($nc22) => $nc22 == null ? null : $nc22())(this.BodyChanged);
+            (($nc30) => $nc30 == null ? null : $nc30())(this.BodyChanged);
             this.Place.Draw();
         }; $o.Empty = (empty) => {
             Village.Stride.Starve(empty);
@@ -81211,15 +81947,15 @@ Transpose.assembly("Village", function ($asm, globals) {
         }; $o.May = () => {
             return this.Rights.MayTend;
         }; $o.Has = (key) => {
-            return (($nc23) => $nc23 == null ? null : $nc23.Has(key))(this.Bag) === true;
+            return (($nc31) => $nc31 == null ? null : $nc31.Has(key))(this.Bag) === true;
         }; $o.Held = () => {
-            return (($nc24) => $nc24 == null ? null : $nc24.Worn.hand)(this.Bag);
+            return (($nc32) => $nc32 == null ? null : $nc32.Worn.hand)(this.Bag);
         }; $o.Hold = Transpose.fn.cacheBindMember(this, "Hold"); $o.Ask = (question) => {
-            return (((($nc25) => $nc25 == null ? null : $nc25.Animal(question))(this.Company.Live)) ?? (Village.LiveAnswer.None()));
+            return (((($nc33) => $nc33 == null ? null : $nc33.Animal(question))(this.Company.Live)) ?? (Village.LiveAnswer.None()));
         }; $o.Walk = Transpose.fn.cacheBindMember(this, "Walk"); $o.Say = Transpose.fn.cacheBindMember(this, "Say"); return $o; })(), view);
     },
     AskItem: function (question) {
-        return (((($nc26) => $nc26 == null ? null : $nc26.Item(question))(this.Company.Live)) ?? (Village.LiveAnswer.None()));
+        return (((($nc34) => $nc34 == null ? null : $nc34.Item(question))(this.Company.Live)) ?? (Village.LiveAnswer.None()));
     },
     Hold: function (key) {
         return TransposeR.fromPromise((async () => {
@@ -81227,86 +81963,101 @@ Transpose.assembly("Village", function ($asm, globals) {
         })());
     },
     Walk: function (map, find, reach, then) {
-        (($nc27) => $nc27 == null ? null : $nc27.Walk(map, find, reach, then))(this._walker);
+        (($nc35) => $nc35 == null ? null : $nc35.Walk(map, find, reach, then))(this._walker);
     },
     StopWalking: function () {
-        (($nc28) => $nc28 == null ? null : $nc28.Stop())(this._walker);
+        (($nc36) => $nc36 == null ? null : $nc36.Stop())(this._walker);
     },
     ShowAtlas: function (image) {
         Village.Items.ShowThings(image);
         Village.Animals.ShowAnimals(image);
-        (($nc29) => $nc29 == null ? null : $nc29.Draw())(this.Bag);
-        (($nc30) => $nc30 == null ? null : $nc30.Draw())(this.Body);
+        (($nc37) => $nc37 == null ? null : $nc37.Draw())(this.Bag);
+        (($nc38) => $nc38 == null ? null : $nc38.Draw())(this.Body);
     },
     Say: function (words) {
         if (this.Handling != null) {
             this.Handling.Say(words);
         }
         else {
-            (($nc31) => $nc31 == null ? null : $nc31(words))(this.Told);
+            (($nc39) => $nc39 == null ? null : $nc39(words))(this.Told);
         }
     },
     NameOf: function (mapId) {
         let plot = this.Near.Houses.PlotOfRoom(mapId);
-        return (plot != null ? this.Near.Called(plot) : (((($nc32) => $nc32 == null ? null : $nc32.name)(this.Maps.get(mapId))) ?? ""));
+        return (plot != null ? this.Near.Called(plot) : (((($nc40) => $nc40 == null ? null : $nc40.name)(this.Maps.get(mapId))) ?? ""));
+    },
+    Become: function (who) {
+        let member = this.Company.Become(who);
+        (($nc41) => $nc41 == null ? null : $nc41.Draw())(this.Chat);
+        return member;
     },
     Join: function (session, address) {
         this.Company.Join(session, address, Transpose.fn.cacheBindMember(this, "Listen"));
+        (($nc42) => $nc42 == null ? null : $nc42.Draw())(this.Chat);
+    },
+    Part: function () {
+        this.Company.Part();
+        (($nc43) => $nc43 == null ? null : $nc43.Open())(this.Chat);
     },
     Listen: function (on) {
         on.Bag = Transpose.fn.cacheBindMember(this, "TakeBag");
         on.Body = (mine) => {
-            (($nc33) => $nc33 == null ? null : $nc33.Tell(mine))(this.Body);
+            (($nc44) => $nc44 == null ? null : $nc44.Tell(mine))(this.Body);
         };
         on.Level = (gain) => {
             this.ShowLevel(gain);
         };
         on.Stand = () => {
-            (($nc34) => $nc34 == null ? null : $nc34.Stood())(this.Handling);
+            (($nc45) => $nc45 == null ? null : $nc45.Stood())(this.Handling);
         };
         on.Here = (_) => {
-            (($nc35) => $nc35 == null ? null : $nc35.Again())(this.Handling);
+            (($nc46) => $nc46 == null ? null : $nc46.Again())(this.Handling);
         };
         on.Says = (map, piece, text, who) => {
             if (this.Near.ShowSaid(map, piece, text) && (!!(who))) {
-                (($nc36) => $nc36 == null ? null : $nc36(who, text))(this.Voiced);
+                (($nc47) => $nc47 == null ? null : $nc47.Voice(who, text))(this.Chat);
             }
+        };
+        on.Said = (_) => {
+            (($nc48) => $nc48 == null ? null : $nc48.Poke())(this.Chat);
         };
         on.Manager = () => {
             this.Company.IsManager = true;
-            (($nc37) => $nc37 == null ? null : $nc37())(this.Managing);
+            (($nc49) => $nc49 == null ? null : $nc49())(this.Managing);
             this.OfferPaint();
             this.Place.Draw();
         };
         on.Rooms = (list) => {
             this.Company.Rooms = list;
-            (($nc38) => $nc38 == null ? null : $nc38())(this.RoomsChanged);
+            (($nc50) => $nc50 == null ? null : $nc50.Open())(this.Chat);
             this.Place.Draw();
         };
-        (($nc39) => $nc39 == null ? null : $nc39(on))(this.Listening);
+        (($nc51) => $nc51 == null ? null : $nc51(on))(this.Listening);
     },
     Welcome: function (info) {
         this.TakeBag(info.items);
-        (($nc40) => $nc40 == null ? null : $nc40.Tell(info.body))(this.Body);
-        (($nc41) => $nc41 == null ? null : $nc41(info))(this.Welcomed);
+        (($nc52) => $nc52 == null ? null : $nc52.Tell(info.body))(this.Body);
+        (($nc53) => $nc53 == null ? null : $nc53.Welcome(info.speech))(this.Chat);
+        (($nc54) => $nc54 == null ? null : $nc54(info))(this.Welcomed);
         this.Place.Draw();
     },
     Meet: function (list, indoors) {
-        (($nc42) => $nc42 == null ? null : $nc42(list, indoors))(this.Met);
+        (($nc55) => $nc55 == null ? null : $nc55(list, indoors))(this.Met);
         if (this._others !== this.Company.People) {
             this._others = this.Company.People;
-            (($nc43) => $nc43 == null ? null : $nc43())(this.Renamed);
+            (($nc56) => $nc56 == null ? null : $nc56())(this.Renamed);
         }
     },
     TakeConnection: function () {
         this.Place.Draw();
         this.OfferBuilding();
-        (($nc44) => $nc44 == null ? null : $nc44())(this.Connected);
-        (($nc45) => $nc45 == null ? null : $nc45())(this.Renamed);
+        (($nc57) => $nc57 == null ? null : $nc57())(this.Connected);
+        (($nc58) => $nc58 == null ? null : $nc58.Open())(this.Chat);
+        (($nc59) => $nc59 == null ? null : $nc59())(this.Renamed);
     },
     TakeBag: function (mine) {
         this.Near.Dress(mine);
-        (($nc46) => $nc46 == null ? null : $nc46.Know(mine))(this.Bag);
+        (($nc60) => $nc60 == null ? null : $nc60.Know(mine))(this.Bag);
         this.LookAround();
     },
     ShowLevel: function (gain) {
@@ -81317,68 +82068,69 @@ Transpose.assembly("Village", function ($asm, globals) {
     },
     ListenNear: function () {
         this.Near.Furnished = () => {
-            (($nc47) => $nc47 == null ? null : $nc47.LookAgain())(this._walker);
-            (($nc48) => $nc48 == null ? null : $nc48.Furnished())(this.Handling);
+            (($nc61) => $nc61 == null ? null : $nc61.LookAgain())(this._walker);
+            (($nc62) => $nc62 == null ? null : $nc62.Furnished())(this.Handling);
         };
         this.Near.Built = () => {
             this.Place.LeaveHouse();
         };
         this.Near.Named = () => {
             this.Place.Draw();
-            (($nc49) => $nc49 == null ? null : $nc49())(this.Renamed);
+            (($nc63) => $nc63 == null ? null : $nc63())(this.Renamed);
         };
         this.Near.Housed = () => {
-            (($nc50) => $nc50 == null ? null : $nc50.Refresh())(this.Builder);
-            (($nc51) => $nc51 == null ? null : $nc51.Close())(this.Handling);
+            (($nc64) => $nc64 == null ? null : $nc64.Refresh())(this.Builder);
+            (($nc65) => $nc65 == null ? null : $nc65.Close())(this.Handling);
             this.Place.Draw();
-            (($nc52) => $nc52 == null ? null : $nc52())(this.Renamed);
+            (($nc66) => $nc66 == null ? null : $nc66())(this.Renamed);
         };
         this.Near.Parcelled = (owners) => {
-            (($nc53) => $nc53 == null ? null : $nc53(owners))(this.Parcelled);
+            (($nc67) => $nc67 == null ? null : $nc67(owners))(this.Parcelled);
             this.OfferBuilding();
-            (($nc54) => $nc54 == null ? null : $nc54.Refresh())(this.Builder);
+            (($nc68) => $nc68 == null ? null : $nc68.Refresh())(this.Builder);
             this.Place.Draw();
-            (($nc55) => $nc55 == null ? null : $nc55())(this.Renamed);
+            (($nc69) => $nc69 == null ? null : $nc69())(this.Renamed);
         };
     },
     OfferBuilding: function () {
         this.IsFurnishing = this.Rights.MayFurnish;
-        (($nc56) => $nc56 == null ? null : $nc56())(this.BuildingChanged);
-        this.Rights.MarkEditable(this.IsFurnishing || (($nc57) => $nc57 == null ? null : $nc57.IsOpen)(this.Builder) === true);
+        (($nc70) => $nc70 == null ? null : $nc70())(this.BuildingChanged);
+        this.Rights.MarkEditable(this.IsFurnishing || (($nc71) => $nc71 == null ? null : $nc71.IsOpen)(this.Builder) === true);
         let here = this.Rights.IsTheirs(this._map);
         if (!here) {
-            (($nc58) => $nc58 == null ? null : $nc58.Close())(this.Builder);
+            (($nc72) => $nc72 == null ? null : $nc72.Close())(this.Builder);
         }
-        (($nc59) => $nc59 == null ? null : $nc59.Offer(this.IsFurnishing && here))(this.Builder);
+        (($nc73) => $nc73 == null ? null : $nc73.Offer(this.IsFurnishing && here))(this.Builder);
         if (this.Company.State === Village.LiveStates.Elsewhere || this.Company.State === Village.LiveStates.Refused) {
-            (($nc60) => $nc60 == null ? null : $nc60.Close())(this.Builder);
-            (($nc61) => $nc61 == null ? null : $nc61.Drop())(this.Handling);
+            (($nc74) => $nc74 == null ? null : $nc74.Close())(this.Builder);
+            (($nc75) => $nc75 == null ? null : $nc75.Drop())(this.Handling);
         }
         this.OfferThings();
-        (($nc62) => $nc62 == null ? null : $nc62.Close())(this.Handling);
+        (($nc76) => $nc76 == null ? null : $nc76.Close())(this.Handling);
         this.OfferPaint();
     },
     OfferPaint: function () {
-        if ((($nc63) => $nc63 == null ? null : $nc63.IsOpen)(this.Builder) === true && this.Company.Info == null) {
+        if ((($nc77) => $nc77 == null ? null : $nc77.IsOpen)(this.Builder) === true && this.Company.Info == null) {
             return;
         }
         this.Rights.MarkPaintable();
-        (($nc64) => $nc64 == null ? null : $nc64.Refresh())(this.Builder);
+        (($nc78) => $nc78 == null ? null : $nc78.Refresh())(this.Builder);
     },
     OfferThings: function () {
         let may = this.Rights.MayCarry;
-        (($nc65) => $nc65 == null ? null : $nc65.Offer(may))(this.Bag);
-        (($nc66) => $nc66 == null ? null : $nc66.Offer(may && (!!((($nc67) => $nc67 == null ? null : $nc67.body)(this.Company.Info)))))(this.Body);
-        Village.Items.OfferThings((may && (($nc68) => $nc68 == null ? null : $nc68.IsOpen)(this.Builder) !== true ? (($nc69) => $nc69 == null ? null : $nc69.Village$IHandView$TakeKey)(this._views.Hand) : null));
+        (($nc79) => $nc79 == null ? null : $nc79.Offer(may))(this.Bag);
+        (($nc80) => $nc80 == null ? null : $nc80.Offer(may && (!!((($nc81) => $nc81 == null ? null : $nc81.body)(this.Company.Info)))))(this.Body);
+        Village.Items.OfferThings((may && (($nc82) => $nc82 == null ? null : $nc82.IsOpen)(this.Builder) !== true ? (($nc83) => $nc83 == null ? null : $nc83.Village$IHandView$TakeKey)(this._views.Hand) : null));
     },
     TakeBuilding: function () {
-        (($nc70) => $nc70 == null ? null : $nc70())(this.BuildingChanged);
-        if ((($nc71) => $nc71 == null ? null : $nc71.IsOpen)(this.Builder) === true) {
-            (($nc72) => $nc72 == null ? null : $nc72.Close())(this.Handling);
-            (($nc73) => $nc73 == null ? null : $nc73.Close())(this.Meeting);
-            (($nc74) => $nc74 == null ? null : $nc74.LetGo())(this.Handling);
-            (($nc75) => $nc75 == null ? null : $nc75.Close())(this.Bag);
-            (($nc76) => $nc76 == null ? null : $nc76.Close())(this.Body);
+        (($nc84) => $nc84 == null ? null : $nc84())(this.BuildingChanged);
+        if ((($nc85) => $nc85 == null ? null : $nc85.IsOpen)(this.Builder) === true) {
+            (($nc86) => $nc86 == null ? null : $nc86.Close())(this.Handling);
+            (($nc87) => $nc87 == null ? null : $nc87.Close())(this.Meeting);
+            (($nc88) => $nc88 == null ? null : $nc88.LetGo())(this.Handling);
+            (($nc89) => $nc89 == null ? null : $nc89.Close())(this.Bag);
+            (($nc90) => $nc90 == null ? null : $nc90.Close())(this.Body);
+            (($nc91) => $nc91 == null ? null : $nc91.Close())(this._chatPanel);
         }
         this.OfferThings();
         this.Place.Draw();
@@ -81404,10 +82156,10 @@ Transpose.assembly("Village", function ($asm, globals) {
     },
     OnZoomChanged: function (percent) {
         if (this._zoom != null && this._zoom !== percent) {
-            (($nc77) => $nc77 == null ? null : $nc77.Close())(this.Handling);
+            (($nc92) => $nc92 == null ? null : $nc92.Close())(this.Handling);
         }
         this._zoom = percent;
-        (($nc78) => $nc78 == null ? null : $nc78(percent))(this.Zoomed);
+        (($nc93) => $nc93 == null ? null : $nc93(percent))(this.Zoomed);
     },
     OnMapChanged: function (mapId, x, y) {
         if (!this.Near.Houses.Open(mapId)) {
@@ -81418,19 +82170,20 @@ Transpose.assembly("Village", function ($asm, globals) {
         this._y = y;
         this.Company.Forget();
         this._others = 0;
-        (($nc79) => $nc79 == null ? null : $nc79.Close())(this.Builder);
-        (($nc80) => $nc80 == null ? null : $nc80.Drop())(this.Handling);
-        (($nc81) => $nc81 == null ? null : $nc81.Moved())(this.Handling);
-        (($nc82) => $nc82 == null ? null : $nc82.Moved())(this._walker);
+        (($nc94) => $nc94 == null ? null : $nc94.Close())(this.Builder);
+        (($nc95) => $nc95 == null ? null : $nc95.Drop())(this.Handling);
+        (($nc96) => $nc96 == null ? null : $nc96.Moved())(this.Handling);
+        (($nc97) => $nc97 == null ? null : $nc97.Moved())(this._walker);
         if (this.Engine != null) {
             this.OfferBuilding();
         }
-        (($nc83) => $nc83 == null ? null : $nc83.Draw())(this.Bag);
+        (($nc98) => $nc98 == null ? null : $nc98.Draw())(this.Bag);
         this.LookAround();
-        (($nc84) => $nc84 == null ? null : $nc84.At(mapId, x, y, this._facing))(this.Company.Live);
-        (($nc85) => $nc85 == null ? null : $nc85.Close())(this.Meeting);
-        (($nc86) => $nc86 == null ? null : $nc86())(this.Arrived);
-        (($nc87) => $nc87 == null ? null : $nc87())(this.Renamed);
+        (($nc99) => $nc99 == null ? null : $nc99.At(mapId, x, y, this._facing))(this.Company.Live);
+        (($nc100) => $nc100 == null ? null : $nc100.Close())(this.Meeting);
+        (($nc101) => $nc101 == null ? null : $nc101.Open())(this.Chat);
+        (($nc102) => $nc102 == null ? null : $nc102())(this.Arrived);
+        (($nc103) => $nc103 == null ? null : $nc103())(this.Renamed);
         return true;
     },
     OnLocalMoved: function (x, y, facing, buildingId, mapId) {
@@ -81438,27 +82191,27 @@ Transpose.assembly("Village", function ($asm, globals) {
         this._y = y;
         this._facing = facing;
         this._map = mapId;
-        (($nc88) => $nc88 == null ? null : $nc88.At(mapId, x, y, facing))(this.Company.Live);
-        (($nc89) => $nc89 == null ? null : $nc89())(this.Moved);
-        (($nc90) => $nc90 == null ? null : $nc90.Moved())(this.Handling);
-        (($nc91) => $nc91 == null ? null : $nc91.Moved())(this._walker);
-        (($nc92) => $nc92 == null ? null : $nc92.Moved())(this.Bag);
-        (($nc93) => $nc93 == null ? null : $nc93.Close())(this.Meeting);
+        (($nc104) => $nc104 == null ? null : $nc104.At(mapId, x, y, facing))(this.Company.Live);
+        (($nc105) => $nc105 == null ? null : $nc105())(this.Moved);
+        (($nc106) => $nc106 == null ? null : $nc106.Moved())(this.Handling);
+        (($nc107) => $nc107 == null ? null : $nc107.Moved())(this._walker);
+        (($nc108) => $nc108 == null ? null : $nc108.Moved())(this.Bag);
+        (($nc109) => $nc109 == null ? null : $nc109.Close())(this.Meeting);
     },
     SelectNothing: function (mapId, at) {
         this.Place.Clear();
-        (($nc94) => $nc94 == null ? null : $nc94.Select(null, mapId, at))(this.Handling);
+        (($nc110) => $nc110 == null ? null : $nc110.Select(null, mapId, at))(this.Handling);
         this.Place.Draw();
     },
     OnObjectSelected: function (objectId, mapId, left, top, x, y, size) {
-        (($nc95) => $nc95 == null ? null : $nc95.Close())(this.Meeting);
+        (($nc111) => $nc111 == null ? null : $nc111.Close())(this.Meeting);
         let at = new Village.MapClick(left, top, x, y, size);
-        let carrying = (($nc96) => $nc96 == null ? null : $nc96.IsCarrying)(this.Handling) === true;
+        let carrying = (($nc112) => $nc112 == null ? null : $nc112.IsCarrying)(this.Handling) === true;
         let heap = Village.Items.HeapAt(mapId, x, y);
-        let animal = (heap != null || carrying || (($nc97) => $nc97 == null ? null : $nc97.IsOpen)(this.Builder) === true ? null : Village.Animals.AnimalAt(mapId, x, y));
+        let animal = (heap != null || carrying || (($nc113) => $nc113 == null ? null : $nc113.IsOpen)(this.Builder) === true ? null : Village.Animals.AnimalAt(mapId, x, y));
         if (animal != null) {
             this.SelectNothing(mapId, at);
-            (($nc98) => $nc98 == null ? null : $nc98.Select(animal.id, left, top, size))(this.Meeting);
+            (($nc114) => $nc114 == null ? null : $nc114.Select(animal.id, left, top, size))(this.Meeting);
             return;
         }
         if (heap != null && !carrying) {
@@ -81466,17 +82219,17 @@ Transpose.assembly("Village", function ($asm, globals) {
             if (this.Bag != null && this.Bag.IsOffered) {
                 this.Bag.Fetch(mapId, heap);
             }
-            else if ((($nc99) => $nc99 == null ? null : $nc99.State)(this.Company.Account) === "guest") {
+            else if ((($nc115) => $nc115 == null ? null : $nc115.State)(this.Company.Account) === "guest") {
                 this.Say("Sign in to the chat to pick things up.");
             }
             return;
         }
         let signed = (objectId == null && this.Place.IsEmpty ? this.Near.Parcels.SignAt(mapId, x, y) : null);
         if (signed != null) {
-            (($nc100) => $nc100 == null ? null : $nc100.setSelection(null, signed))(this.Engine);
+            (($nc116) => $nc116 == null ? null : $nc116.setSelection(null, signed))(this.Engine);
             this.SelectPlot(signed);
         }
-        (($nc101) => $nc101 == null ? null : $nc101.Select(objectId, mapId, at))(this.Handling);
+        (($nc117) => $nc117 == null ? null : $nc117.Select(objectId, mapId, at))(this.Handling);
     },
     OnBuildingSelected: function (buildingId, mapId) {
         this.Place.SelectBuilding(buildingId);
@@ -81491,15 +82244,15 @@ Transpose.assembly("Village", function ($asm, globals) {
     },
     ShowPlace: function (chosen) {
         if (chosen != null) {
-            (($nc102) => $nc102 == null ? null : $nc102.Close())(this.Bag);
+            (($nc118) => $nc118 == null ? null : $nc118.Close())(this.Bag);
         }
         this.Place.Draw();
     },
     OnBuildTileSelected: function (x, y, objectId) {
-        return (this.Handling != null && this.Handling.IsCarrying ? this.Handling.Put(x, y) : (((($nc103) => $nc103 == null ? null : $nc103.Chosen(x, y, objectId))(this.Builder)) ?? (System.Threading.Tasks.Task.fromResult({}, null))));
+        return (this.Handling != null && this.Handling.IsCarrying ? this.Handling.Put(x, y) : (((($nc119) => $nc119 == null ? null : $nc119.Chosen(x, y, objectId))(this.Builder)) ?? (System.Threading.Tasks.Task.fromResult({}, null))));
     },
     OnBuildTerrainStrokeSelected: function (tiles, key) {
-        return (((($nc104) => $nc104 == null ? null : $nc104.Painted(tiles, key))(this.Builder)) ?? (System.Threading.Tasks.Task.fromResult({}, null)));
+        return (((($nc120) => $nc120 == null ? null : $nc120.Painted(tiles, key))(this.Builder)) ?? (System.Threading.Tasks.Task.fromResult({}, null)));
     },
     OnBuildWallStrokeSelected: function (tiles, key) {
         return this.OnBuildTerrainStrokeSelected(tiles, key);
