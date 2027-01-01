@@ -53576,7 +53576,7 @@ Transpose.define("System.Version.VersionResult", {
  * Transpose.Translator generated output.
  */
 Transpose.assemblyVersion("Village", "1.0.0.0");
-Transpose.Require && Transpose.Require.cacheBust && Transpose.Require.cacheBust("2thnudw2xlt");
+Transpose.Require && Transpose.Require.cacheBust && Transpose.Require.cacheBust("2tiysilir42");
 Transpose.assembly("Village", function ($asm, globals) {
     "use strict";
 
@@ -82388,7 +82388,8 @@ Transpose.assembly("Village", function ($asm, globals) {
         inherits: function () { return [Village.AnimalScript]; },
         statics: {
     fields: {
-        Step: 0.3125,
+        Step: 0.15625,
+        Steps: 6,
         Jump: 1.5,
         Comes: 400,
         Sits: 350,
@@ -82421,29 +82422,33 @@ Transpose.assembly("Village", function ($asm, globals) {
             }
         },
         Bones: function (pen, state) {
-            let left = (state.Pose === "cat.eat.right" ? 9 : (state.Pose === "cat.eat.left" ? -19 : -9));
-            pen.Dot(left, 3, 9, 1, Village.Cat.Dark, 0.3);
+            let left = (state.Pose === "cat.eat.right" ? 1 : (state.Pose === "cat.eat.left" ? -10 : -5));
+            pen.Dot(left, 1, 9, 1, Village.Cat.Dark, 0.3);
             for (var i = 0; i < Village.Cat.s_bones.length; i = (((i) + 1) | 0)) {
                 let bone = Village.Cat.s_bones[i];
-                pen.Dot(left + bone.X, bone.Y, bone.W, bone.H, bone.Colour);
+                pen.Dot(left + bone.X, bone.Y - 2, bone.W, bone.H, bone.Colour);
             }
         },
-        Purr: function (pen, since) {
+        Purr: function (pen, since, state) {
             if (since > 2700) {
                 return;
             }
             let t = since % 900;
+            let high = (state.Pose === "cat.sleep" ? 13 : 19);
+            let left = state.Pose.includes("left");
             if (t < 750) {
-                Village.Cat.Wave(pen, 12, -11, 3, 0.9);
+                Village.Cat.Wave(pen, left, 12, -high, 3, 0.9);
             }
             if (t > 250 && t < 750) {
-                Village.Cat.Wave(pen, 15, -12, 5, 0.6);
+                Village.Cat.Wave(pen, left, 15, -high - 1, 5, 0.6);
             }
         },
-        Wave: function (pen, x, y, tall, alpha) {
-            pen.Dot(x, y, 1, 1, Village.Cat.Dark, alpha);
-            pen.Dot(x + 1, y + 1, 1, tall, Village.Cat.Dark, alpha);
-            pen.Dot(x, y + tall + 1, 1, 1, Village.Cat.Dark, alpha);
+        Wave: function (pen, left, x, y, tall, alpha) {
+            let near = (left ? -x - 1 : x);
+            let far = (left ? -x - 2 : x + 1);
+            pen.Dot(near, y, 1, 1, Village.Cat.Dark, alpha);
+            pen.Dot(far, y + 1, 1, tall, Village.Cat.Dark, alpha);
+            pen.Dot(near, y + tall + 1, 1, 1, Village.Cat.Dark, alpha);
         }
     }
 },
@@ -82481,38 +82486,36 @@ Transpose.assembly("Village", function ($asm, globals) {
         if (Village.AnimalScript.Goes(doing)) {
             it.Way = state.Way;
             it.Moved = now;
-            state.Frame = Math.floor(it.Trod / Village.Cat.Step) % 4;
+            state.Frame = Math.floor(it.Trod / Village.Cat.Step) % Village.Cat.Steps;
         }
         else {
             state.Way = it.Way;
         }
-        if (doing === "called" && now - it.Moved < Village.Cat.Sits) {
-            state.Pose = "cat.walk." + (it.Way ?? "");
-            state.Frame = 1;
+        let side = (it.Way === "left" ? "left" : "right");
+        if (doing === "rest" || (doing === "called" && it.Way === side && now - it.Moved >= Village.Cat.Sits)) {
+            state.Pose = "cat.sit." + (side ?? "");
+        }
+        else if (doing === "called" && it.Way === side) {
+            state.Pose = "cat.walk." + (side ?? "");
+            state.Frame = 0;
         }
         else if (doing === "called") {
-            state.Pose = "cat.sit." + (it.Way ?? "");
+            state.Pose = "cat.idle." + (it.Way ?? "");
         }
         if (doing === "fed") {
-            state.Pose = (it.Way === "left" ? "cat.eat.left" : "cat.eat.right");
+            state.Pose = "cat.eat." + (side ?? "");
         }
         let back = (doing !== "fed" ? 0 : (it.Way === "left" ? Village.Cat.Back : -Village.Cat.Back));
         let most = Math.max(0, now - before) / Village.Cat.StepsBack * Village.Cat.Back;
         it.Back += Math.max(-most, Math.min(most, back - it.Back));
         state.X += it.Back;
-        if (doing === "sleep") {
-            state.Frame = 0;
-        }
     },
     Under: function (pen, state, one, now) {
-        if (state.Pose === "cat.lie") {
-            return;
-        }
-        if (state.Pose.includes("left") || state.Pose.includes("right")) {
-            pen.Dot(-9, -1, 18, 2, Village.Cat.Dark, 0.25);
+        if (state.Pose.includes("up") || state.Pose.includes("down")) {
+            pen.Dot(-6, -3, 10, 2, Village.Cat.Dark, 0.25);
         }
         else {
-            pen.Dot(-5, -1, 10, 2, Village.Cat.Dark, 0.25);
+            pen.Dot(-9, -4, 18, 2, Village.Cat.Dark, 0.25);
         }
     },
     Over: function (pen, state, one, now) {
@@ -82528,7 +82531,7 @@ Transpose.assembly("Village", function ($asm, globals) {
             Village.Cat.Bones(pen, state);
         }
         else {
-            Village.Cat.Purr(pen, since);
+            Village.Cat.Purr(pen, since, state);
         }
     }
 }
