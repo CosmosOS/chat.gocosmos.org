@@ -49,6 +49,8 @@ BUTTON = (14, 16)
 BUTTON_CORNERS = (5, 3, 5, 3)
 STATES = ("", "-over", "-down")
 KNOB = (273, 498, 13, 12)
+# Each by itself, as it is on the sheet: what the two large buttons open
+ALONE = {"bag": (201, 102, 18, 18), "chair": (211, 16, 10, 16)}
 # The icons, in the order of the row they are put in, each in the middle of a
 # cell: village.css counts them from the left
 ICON = 16
@@ -61,7 +63,7 @@ ICONS = {
 # whole picture
 ARROW = "down"
 
-NAMES = tuple(FRAMES) + tuple(name + state for name in BUTTONS for state in STATES) + ("knob", "icons", "arrow")
+NAMES = tuple(FRAMES) + tuple(name + state for name in BUTTONS for state in STATES) + tuple(ALONE) + ("knob", "icons", "arrow")
 
 
 def most(lines):
@@ -95,6 +97,10 @@ def cut(sheet):
         for n, state in enumerate(STATES):
             made[name + state] = nine(crop(x + 16 * n, y, *BUTTON), BUTTON_CORNERS)
     made["knob"] = crop(*KNOB)
+    for name, box in ALONE.items():
+        made[name] = crop(*box)
+        if not made[name].getbbox():
+            raise ValueError(f"nothing is drawn where the {name} is read, at {box[:2]}")
     row = made["icons"] = Image.new("RGBA", (ICON * len(ICONS), ICON))
     for n, (name, (x, y)) in enumerate(ICONS.items()):
         icon = crop(x, y, ICON, ICON)

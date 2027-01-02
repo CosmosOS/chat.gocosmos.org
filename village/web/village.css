@@ -374,35 +374,20 @@ button:focus-visible, .village-canvas:focus-visible {
     color: var(--ink-dim);
 }
 
-/* The ways into build mode and into the bag, under the name of the place, on
-   the left: the card of a house comes on the right. Where there is room beside
-   the room's bar they stand there instead: further down */
+/* The hearts and the food, under the name of the place, on the left: the card
+   of a house comes on the right. Over the bar of what one has at hand where
+   there is room for it: further down */
 .village-ways {
     position: absolute;
     z-index: 5;
     top: 76px;
     left: 12px;
-    display: grid;
-    grid-template-columns: max-content max-content;
+    display: flex;
+    align-items: flex-start;
     gap: 4px;
 }
 
-.village-ways > button {
-    grid-column: 1;
-}
-
-#village-build-open {
-    grid-row: 2;
-}
-
-#village-bag-open {
-    grid-row: 3;
-}
-
-/* The hearts and the food, on the map, over both */
 .village-ways > .village-you-open {
-    grid-area: 1 / 1 / 2 / 3;
-    justify-self: start;
     display: grid;
     gap: 4px;
     min-height: 0;
@@ -420,18 +405,7 @@ button:focus-visible, .village-canvas:focus-visible {
     image-rendering: pixelated;
 }
 
-/* What is in the hand is used beside the bag it came from, and what one feels
-   is said above that: the two rows are no higher for it */
-.village-ways > .village-deed {
-    grid-area: 3 / 2;
-    justify-self: start;
-    white-space: nowrap;
-}
-
 .village-feels {
-    grid-area: 2 / 2;
-    align-self: center;
-    justify-self: start;
     padding: 4px 8px;
     color: var(--glass-text);
     background: var(--glass);
@@ -1080,35 +1054,6 @@ button.village-bag-place[aria-pressed="true"] {
     }
 }
 
-/* A phone held sideways: the hearts stand beside the ways, which are as high
-   as without them, and the room keeps its place */
-@media (max-height: 480px) {
-    .village-ways {
-        grid-template-columns: repeat(3, max-content);
-    }
-
-    .village-ways > .village-you-open {
-        grid-area: 1 / 1 / 3 / 2;
-        align-self: start;
-    }
-
-    .village-ways > button {
-        grid-column: 2;
-    }
-
-    #village-build-open, .village-feels {
-        grid-row: 1;
-    }
-
-    #village-bag-open, .village-ways > .village-deed {
-        grid-row: 2;
-    }
-
-    .village-feels, .village-ways > .village-deed {
-        grid-column: 3;
-    }
-}
-
 @media (max-width: 760px) and (max-height: 480px) {
     .village-hand, .village-place {
         top: 154px;
@@ -1245,59 +1190,374 @@ button.village-bag-place[aria-pressed="true"] {
         bottom: calc(100% + 6px);
     }
 
-    .village-chat-composer[data-playing] :is(.village-minimap, .village-minimap-open) {
+    .village-window:not([data-finger]) .village-chat-composer[data-playing] :is(.village-minimap, .village-minimap-open) {
         display: none;
     }
 }
 
-/* The hearts, the food and the two ways, beside the room's bar: on its line,
-   as high, the hearts in the same frame. What is in the hand comes last, or
-   the others would move each time it does; what one feels is said above. With
-   the longest of it, Unlock the door, they end 868 pixels from the left */
+/* --- what a member has at hand --- */
+
+/* One button, one picture: two pixels for one of the artwork */
+.village-tile {
+    position: relative;
+    flex: none;
+    width: 52px;
+    height: 52px;
+    min-height: 0;
+    padding: 0 0 4px;
+    pointer-events: auto;
+    /* A finger that slides off it is no scroll */
+    touch-action: none;
+}
+
+.village-tile::before, .village-tile canvas, .village-deed canvas {
+    display: block;
+    image-rendering: pixelated;
+    /* What is drawn anew under a press would take it away with it */
+    pointer-events: none;
+}
+
+.village-bag-open::before {
+    content: url("gui/bag.png");
+    height: 36px;
+}
+
+.village-build-open::before {
+    content: url("gui/chair.png");
+    height: 32px;
+}
+
+.village-tile[aria-expanded="true"], .village-tile:active:not(:disabled) {
+    padding: 4px 0 0;
+}
+
+.village-tile[aria-expanded="true"] {
+    border-image-source: url("gui/main-down.png");
+}
+
+/* Its key, on the corner */
+.village-tile > kbd {
+    position: absolute;
+    top: -8px;
+    left: -6px;
+    min-width: 6px;
+    padding: 0 3px;
+    box-shadow: none;
+    background: var(--ink);
+    color: var(--glass-text);
+    line-height: 13px;
+    pointer-events: none;
+}
+
+/* How many, on the other one */
+.village-tile > b {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    padding: 0 2px;
+    background: var(--ink);
+    color: var(--glass-text);
+    line-height: 14px;
+    pointer-events: none;
+}
+
+/* A place for a thing, as in the bag: light when that is in the hand */
+.village-tile.village-pocket {
+    padding: 0;
+    border: 6px solid var(--wood);
+    border-image: url("gui/slot.png") 8 fill / 8px;
+}
+
+.village-tile.village-pocket:is(:hover:not(:disabled), [aria-pressed="true"]) {
+    border-image-source: url("gui/card.png");
+}
+
+.village-tile.village-pocket[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 40px rgba(218, 164, 99, 0.6), 0 0 0 2px var(--glass-text);
+}
+
+.village-pocket:disabled {
+    opacity: 0.8;
+}
+
+.village-deed {
+    gap: 6px;
+    white-space: nowrap;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+@media (hover: hover) {
+    .village-tile:not(.village-pocket):hover:not([aria-expanded="true"], :active) {
+        padding: 2px 0;
+    }
+}
+
+/* With a mouse: a bar under the player, in the middle of the window. In a
+   window too narrow for the room beside it, that stands over it; what the hand
+   does is then said under the hearts */
+.village-window:not([data-finger]) .village-reach {
+    position: fixed;
+    right: 0;
+    bottom: 16px;
+    left: 0;
+    display: flex;
+    gap: 4px;
+    width: max-content;
+    margin: 0 auto;
+    /* Where the room makes way for a panel too */
+    visibility: visible;
+}
+
+.village-pockets {
+    display: flex;
+    gap: 4px;
+    margin-right: 8px;
+}
+
+/* One who builds holds nothing */
+.village-window[data-building] .village-pockets {
+    display: none;
+}
+
+.village-window:not([data-finger]) .village-deed {
+    position: fixed;
+    top: 134px;
+    left: 12px;
+}
+
+@media (max-width: 889px), (max-height: 480px) {
+    .village-window:not([data-finger]) :is(.village-chat-composer, .village-minimap, .village-minimap-open, .village-build) {
+        bottom: 84px;
+    }
+
+    .village-window:not([data-finger]) .village-bag {
+        max-height: calc(100% - 160px);
+    }
+}
+
+@media (max-width: 760px) {
+    .village-window:not([data-finger]) .village-bag {
+        bottom: 84px;
+        max-height: 50%;
+    }
+}
+
+@media (max-width: 600px) {
+    .village-window:not([data-finger]) :is(.village-minimap, .village-minimap-open) {
+        bottom: calc(100% + 6px);
+    }
+}
+
+/* The hearts at one end of it, the food at the other, and between them what
+   the hand does. The bag opens over that, low and wide: the player is seen */
 @media (min-width: 890px) and (min-height: 481px) {
     .village-chat-head {
         /* Without its switches too */
         min-height: 36px;
     }
 
-    .village-ways {
+    .village-window:not([data-finger]) .village-ways {
+        /* Under what the hand does, which stands in the middle of it */
+        z-index: 3;
         top: auto;
-        bottom: 16px;
-        left: 402px;
-        display: flex;
-        gap: 6px;
-        height: 36px;
+        bottom: 80px;
+        left: 50%;
+        transform: translateX(-50%);
     }
 
-    .village-ways > .village-you-open {
+    .village-window:not([data-finger]) .village-you-open {
         display: flex;
-        gap: 10px;
-        padding: 0 6px;
-        border: 6px solid var(--wood);
-        border-image: url("gui/card.png") 8 fill / 8px;
-        background: var(--paper) padding-box;
+        gap: 196px;
+        padding: 0;
+        background: none;
+        filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6));
     }
 
-    .village-feels {
+    .village-window:not([data-finger]) .village-feels {
         position: absolute;
         bottom: calc(100% + 6px);
         left: 0;
     }
 
-    /* Beside the bag it comes down to that line */
-    .village-music {
-        max-height: calc(100% - 134px);
+    .village-window:not([data-finger]) .village-deed {
+        position: absolute;
+        top: auto;
+        bottom: calc(100% + 4px);
+        left: 50%;
+        transform: translateX(-50%);
+    }
+
+    .village-window:not([data-finger]) .village-bag {
+        top: auto;
+        right: auto;
+        /* Over the line one writes in the room too */
+        bottom: 128px;
+        left: 50%;
+        width: 764px;
+        max-height: 236px;
+        transform: translateX(-50%);
+    }
+
+    .village-window:not([data-finger]) .village-you {
+        width: 292px;
+        max-height: calc(100% - 204px);
+    }
+
+    /* Nothing opens where it is but build mode */
+    .village-window[data-bag]:not([data-finger], [data-building]) .village-music {
+        right: 12px;
     }
 }
 
-/* There, but with no room left for what stands on the right: that stays above */
-@media (min-width: 890px) and (max-width: 1240px) and (min-height: 481px) {
-    .village-minimap, .village-minimap-open, .village-build {
-        bottom: 58px;
+/* The bag would lie on a part of the small map */
+@media (max-width: 1479px) {
+    .village-window[data-bag]:not([data-finger]) :is(.village-minimap, .village-minimap-open) {
+        display: none;
+    }
+}
+
+/* The middle of the window is the room's there: right after it, and what
+   stands on the right over both */
+@media (min-width: 890px) and (max-width: 1239px) and (min-height: 481px) {
+    .village-window:not([data-finger]) .village-reach {
+        right: auto;
+        left: 408px;
     }
 
-    .village-bag {
-        max-height: calc(100% - 134px);
+    .village-window:not([data-finger]) .village-ways {
+        left: 604px;
+    }
+
+    .village-window:not([data-finger]) :is(.village-minimap, .village-minimap-open, .village-build) {
+        bottom: 104px;
+    }
+
+    .village-window:not([data-finger]) .village-bag {
+        right: 12px;
+        left: auto;
+        transform: none;
+    }
+}
+
+/* With a finger: in the corner where the thumb is, over the room in a narrow
+   window. The large button is under it, the two others at one length of it,
+   each where it stays whatever the others do */
+.village-window[data-finger] .village-reach {
+    position: fixed;
+    right: 12px;
+    bottom: 16px;
+    width: 140px;
+    height: 132px;
+}
+
+.village-window[data-finger] .village-reach > * {
+    position: absolute;
+}
+
+/* What one feels, under the hearts: the small map is beside them */
+.village-window[data-finger] .village-ways {
+    flex-direction: column;
+}
+
+.village-window[data-finger] .village-tile > kbd {
+    display: none;
+}
+
+.village-window[data-finger] .village-deed {
+    right: 0;
+    bottom: 0;
+    width: 72px;
+    height: 72px;
+}
+
+/* What it does, over the bag */
+.village-deed > span {
+    position: absolute;
+    right: 70px;
+    bottom: 64px;
+    padding: 4px 8px;
+    color: var(--glass-text);
+    background: var(--glass);
+    pointer-events: none;
+}
+
+.village-window[data-finger] .village-bag-open {
+    right: 80px;
+    bottom: 0;
+    width: 60px;
+    height: 60px;
+}
+
+.village-window[data-finger] .village-build-open {
+    right: 6px;
+    bottom: 80px;
+}
+
+/* A panel takes that corner, and has what closes it. One who writes does
+   nothing else, and their keyboard takes half of the window */
+.village-window[data-finger]:is([data-bag], [data-building], :has(.village-chat-form input:focus)) .village-reach {
+    display: none;
+}
+
+/* What one looks at is at the top, what one presses at the bottom */
+.village-window[data-finger] :is(.village-minimap, .village-minimap-open) {
+    position: fixed;
+    top: 76px;
+    right: 8px;
+    bottom: auto;
+}
+
+.village-window[data-finger] .village-minimap .village-bare {
+    top: 100%;
+    bottom: auto;
+}
+
+/* One who reads what is on a panel does not walk */
+.village-window[data-finger][data-bag] :is(.village-minimap, .village-minimap-open) {
+    display: none;
+}
+
+/* Under the music, which folds away there */
+.village-window[data-finger]:has(.village-music:not([hidden])) :is(.village-minimap, .village-minimap-open) {
+    top: 140px;
+}
+
+@media (max-width: 600px) {
+    .village-window[data-finger] .village-reach {
+        position: absolute;
+        /* From the right of the window, not of the room */
+        right: calc(100% + 28px - 100vw);
+        bottom: calc(100% + 12px);
+    }
+}
+
+/* Two things felt at once are as wide as the hearts, and no more */
+@media (min-width: 360px) and (max-width: 389px) {
+    .village-window[data-finger] .village-feels {
+        max-width: 92px;
+        white-space: normal;
+    }
+}
+
+/* No room beside the hearts */
+@media (max-width: 359px) {
+    .village-window[data-finger] :is(.village-minimap, .village-minimap-open) {
+        top: 160px;
+    }
+}
+
+/* Held sideways, there is room beside the hearts and little under them */
+@media (max-height: 480px) {
+    .village-window[data-finger] .village-ways {
+        flex-direction: row;
+    }
+}
+
+/* Over the corner it would be under the thumb, beside it over the player */
+@media (max-height: 355px) {
+    .village-window[data-finger] :is(.village-minimap, .village-minimap-open) {
+        display: none;
     }
 }
 

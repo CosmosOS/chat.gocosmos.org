@@ -965,8 +965,8 @@ itself, and the atlas knows nothing of them.
 
 ## Furniture
 
-A member presses **Build**, beside the room's bar (under the name of the place
-in a small window). The panel has the 192 pieces Valour's tileset has beside its houses, two fish tanks and 81 of the forest, under
+A member presses **C**, or the button with a chair (see [What one has at
+hand](#what-one-has-at-hand)). The panel has the 192 pieces Valour's tileset has beside its houses, two fish tanks and 81 of the forest, under
 a kind of their own, to find by kind or by name, and
 three tools: look around, move, remove. The engine shows the piece under the
 pointer, green where it fits and red where it does not. While one builds one
@@ -1257,7 +1257,7 @@ for something, or is worn: one that would only lie there is not in the list.
 
 - **Picking up.** A click, or a finger, on what lies there walks the member up
   to it and picks it up. **E** picks up what is at hand, whose name shows.
-- **The bag** (**Bag**, or **I**) holds twenty kinds of thing, and 99 of each.
+- **The bag** (**B**, or **I**) holds twenty kinds of thing, and 99 of each.
   From there a member holds one in the hand, wears one on the head and one on
   the face, puts it away, or lays one or all of them down.
 - **What is laid down is anybody's.** It lies before whoever laid it down, on
@@ -1282,8 +1282,8 @@ lay where a house is built goes before its door.
 
 **What one does with them.** The bag says what each is for. What is eaten,
 read, planted or put together is used from there. What is in the hand is used
-with **F**, or by the button beside **Bag**, which says what it would do where
-one stands; at a fire, a fountain, the pond or the door, a click on it too.
+with **F**, or by the button that says what it would do where one stands; at a
+fire, a fountain, the pond or the door, a click on it too.
 
 | Thing | What it is for |
 | --- | --- |
@@ -1355,11 +1355,35 @@ pack has a good one; look at it on a token at the size of the game. Then pack th
 the push: the build refuses an art dir that has not the pictures of exactly
 those things. It does not see that a picture changed under the same name.
 
+### What one has at hand
+
+Nothing has to be opened for it. Which of the two a page has is asked once, as
+it opens: whether it is steered with a finger.
+
+- **With a mouse, a bar under the player.** Five pockets, then the bag and
+  build mode, each with its key on its corner. **1** to **5**, or a click,
+  take what is in a pocket in the hand; the same again, or **F**, uses it. The
+  bag opens over the bar, low and wide, and the player stays in sight. The
+  figures are read by where they are on the keyboard: on a French one they
+  would want Shift.
+- **With a finger, the corner of the thumb.** A large button picks up what
+  lies at hand, or uses what is in the hand, and says which. The bag and build
+  mode are at one length of it. The small map is at the top right, where one
+  looks and does not press. A panel, or the keyboard, takes the corner.
+
+A thing keeps its pocket while one has some of it, in the bag or in the hand,
+so that the fingers can learn it; the browser remembers them. What is of use
+comes first, and what is only worn has none. The rules are in the game's
+repository (`game/Play/Pockets.cs`, `BagKeeper.cs`), the page's side in
+`web/src/Page/HandBar.cs` and `BuildBar.cs` there; here are the two rows of
+`index.html` (`village-ways`, `village-reach`), their style, and the two
+pictures `gui.py` cuts from *Modern User Interface* (`ALONE`).
+
 ### How one is
 
-Five hearts and five drumsticks stand beside **Build** and **Bag**: at the
-bottom, on the line of the room's bar and as high as it, or under the name of
-the place in a window under 890 pixels wide or 481 high. A click on them opens
+Five hearts and five drumsticks stand over the two ends of the bar of what one
+has at hand, or under the name of the place with a finger, and in a window
+under 890 pixels wide or 481 high. A click on them opens
 a panel with the level of each skill and what it gives. The rules are in
 `body.py`; the live server counts (`Body`, in `live.py`), and the page shows
 (`web/body.js`).
