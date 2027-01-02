@@ -53576,7 +53576,7 @@ Transpose.define("System.Version.VersionResult", {
  * Transpose.Translator generated output.
  */
 Transpose.assemblyVersion("Village", "1.0.0.0");
-Transpose.Require && Transpose.Require.cacheBust && Transpose.Require.cacheBust("2tk36687f23");
+Transpose.Require && Transpose.Require.cacheBust && Transpose.Require.cacheBust("2tk5c3hdqsi");
 Transpose.assembly("Village", function ($asm, globals) {
     "use strict";
 
@@ -72455,6 +72455,16 @@ Transpose.assembly("Village", function ($asm, globals) {
         IsGone: function (element) {
             return element != null && !element.isConnected;
         },
+        AsDrawn: function (one, userId, mapId) {
+            let at = Village.Seats.SeatedAt(userId, mapId, one.RenderX, one.RenderY);
+            if (at.x === one.RenderX && at.y === one.RenderY) {
+                return one;
+            }
+            let seated = Village.Engine.PlayerAs(one, one.UserId);
+            seated.RenderX = at.x;
+            seated.RenderY = at.y;
+            return seated;
+        },
         PlayerAs: function (player, userId) {
             let copy = new Village.Person();
             copy.UserId = userId;
@@ -74506,9 +74516,11 @@ Transpose.assembly("Village", function ($asm, globals) {
         let others = Array.from(this._remotes.values());
         let people = [];
         if (player != null) {
-            people.push(player);
+            people.push(Village.Engine.AsDrawn(player, this._localAppearance.userId, map.id));
         }
-        people.push(...others);
+        for (var i = 0; i < others.length; i = (((i) + 1) | 0)) {
+            people.push(Village.Engine.AsDrawn(others[i], others[i].UserId, map.id));
+        }
         Village.Club.DrawLights(ctx, map, px, cameraX, cameraY, width, height, people, performance.now());
         let hall = [Village.Engine.PlayerAs(player, this._localAppearance.userId)];
         hall.push(...others);
