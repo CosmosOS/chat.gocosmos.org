@@ -1370,6 +1370,10 @@ it opens: whether it is steered with a finger.
   lies at hand, or uses what is in the hand, and says which. The bag and build
   mode are at one length of it. The small map is at the top right, where one
   looks and does not press. A panel, or the keyboard, takes the corner.
+  The large button works as the finger lands, so that one walks with one thumb
+  and acts with the other: a browser makes no click of a second finger. It is
+  also pressed up to 12 pixels beside it, where the map would take the two
+  fingers for a zoom and stop the walk.
 
 A thing keeps its pocket while one has some of it, in the bag or in the hand,
 so that the fingers can learn it; the browser remembers them. What is of use
