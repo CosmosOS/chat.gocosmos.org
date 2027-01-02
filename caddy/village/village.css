@@ -1471,6 +1471,15 @@ button.village-bag-place[aria-pressed="true"] {
     height: 72px;
 }
 
+/* A thumb that lands beside it while the other steers would be a second finger
+   on the map, which makes a zoom of the two and ends the walk: it reaches to the
+   two others and to the edge of the window, its own border (4, 6, 6, 6) aside */
+.village-window[data-finger] .village-deed::after {
+    content: "";
+    position: absolute;
+    inset: -12px -18px -18px -14px;
+}
+
 /* What it does, over the bag */
 .village-deed > span {
     position: absolute;

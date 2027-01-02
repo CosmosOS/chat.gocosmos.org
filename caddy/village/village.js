@@ -53576,7 +53576,7 @@ Transpose.define("System.Version.VersionResult", {
  * Transpose.Translator generated output.
  */
 Transpose.assemblyVersion("Village", "1.0.0.0");
-Transpose.Require && Transpose.Require.cacheBust && Transpose.Require.cacheBust("2tj6f3ko3ba");
+Transpose.Require && Transpose.Require.cacheBust && Transpose.Require.cacheBust("2tj8boc8nne");
 Transpose.assembly("Village", function ($asm, globals) {
     "use strict";
 
@@ -80481,19 +80481,31 @@ Transpose.assembly("Village", function ($asm, globals) {
             this._pockets.push(this.MakePocket(i));
         }
         this._row.replaceChildren(...this._pockets);
-        this._deed.addEventListener("click", (_) => {
-    if (this._finger) {
-        bag.TakeShown();
-    }
-    else {
-        bag.UseHand();
-    }
+        if (this._finger) {
+            this.ListenLarge();
+        }
+        else {
+            this._deed.addEventListener("click", (_) => {
+    bag.UseHand();
 });
+        }
         this._open.addEventListener("click", (_) => {
     bag.Turn();
 });
         globalThis.addEventListener("keydown", (e) => {
     this.Pressed(e);
+});
+    },
+    ListenLarge: function () {
+        this._deed.addEventListener("pointerdown", (e) => {
+    if (e.button === 0) {
+        this._bag.TakeShown();
+    }
+});
+        this._deed.addEventListener("click", (e) => {
+    if (e.detail === 0) {
+        this._bag.TakeShown();
+    }
 });
     },
     MakePocket: function (place) {
