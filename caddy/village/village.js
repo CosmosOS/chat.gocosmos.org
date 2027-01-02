@@ -53576,7 +53576,7 @@ Transpose.define("System.Version.VersionResult", {
  * Transpose.Translator generated output.
  */
 Transpose.assemblyVersion("Village", "1.0.0.0");
-Transpose.Require && Transpose.Require.cacheBust && Transpose.Require.cacheBust("2tiysilir42");
+Transpose.Require && Transpose.Require.cacheBust && Transpose.Require.cacheBust("2tj6f3ko3ba");
 Transpose.assembly("Village", function ($asm, globals) {
     "use strict";
 
@@ -58344,7 +58344,7 @@ Transpose.assembly("Village", function ($asm, globals) {
         this._chat = new Village.Chat(this._view, this._session, this._canvas, this._finger, () => {
             return (($nc27) => $nc27 == null ? null : $nc27.IsOpen)(this._game.Builder) === true;
         });
-        return (() => { var $o = new Village.GameViews(); $o.Pieces = new Village.PieceBox(this._canvas); $o.Panels = new Village.PagePanels(this._canvas); $o.Building = new Village.BuildBar(this._canvas); $o.Hand = new Village.HandBar(this._finger); $o.Body = new Village.BodyPanel(); $o.Animals = new Village.MeetingBox(this._canvas); $o.Place = new Village.PlacePanel(this._canvas); $o.Chat = this._chat; $o.Free = () => {
+        return (() => { var $o = new Village.GameViews(); $o.Pieces = new Village.PieceBox(this._canvas); $o.Panels = new Village.PagePanels(this._canvas); $o.Building = new Village.BuildBar(this._canvas); $o.Hand = new Village.HandBar(this._canvas, this._finger); $o.Body = new Village.BodyPanel(); $o.Animals = new Village.MeetingBox(this._canvas); $o.Place = new Village.PlacePanel(this._canvas); $o.Chat = this._chat; $o.Free = () => {
             return !this._chat.HasLargePicture && !this._arcade.Open;
         }; $o.Hush = () => {
             return this._film.Hush;
@@ -59813,6 +59813,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     _isFoot: false,
     _foot: null,
     Across: 0,
+    Broad: 0,
     Start: null,
     Fills: false,
     IsTight: false,
@@ -60222,7 +60223,7 @@ Transpose.assembly("Village", function ($asm, globals) {
         this.Describe(this._sheet);
         let narrow = (fills ? width : Math.min(width, Village.Panel.Narrow));
         let wide = (fills ? width : Math.min(width, Village.Panel.Wide));
-        let fits = (!this._sheet.IsTight && (this.Try(pen, narrow, height, Village.SheetSizes.Roomy, false) || this.Try(pen, wide, height, Village.SheetSizes.Roomy, true))) || this.Try(pen, wide, height, Village.SheetSizes.Tight, true);
+        let fits = (!this._sheet.IsTight && (this.Try(pen, narrow, height, Village.SheetSizes.Roomy, false) || this.Try(pen, wide, height, Village.SheetSizes.Roomy, true) || this.TryBroad(pen, wide, height))) || this.Try(pen, wide, height, Village.SheetSizes.Tight, true);
         if (!fits) {
             let two = this.HasTwo(wide, Village.SheetSizes.Tight);
             this.Lay(pen, (two ? wide : narrow), (two ? Village.SheetSizes.Tight : Village.SheetSizes.Roomy), two, false);
@@ -60241,6 +60242,18 @@ Transpose.assembly("Village", function ($asm, globals) {
         }
         this.Lay(pen, width, sizes, two, true);
         return this._sheet.Least + sizes.Top + sizes.Bottom <= height;
+    },
+    TryBroad: function (pen, width, height) {
+        let across = this._sheet.Across;
+        if (this._sheet.Broad <= across) {
+            return false;
+        }
+        this._sheet.Across = this._sheet.Broad;
+        if (this.Try(pen, width, height, Village.SheetSizes.Roomy, true)) {
+            return true;
+        }
+        this._sheet.Across = across;
+        return false;
     },
     Lay: function (pen, width, sizes, two, stays) {
         this.Width = width;
@@ -69730,6 +69743,8 @@ Transpose.assembly("Village", function ($asm, globals) {
         s_far: false,
         s_wide: false,
         s_hint: null,
+        s_near: null,
+        s_whenNear: null,
         s_gained: null,
         s_better: null,
         Bottom: 0.85,
@@ -70309,6 +70324,10 @@ Transpose.assembly("Village", function ($asm, globals) {
         OfferThings: function (key) {
             Village.Items.s_hint = key;
         },
+        WhenNear: function (then) {
+            Village.Items.s_near = null;
+            Village.Items.s_whenNear = then;
+        },
         SayGained: function (words, wait, over) {
             if (wait === undefined) { wait = 0; }
             if (over === undefined) { over = false; }
@@ -70382,6 +70401,13 @@ Transpose.assembly("Village", function ($asm, globals) {
                 }));
             }
             let near = (Village.Items.s_hint != null && !player.Moving ? Village.Items.HeapNear(map, player.RenderX, player.RenderY) : null);
+            let nearId = (near == null ? null : near.Id);
+            if (nearId !== Village.Items.s_near) {
+                Village.Items.s_near = nearId;
+                if (Village.Items.s_whenNear != null) {
+                    Village.Items.s_whenNear(near);
+                }
+            }
             let since = (Village.Items.s_gained != null ? now - Village.Items.s_gained.Since : Infinity);
             if (since >= Village.Items.GainedMs) {
                 Village.Items.s_gained = null;
@@ -76415,6 +76441,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     MayPaint: null,
     Wall: null,
     Server: null,
+    Clear: null,
     Change: null
 },
         ctors: {
@@ -76544,6 +76571,11 @@ Transpose.assembly("Village", function ($asm, globals) {
     IsThere: {
         get: function () {
             return this._offered || this.IsOpen;
+        }
+    },
+    MayTurn: {
+        get: function () {
+            return this.IsOpen || (this._offered && (this._options.Clear == null || this._options.Clear()));
         }
     },
     IsWaiting: {
@@ -76692,6 +76724,14 @@ Transpose.assembly("Village", function ($asm, globals) {
         this.IsOpen = false;
         (($nc10) => $nc10 == null ? null : $nc10.Forget())(this.Aim);
         this.Take(Village.Builder.Look);
+    },
+    Turn: function () {
+        if (this.IsOpen) {
+            this.Close();
+        }
+        else {
+            this.Open();
+        }
     },
     Back: function () {
         if (this.Aim != null && this.Aim.IsOn) {
@@ -77635,6 +77675,74 @@ Transpose.assembly("Village", function ($asm, globals) {
 }
     });
 
+    Transpose.define("Village.Pockets", {
+        statics: {
+    fields: {
+        Many: 5,
+        ChoiceKey: "village.pockets"
+    },
+    methods: {
+        IsHeld: function (key) {
+            return (($nc0) => $nc0 == null ? null : $nc0.slot)(Village.Items.KindOf(key)) === "hand";
+        }
+    }
+},
+        fields: {
+    _things: null
+},
+        ctors: {
+    ctor: function () {
+        this.$initialize();
+        this._things = [];
+        let kept = ((Village.KeptChoice.Read(Village.Pockets.ChoiceKey)) ?? "").split(",");
+        for (var i = 0; i < Village.Pockets.Many; i = (((i) + 1) | 0)) {
+            let key = (i < kept.length ? kept[i] : "");
+            this._things.push((Village.Pockets.IsHeld(key) && !this._things.includes(key) ? key : ""));
+        }
+    }
+},
+        methods: {
+    At: function (place) {
+        return (place < 0 || place >= Village.Pockets.Many || this._things[place] === "" ? null : this._things[place]);
+    },
+    Settle: function (bag, hand) {
+        let before = this._things.join(",");
+        for (var i = 0; i < Village.Pockets.Many; i = (((i) + 1) | 0)) {
+            if (this._things[i] !== hand && !bag.includes(this._things[i])) {
+                this._things[i] = "";
+            }
+        }
+        if (hand != null && Village.Pockets.IsHeld(hand)) {
+            this.Put(hand, true);
+        }
+        for (var i = 0; i < bag.length; i = (((i) + 1) | 0)) {
+            if ((($nc1) => $nc1 == null ? null : $nc1.use)(Village.Items.KindOf(bag[i])) != null) {
+                this.Put(bag[i], false);
+            }
+        }
+        for (var i = 0; i < bag.length; i = (((i) + 1) | 0)) {
+            this.Put(bag[i], false);
+        }
+        let after = this._things.join(",");
+        if (after !== before) {
+            Village.KeptChoice.Write(Village.Pockets.ChoiceKey, after);
+        }
+    },
+    Put: function (key, always) {
+        if (!Village.Pockets.IsHeld(key) || this._things.includes(key)) {
+            return;
+        }
+        let free = this._things.indexOf("");
+        if (free >= 0) {
+            this._things[free] = key;
+        }
+        else if (always) {
+            this._things[Transpose.Int.clip32(Village.Pockets.Many - 1)] = key;
+        }
+    }
+}
+    });
+
     Transpose.define("Village.MapClick", {
         fields: {
     Left: 0,
@@ -78236,6 +78344,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     Walk: null,
     Say: null,
     Free: null,
+    Clear: null,
     Pieces: null,
     Wait: null,
     OnOpen: null,
@@ -78284,7 +78393,10 @@ Transpose.assembly("Village", function ($asm, globals) {
     Worn: null,
     Chosen: null,
     Note: null,
+    DeedWords: null,
     DeedLabel: null,
+    Near: null,
+    Pockets: null,
     Feelings: null
 },
         ctors: {
@@ -78294,12 +78406,17 @@ Transpose.assembly("Village", function ($asm, globals) {
         this._feels = new Map();
         this.Worn = {};
         this.Note = "";
+        this.Pockets = new Village.Pockets();
         this.Feelings = "";
         this._options = options;
         this._view = view;
         this._hand = hand;
         view.Village$IBagView$Serve(this);
         hand.Village$IHandView$Serve(this);
+        Village.Items.WhenNear((heap) => {
+            this.Near = heap;
+            this._hand.Village$IHandView$Draw();
+        });
         this.Draw();
     }
 },
@@ -78307,6 +78424,11 @@ Transpose.assembly("Village", function ($asm, globals) {
     IsListening: {
         get: function () {
             return this.IsOffered && this._options.Free();
+        }
+    },
+    MayTurn: {
+        get: function () {
+            return this.IsOffered && (((this._options.Clear) ?? (this._options.Free)))();
         }
     },
     Room: {
@@ -78348,6 +78470,9 @@ Transpose.assembly("Village", function ($asm, globals) {
         methods: {
     ManyOf: function (key) {
         return (this._bag.has(key) ? this._bag.get(key) : 0);
+    },
+    CountOf: function (key) {
+        return this.ManyOf(key) + ((this.Worn.hand === key ? 1 : 0));
     },
     Has: function (key) {
         return this.Worn.hand === key || this._bag.has(key);
@@ -78392,6 +78517,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     },
     DrawDeed: function () {
         let deed = this.InHand();
+        this.DeedWords = (($nc4) => $nc4 == null ? null : $nc4.Label)(deed);
         this.DeedLabel = (deed == null ? null : (deed.Label ?? "") + (((this._hand.Village$IHandView$UseKey === "" ? "" : " (" + (this._hand.Village$IHandView$UseKey ?? "") + ")")) ?? ""));
         let now = performance.now();
         let left = [];
@@ -78415,7 +78541,7 @@ Transpose.assembly("Village", function ($asm, globals) {
         }
         this.IsOpen = true;
         this.Tell("");
-        (($nc4) => $nc4 == null ? null : $nc4())(this._options.OnOpen);
+        (($nc5) => $nc5 == null ? null : $nc5())(this._options.OnOpen);
         this.Draw();
     },
     Close: function () {
@@ -78453,7 +78579,7 @@ Transpose.assembly("Village", function ($asm, globals) {
             if ((!!(answer.error))) {
                 return new Village.BagKeeper.Outcome(true, Village.Refusals.Carry.Of(answer.error));
             }
-            this.Gained(answer.got, (question.do === "use" ? (($nc5) => $nc5 == null ? null : (($nc6) => $nc6 == null ? null : $nc6.do)($nc5.use))(Village.Items.KindOf(question.key)) : null));
+            this.Gained(answer.got, (question.do === "use" ? (($nc6) => $nc6 == null ? null : (($nc7) => $nc7 == null ? null : $nc7.do)($nc6.use))(Village.Items.KindOf(question.key)) : null));
             return new Village.BagKeeper.Outcome(true, null);
         })());
     },
@@ -78478,7 +78604,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     },
     Perform: function (key, piece, hold) {
         return TransposeR.fromPromise((async () => {
-            let use = (($nc7) => $nc7 == null ? null : $nc7.use)(Village.Items.KindOf(key));
+            let use = (($nc8) => $nc8 == null ? null : $nc8.use)(Village.Items.KindOf(key));
             if (use == null || this.IsBusy) {
                 return;
             }
@@ -78521,6 +78647,28 @@ Transpose.assembly("Village", function ($asm, globals) {
         if (deed != null) {
             Transpose.toPromise(this.Perform(deed.Key, deed.Piece, false));
         }
+    },
+    TakeFrom: function (pocket) {
+        let key = this.Pockets.At(pocket);
+        if (key == null || !this.IsListening) {
+            return;
+        }
+        if (key === this.Worn.hand) {
+            this.UseHand();
+        }
+        else {
+            Transpose.toPromise(this.Hold(key));
+        }
+    },
+    Hold: function (key) {
+        return TransposeR.fromPromise((async () => {
+            let done = (await Transpose.toPromise(this.Change((map) => {
+                return Village.BagQuestion.Wear(map, key);
+            })));
+            if (done.Wrong != null) {
+                this._options.Say(done.Wrong);
+            }
+        })());
     },
     UseChosen: function () {
         let does = this.FromBag();
@@ -78566,7 +78714,7 @@ Transpose.assembly("Village", function ($asm, globals) {
             }
             let many = this.ManyOf(key) - before;
             if (done.Asked && many > 0) {
-                Village.Items.SayGained("+" + (("" + (many)) ?? "") + " " + ((($nc8) => $nc8 == null ? null : $nc8.name)(Village.Items.KindOf(key)) ?? ""));
+                Village.Items.SayGained("+" + (("" + (many)) ?? "") + " " + ((($nc9) => $nc9 == null ? null : $nc9.name)(Village.Items.KindOf(key)) ?? ""));
             }
         })());
     },
@@ -78581,6 +78729,14 @@ Transpose.assembly("Village", function ($asm, globals) {
         let at = this._options.Where();
         if (Village.Items.HeapNear(at.map, at.x, at.y) != null) {
             this.TakeNear();
+        }
+        else {
+            this.UseHand();
+        }
+    },
+    TakeShown: function () {
+        if (this.Near != null) {
+            Transpose.toPromise(this.Take(this.Near));
         }
         else {
             this.UseHand();
@@ -78617,7 +78773,7 @@ Transpose.assembly("Village", function ($asm, globals) {
         }
     },
     Moved: function () {
-        let use = (($nc9) => $nc9 == null ? null : $nc9.use)(Village.Items.KindOf(this.Worn.hand));
+        let use = (($nc10) => $nc10 == null ? null : $nc10.use)(Village.Items.KindOf(this.Worn.hand));
         if (use != null && use.at.length > 0) {
             this.DrawDeed();
         }
@@ -78634,6 +78790,7 @@ Transpose.assembly("Village", function ($asm, globals) {
             }
         }
         this.Worn = Village.Items.OnOf(mine.on);
+        this.Pockets.Settle(Array.from(this._bag.keys()), this.Worn.hand);
         let feels = ((mine.feels) ?? ({}));
         let now = performance.now();
         this._feels = new Map();
@@ -78644,7 +78801,7 @@ Transpose.assembly("Village", function ($asm, globals) {
                 this._feels.set(names[i], now + (seconds * 1000));
             }
         }
-        (($nc10) => $nc10 == null ? null : $nc10(feels))(this._options.OnFeels);
+        (($nc11) => $nc11 == null ? null : $nc11(feels))(this._options.OnFeels);
         this.Draw();
     },
     PlainBag: function () {
@@ -79341,7 +79498,8 @@ Transpose.assembly("Village", function ($asm, globals) {
         alias: ["Serve", "Village$IBuildView$Serve", "Draw", "Village$IBuildView$Draw"],
         statics: {
     fields: {
-        Field: "#village-build-search"
+        Field: "#village-build-search",
+        TurnKey: "c"
     }
 },
         fields: {
@@ -79361,13 +79519,17 @@ Transpose.assembly("Village", function ($asm, globals) {
     Serve: function (builder) {
         this._builder = builder;
         this._open.addEventListener("click", (_) => {
-    builder.Open();
+    builder.Turn();
 });
         globalThis.addEventListener("keydown", (e) => {
     this.Pressed(e);
 });
     },
     Pressed: function (e) {
+        if (e.key.toLowerCase() === Village.BuildBar.TurnKey && !Village.Events.IsTyping(e) && !e.repeat && !(e.ctrlKey || e.metaKey || e.altKey) && this._builder.MayTurn) {
+            this._builder.Turn();
+            return;
+        }
         let searches = (e.target instanceof Element && e.target.matches(Village.BuildBar.Field));
         if (!this._builder.IsOpen || e.key !== "Escape" || ((e.target instanceof Element && !!e.target.closest("form, dialog, input")) && !searches)) {
             return;
@@ -79380,7 +79542,7 @@ Transpose.assembly("Village", function ($asm, globals) {
         this._canvas.focus({ preventScroll: true });
     },
     Draw: function () {
-        this._open.hidden = !this._builder.IsOffered;
+        this._open.hidden = !this._builder.IsThere;
         this._open.setAttribute("aria-expanded", String(this._builder.IsOpen));
         this._canvas.parentElement.toggleAttribute("data-building", this._builder.IsOpen);
     }
@@ -80259,34 +80421,73 @@ Transpose.assembly("Village", function ($asm, globals) {
         statics: {
     fields: {
         PickKey: "e",
-        OpenKey: "i",
-        HandKey: "f"
+        HandKey: "f",
+        s_openKeys: null,
+        s_digits: null,
+        s_figures: null,
+        Small: 32,
+        Large: 48
+    },
+    ctors: {
+        init: function () {
+            Village.HandBar.s_openKeys = ["b", "i"];
+            Village.HandBar.s_digits = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"];
+            Village.HandBar.s_figures = ["1", "2", "3", "4", "5"];
+        }
+    },
+    methods: {
+        KeyOf: function (key) {
+            let cap = document.createElement("kbd");
+            cap.textContent = key;
+            cap.setAttribute("aria-hidden", "true");
+            return cap;
+        },
+        Name: function (button, words, key) {
+            button.title = (key === "" || words === "" ? words : (words ?? "") + " (" + (key ?? "") + ")");
+            button.setAttribute("aria-label", words);
+        }
     }
 },
         fields: {
     _open: null,
     _deed: null,
     _feeling: null,
+    _row: null,
+    _pockets: null,
+    _finger: false,
     _bag: null,
     TakeKey: null,
     UseKey: null
 },
         ctors: {
-    ctor: function (finger) {
+    ctor: function (canvas, finger) {
         this.$initialize();
         this._open = document.getElementById("village-bag-open");
         this._deed = document.getElementById("village-deed");
         this._feeling = document.getElementById("village-feels");
+        this._row = document.getElementById("village-pockets");
+        this._pockets = [];
         this._bag = null;
+        this._finger = finger;
         this.TakeKey = (finger ? "" : "E");
         this.UseKey = (finger ? "" : "F");
+        canvas.parentElement.toggleAttribute("data-finger", finger);
     }
 },
         methods: {
     Serve: function (bag) {
         this._bag = bag;
+        for (var i = 0; i < Village.Pockets.Many && !this._finger; i = (((i) + 1) | 0)) {
+            this._pockets.push(this.MakePocket(i));
+        }
+        this._row.replaceChildren(...this._pockets);
         this._deed.addEventListener("click", (_) => {
-    bag.UseHand();
+    if (this._finger) {
+        bag.TakeShown();
+    }
+    else {
+        bag.UseHand();
+    }
 });
         this._open.addEventListener("click", (_) => {
     bag.Turn();
@@ -80295,14 +80496,28 @@ Transpose.assembly("Village", function ($asm, globals) {
     this.Pressed(e);
 });
     },
+    MakePocket: function (place) {
+        let pocket = document.createElement("button");
+        pocket.setAttribute("type", "button");
+        pocket.className = "village-tile village-pocket";
+        pocket.setAttribute("aria-keyshortcuts", Village.HandBar.s_figures[place]);
+        pocket.addEventListener("click", (_) => {
+    this._bag.TakeFrom(place);
+});
+        return pocket;
+    },
     Pressed: function (e) {
-        if (Village.Events.IsTyping(e) || e.repeat || e.ctrlKey || e.metaKey || e.altKey || !this._bag.IsListening) {
+        if (Village.Events.IsTyping(e) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) {
             return;
         }
-        switch (e.key.toLowerCase()) {
-            case Village.HandBar.OpenKey:
-                this._bag.Turn();
-                break;
+        let key = e.key.toLowerCase();
+        if (Village.HandBar.s_openKeys.includes(key) && this._bag.MayTurn) {
+            this._bag.Turn();
+        }
+        if (!this._bag.IsListening) {
+            return;
+        }
+        switch (key) {
             case "escape":
                 this._bag.Close();
                 break;
@@ -80312,17 +80527,67 @@ Transpose.assembly("Village", function ($asm, globals) {
             case Village.HandBar.PickKey:
                 this._bag.TakeNear();
                 break;
+            default:
+                this._bag.TakeFrom((Village.HandBar.s_digits.includes(e.code) ? Village.HandBar.s_digits.indexOf(e.code) : Village.HandBar.s_figures.indexOf(key)));
+                break;
         }
     },
     Draw: function () {
-        this._open.hidden = !this._bag.IsOffered;
+        this._open.hidden = this._row.hidden = !this._bag.IsOffered;
         this._open.setAttribute("aria-expanded", String(this._bag.IsOpen));
-        this._deed.hidden = this._bag.DeedLabel == null;
-        if (this._bag.DeedLabel != null) {
-            this._deed.textContent = this._bag.DeedLabel;
+        for (var i = 0; i < this._pockets.length; i = (((i) + 1) | 0)) {
+            this.DrawPocket(this._pockets[i], i);
+        }
+        if (this._finger) {
+            this.DrawLarge();
+        }
+        else {
+            this.DrawDeed();
         }
         this._feeling.hidden = this._bag.Feelings === "";
         this._feeling.textContent = this._bag.Feelings;
+    },
+    DrawPocket: function (pocket, place) {
+        let key = this._bag.Pockets.At(place);
+        let parts = [Village.HandBar.KeyOf(Village.HandBar.s_figures[place])];
+        let many = (key == null ? 0 : this._bag.CountOf(key));
+        if (key != null) {
+            parts.push(Village.Items.PictureOf(key, Village.HandBar.Small));
+        }
+        if (many > 1) {
+            let count = document.createElement("b");
+            count.textContent = ("" + (many));
+            parts.push(count);
+        }
+        pocket.replaceChildren(...parts);
+        let name = (key == null ? "Empty" : Village.Items.NameOf(key));
+        Village.HandBar.Name(pocket, (many > 1 ? (name ?? "") + ", " + (("" + (many)) ?? "") + " of them" : name), Village.HandBar.s_figures[place]);
+        pocket.setAttribute("aria-pressed", String(key != null && key === this._bag.Worn.hand));
+        pocket.toggleAttribute("disabled", key == null);
+    },
+    DrawDeed: function () {
+        this._deed.hidden = this._bag.DeedWords == null;
+        if (this._bag.DeedWords != null) {
+            this._deed.replaceChildren(...[Village.HandBar.KeyOf(this.UseKey), this._bag.DeedWords]);
+        }
+    },
+    DrawLarge: function () {
+        let near = (($nc0) => $nc0 == null ? null : $nc0.Key)(this._bag.Near);
+        let key = (near ?? (this._bag.Worn.hand));
+        let words = (near != null ? "Pick up" : this._bag.DeedWords);
+        let parts = [];
+        if (key != null) {
+            parts.push(Village.Items.PictureOf(key, Village.HandBar.Large));
+        }
+        if (words != null) {
+            let said = document.createElement("span");
+            said.textContent = words;
+            parts.push(said);
+        }
+        this._deed.hidden = !this._bag.IsOffered;
+        this._deed.replaceChildren(...parts);
+        Village.HandBar.Name(this._deed, (key == null ? "Nothing in the hand" : (words == null ? Village.Items.NameOf(key) : (words ?? "") + ": " + (Village.Items.NameOf(key) ?? ""))), "");
+        this._deed.toggleAttribute("disabled", words == null);
     }
 }
     });
@@ -81485,6 +81750,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     },
     Describe: function (sheet) {
         this.Head(sheet, "Bag", "Close");
+        sheet.Broad = 10;
         sheet.Main();
         sheet.Add(new Village.GridBlock(Village.BagPanel.s_slots.map((item) => (Transpose.fn.cacheBindMember(this, "Worn"))(item))));
         let keys = this.Bag.Things;
@@ -81786,6 +82052,11 @@ Transpose.assembly("Village", function ($asm, globals) {
     }
 },
         props: {
+    IsClear: {
+        get: function () {
+            return (($nc5) => $nc5 == null ? null : $nc5.IsCarrying)(this.Handling) !== true && (this._views.Free == null || this._views.Free());
+        }
+    },
     MapId: {
         get: function () {
             return this._map;
@@ -81803,7 +82074,7 @@ Transpose.assembly("Village", function ($asm, globals) {
     },
     IsOutdoors: {
         get: function () {
-            return (($nc5) => $nc5 == null ? null : $nc5.mapKind)(this.MapNow) === "Outdoor";
+            return (($nc6) => $nc6 == null ? null : $nc6.mapKind)(this.MapNow) === "Outdoor";
         }
     }
 },
@@ -81815,7 +82086,7 @@ Transpose.assembly("Village", function ($asm, globals) {
         this._walker = new Village.Walker(engine, this.Scene.maps, () => {
             return this.Here;
         }, () => {
-            (($nc6) => $nc6 == null ? null : $nc6())(this.PiecesChanged);
+            (($nc7) => $nc7 == null ? null : $nc7())(this.PiecesChanged);
         }, () => {
             this.Say(Village.Refusals.Sit.Of("far"));
         });
@@ -81851,19 +82122,19 @@ Transpose.assembly("Village", function ($asm, globals) {
         return engine;
     },
     DrawPanels: function () {
-        (($nc7) => $nc7 == null ? null : $nc7.Draw())(this._bagPanel);
-        (($nc8) => $nc8 == null ? null : $nc8.Draw())(this._buildPanel);
-        (($nc9) => $nc9 == null ? null : $nc9.Draw())(this._chatPanel);
+        (($nc8) => $nc8 == null ? null : $nc8.Draw())(this._bagPanel);
+        (($nc9) => $nc9 == null ? null : $nc9.Draw())(this._buildPanel);
+        (($nc10) => $nc10 == null ? null : $nc10.Draw())(this._chatPanel);
     },
     OpenChat: function () {
-        (($nc10) => $nc10 == null ? null : $nc10.Close())(this.Builder);
-        (($nc11) => $nc11 == null ? null : $nc11.Close())(this.Handling);
-        (($nc12) => $nc12 == null ? null : $nc12.Close())(this.Bag);
-        (($nc13) => $nc13 == null ? null : $nc13.Close())(this.Body);
-        (($nc14) => $nc14 == null ? null : $nc14.Open())(this._chatPanel);
+        (($nc11) => $nc11 == null ? null : $nc11.Close())(this.Builder);
+        (($nc12) => $nc12 == null ? null : $nc12.Close())(this.Handling);
+        (($nc13) => $nc13 == null ? null : $nc13.Close())(this.Bag);
+        (($nc14) => $nc14 == null ? null : $nc14.Close())(this.Body);
+        (($nc15) => $nc15 == null ? null : $nc15.Open())(this._chatPanel);
     },
     DrawFresh: function (pen, width, height, foot) {
-        (($nc15) => $nc15 == null ? null : $nc15.DrawFresh(pen, width, height, foot))(this._chatPanel);
+        (($nc16) => $nc16 == null ? null : $nc16.DrawFresh(pen, width, height, foot))(this._chatPanel);
     },
     MakeBuilder: function (engine, stage) {
         this._buildPanel = new Village.BuildPanel(stage, this._skin, new Village.BuildArt(this.Scene, Transpose.fn.cacheBindMember(engine, "WhenPicture"), Transpose.fn.cacheBindMember(this, "DrawPanels")), this.Tabs);
@@ -81880,6 +82151,8 @@ Transpose.assembly("Village", function ($asm, globals) {
             return this.Rights.MayPaint(this._map);
         }; $o.Server = () => {
             return this.Company.Live;
+        }; $o.Clear = () => {
+            return this.IsClear;
         }; $o.Change = Transpose.fn.cacheBindMember(this, "TakeBuilding"); return $o; })(), this._buildPanel, this._views.Building);
     },
     MakeHandling: function (engine, view) {
@@ -81890,20 +82163,22 @@ Transpose.assembly("Village", function ($asm, globals) {
         }; $o.Kept = Transpose.fn.cacheBindMember(this.Rights, "WhyKept"); $o.Server = () => {
             return (this.IsFurnishing ? this.Company.Live : null);
         }; $o.Deed = (piece) => {
-            return (($nc16) => $nc16 == null ? null : $nc16.At(piece))(this.Bag);
+            return (($nc17) => $nc17 == null ? null : $nc17.At(piece))(this.Bag);
         }; $o.Act = (piece, act) => {
             this.Near.ShowUse(this.Near.Me(), act);
-            (($nc17) => $nc17 == null ? null : $nc17(piece))(this.Used);
+            (($nc18) => $nc18 == null ? null : $nc18(piece))(this.Used);
         }; $o.Change = () => {
-            (($nc18) => $nc18 == null ? null : $nc18())(this.PiecesChanged);
+            (($nc19) => $nc19 == null ? null : $nc19())(this.PiecesChanged);
         }; return $o; })(), view);
     },
     MakeBag: function (stage, hand) {
         this._bagPanel = new Village.BagPanel(stage, this._skin, this.Tabs);
-        return new Village.BagKeeper((() => { var $o = new Village.BagOptions(); $o.Room = (((($nc19) => $nc19 == null ? null : $nc19.room)(this.Scene.items)) ?? 0); $o.Where = () => {
+        return new Village.BagKeeper((() => { var $o = new Village.BagOptions(); $o.Room = (((($nc20) => $nc20 == null ? null : $nc20.room)(this.Scene.items)) ?? 0); $o.Where = () => {
             return this.Here;
         }; $o.Ask = Transpose.fn.cacheBindMember(this, "AskItem"); $o.Walk = Transpose.fn.cacheBindMember(this, "Walk"); $o.Say = Transpose.fn.cacheBindMember(this, "Say"); $o.Free = () => {
-            return (($nc20) => $nc20 == null ? null : $nc20.IsOpen)(this.Builder) !== true && (($nc21) => $nc21 == null ? null : $nc21.IsCarrying)(this.Handling) !== true && (this._views.Free == null || this._views.Free());
+            return (($nc21) => $nc21 == null ? null : $nc21.IsOpen)(this.Builder) !== true && this.IsClear;
+        }; $o.Clear = () => {
+            return this.IsClear;
         }; $o.Pieces = () => {
             return this.Near.Furniture.Of(this._map);
         }; $o.Wait = () => {

@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- build.py writes the name of the build there: update.js -->
-<html lang="en" data-build="379ee7cafa74">
+<html lang="en" data-build="729485d9edd5">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -51,17 +51,14 @@
             </button>
         </div>
 
-        <!-- Build mode, for a member: palette.js fills it. Each tool is
-             named as the engine names it -->
+        <!-- A member's hearts and what they ate, which body.js draws, and what
+             they feel: bag.js -->
         <div class="village-ways">
-            <!-- Their hearts and what they ate: body.js draws them -->
             <button type="button" id="village-you-open" class="village-you-open" aria-controls="village-you" aria-expanded="false" hidden></button>
-            <button type="button" id="village-build-open" aria-controls="village-build" aria-expanded="false" hidden>Build</button>
-            <button type="button" id="village-bag-open" aria-controls="village-bag" aria-expanded="false" aria-keyshortcuts="I" title="What you carry (I)" hidden>Bag</button>
-            <!-- What one does with what is in the hand, and what one feels: bag.js -->
-            <button type="button" id="village-deed" class="village-deed" aria-keyshortcuts="F" hidden></button>
             <span id="village-feels" class="village-feels" hidden></span>
         </div>
+        <!-- Build mode, for a member: palette.js fills it. Each tool is
+             named as the engine names it -->
         <aside id="village-build" class="village-build" aria-label="Build" hidden>
             <header>
                 <strong>Build</strong>
@@ -239,6 +236,16 @@
                 </button>
             </div>
             <button type="button" id="village-minimap-open" class="village-minimap-open" hidden>Map</button>
+            <!-- What a member has at hand: a bar under them with a mouse, the
+                 corner of the thumb with a finger, which rests on the room
+                 as the small map does. What they take in the hand, what is
+                 done with it, and the ways into the bag and build mode -->
+            <div class="village-reach" role="group" aria-label="At hand">
+                <div id="village-pockets" class="village-pockets" role="group" aria-label="To hold" hidden></div>
+                <button type="button" id="village-bag-open" class="village-tile village-bag-open" aria-controls="village-bag" aria-expanded="false" aria-keyshortcuts="B" aria-label="Bag" title="Bag (B)" hidden><kbd aria-hidden="true">B</kbd></button>
+                <button type="button" id="village-build-open" class="village-tile village-build-open" aria-controls="village-build" aria-expanded="false" aria-keyshortcuts="C" aria-label="Build" title="Build (C)" hidden><kbd aria-hidden="true">C</kbd></button>
+                <button type="button" id="village-deed" class="village-deed village-main" aria-keyshortcuts="F" hidden></button>
+            </div>
             <ol id="village-chat-log" class="village-chat-log" aria-live="polite" hidden></ol>
             <button type="button" id="village-chat-join" class="village-chat-join village-main" hidden></button>
             <!-- A picture pasted, until it is sent with the line under it -->
